@@ -128,6 +128,36 @@ def build_frontend_static() -> None:
     print(f"Frontend static export ready: {FRONTEND_OUT}")
 
 
+def package_version() -> str:
+    manifest = json.loads((FRONTEND_DIR / "package.json").read_text(encoding="utf-8"))
+    version = manifest["version"]
+    parts = version.split(".")
+    if len(parts) != 3 or not all(p.isdecimal() and int(p) < 65536 for p in parts):
+        raise ValueError("Expected a three-part numeric release version")
+    return version
+
+
+def write_windows_version(target: Path) -> None:
+    """Emit the native Windows resource consumed by PyInstaller."""
+    version = package_version()
+    parts = tuple(map(int, version.split("."))) + (0,)
+    target.write_text(f"""VSVersionInfo(
+  ffi=FixedFileInfo(filevers={parts}, prodvers={parts}, mask=63, flags=0,
+                    OS=0x40004, fileType=1, subtype=0, date=(0, 0)),
+  kids=[
+    StringFileInfo([StringTable('040904B0', [
+      StringStruct('FileDescription', 'US Cross-Asset Quant Terminal'),
+      StringStruct('FileVersion', '{version}'),
+      StringStruct('InternalName', 'USQuantTerminal'),
+      StringStruct('OriginalFilename', 'USQuantTerminal.exe'),
+      StringStruct('ProductName', 'US Cross-Asset Quant Terminal'),
+      StringStruct('ProductVersion', '{version}')
+    ])]),
+    VarFileInfo([VarStruct('Translation', [1033, 1200])])
+  ]
+)""", encoding="utf-8")
+
+
 def build_pyinstaller_bundle(public_config: Path) -> None:
     print("\n[2/4] Packaging native Windows desktop application with PyInstaller...")
     sep = ";" if os.name == "nt" else ":"
@@ -175,6 +205,11 @@ def build_pyinstaller_bundle(public_config: Path) -> None:
     for mod in EXCLUDED_MODULES:
         cmd.extend(["--exclude-module", mod])
 
+    if os.name == "nt":
+        metadata = BASE_DIR / "build" / "version-info.txt"
+        metadata.parent.mkdir(parents=True, exist_ok=True)
+        write_windows_version(metadata)
+        cmd.extend(["--version-file", str(metadata)])
     cmd.append(str(BASE_DIR / "desktop_app.py"))
     _run(cmd, cwd=BASE_DIR)
 
@@ -194,6 +229,7 @@ def finalize_dist_folder() -> None:
 
     readme_txt = DIST_APP_DIR / "README_DESKTOP.txt"
     readme_txt.write_text(
+        f"USQuantTerminal v{package_version()} | Windows x64\n"
         "美股跨资产量化终端 | US Cross-Asset Quant Terminal (Desktop Edition)\n"
         "====================================================================\n\n"
         "包含期权雷达、信用、流动性、估值、仓位与量化研究六个模块。\n\n"

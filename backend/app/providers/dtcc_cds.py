@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterable, Iterator, List, Optional, Tuple
 
+from .. import __version__
 from ..analytics.cds_pricing import (
     clean_upfront_to_par_spread,
     dirty_upfront_to_par_spread,
@@ -106,7 +107,7 @@ class DtccCdsProvider:
                 pass
 
         headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) QuantCDSMonitor/1.0",
+            "User-Agent": f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) QuantCDSMonitor/{__version__}",
             "Accept": "*/*",
         }
         req = urllib.request.Request(url, headers=headers)

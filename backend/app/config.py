@@ -8,6 +8,8 @@ from typing import Literal, List, Optional, Dict, Any, Tuple
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from . import __version__
+
 logger = logging.getLogger(__name__)
 
 
@@ -215,7 +217,7 @@ class Settings(BaseSettings):
     VALUATION_PRICE_CACHE_TTL_HOURS: int = Field(default=12)
     VALUATION_HOLDINGS_CACHE_TTL_HOURS: int = Field(default=24)
     VALUATION_HTTP_TIMEOUT_SECONDS: int = Field(default=25)
-    VALUATION_SEC_USER_AGENT: str = Field(default="USQuantTerminal/2.0 (research@example.com)")
+    VALUATION_SEC_USER_AGENT: str = Field(default=f"USQuantTerminal/{__version__} (research@example.com)")
     VALUATION_SEC_REQUESTS_PER_SECOND: float = Field(default=8.0)
     VALUATION_FETCH_MAX_WORKERS: int = Field(default=8)
     VALUATION_DEFAULT_YEARS: int = Field(default=5)

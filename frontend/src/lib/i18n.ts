@@ -15,11 +15,11 @@ export const APP_BRAND: Record<
   }
 > = {
   zh: {
-    name: '美股跨资产量化终端',
+    name: `美股跨资产量化终端 v${process.env.NEXT_PUBLIC_TERMINAL_VERSION}`,
     tagline: '期权波动率 · 5Y CDS 信用 · 美元流动性 · 指数估值 · CTA/杠杆仓位 · 量化研究',
   },
   en: {
-    name: 'US Cross-Asset Quant Terminal',
+    name: `US Cross-Asset Quant Terminal v${process.env.NEXT_PUBLIC_TERMINAL_VERSION}`,
     tagline: 'Options Vol · 5Y CDS · US Liquidity · Valuations · CTA & Lev Funds · Quant Lab',
   },
 };

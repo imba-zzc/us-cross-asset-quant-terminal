@@ -8,6 +8,7 @@ import urllib.request
 from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 
+from .. import __version__
 from ..config import settings
 from .analytics_service import get_cross_asset_divergence
 from .cds_service import cds_service
@@ -368,7 +369,7 @@ def send_webhook_notification(
         data=body,
         headers={
             "Content-Type": "application/json; charset=utf-8",
-            "User-Agent": "USQuantTerminal/2.0",
+            "User-Agent": f"USQuantTerminal/{__version__}",
         },
         method="POST",
     )

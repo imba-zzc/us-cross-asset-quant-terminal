@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 import httpx
 
+from .. import __version__
 from ..models.liquidity import LiquidityRawPoint
 
 logger = logging.getLogger(__name__)
@@ -111,7 +112,7 @@ class MacroLiquidityProvider:
     """
 
     DEFAULT_HEADERS = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MacroLiquidityTerminal/1.0",
+        "User-Agent": f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) MacroLiquidityTerminal/{__version__}",
         "Accept": "*/*",
     }
 

@@ -3,6 +3,7 @@ const isStaticExport = process.env.NEXT_OUTPUT_EXPORT === 'true';
 
 const nextConfig = {
   reactStrictMode: true,
+  env: { NEXT_PUBLIC_TERMINAL_VERSION: require('./package.json').version },
   ...(isStaticExport
     ? {
         output: 'export',

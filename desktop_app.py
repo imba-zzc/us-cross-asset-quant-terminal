@@ -288,13 +288,15 @@ def _find_available_port() -> int:
 
 
 def _wait_for_health(base_url: str, timeout: float = 30.0, error_holder: Optional[list] = None) -> bool:
+    from app import __version__
+
     deadline = time.monotonic() + timeout
     health_url = f"{base_url}/api/health"
     while time.monotonic() < deadline:
         if error_holder and error_holder[0] is not None:
             return False
         try:
-            req = urllib.request.Request(health_url, headers={"User-Agent": "USQuantTerminalDesktop/2.0"})
+            req = urllib.request.Request(health_url, headers={"User-Agent": f"USQuantTerminalDesktop/{__version__}"})
             with urllib.request.urlopen(req, timeout=1.0) as resp:
                 if resp.status == 200:
                     return True
@@ -373,7 +375,9 @@ def _shutdown_backend(server, thread: threading.Thread, logger: logging.Logger) 
 
 def _run_smoke_test(base_url: str, out_file: Optional[str], logger: logging.Logger) -> int:
     """Headless self-verification for packaged builds."""
-    results = {"base_url": base_url, "checks": {}, "pywebview_ready": False, "ok": False}
+    from app import __version__
+
+    results = {"version": __version__, "base_url": base_url, "checks": {}, "pywebview_ready": False, "ok": False}
     try:
         import webview  # noqa: F401
         import clr  # noqa: F401
@@ -406,7 +410,7 @@ def _run_smoke_test(base_url: str, out_file: Optional[str], logger: logging.Logg
     all_ok = results["pywebview_ready"]
     for ep, expected_ct in endpoints:
         try:
-            req = urllib.request.Request(f"{base_url}{ep}", headers={"User-Agent": "SmokeTest/1.0"})
+            req = urllib.request.Request(f"{base_url}{ep}", headers={"User-Agent": f"SmokeTest/{__version__}"})
             with urllib.request.urlopen(req, timeout=8.0) as resp:
                 body = resp.read(2048)
                 ct = resp.headers.get("Content-Type", "")
@@ -446,6 +450,7 @@ def main() -> int:
     exe_dir, bundle_dir = _bootstrap_paths()
 
     # Resolve paths via app.config (also creates data/ directory cleanly)
+    from app import __version__
     from app.config import ROOT_DIR, DATA_DIR, FRONTEND_DIST_DIR
 
     log_path = ROOT_DIR / "logs" / "desktop_app.log"
@@ -518,7 +523,7 @@ def main() -> int:
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
 
         window = webview.create_window(
-            title=APP_TITLE,
+            title=f"{APP_TITLE} v{__version__}",
             html=SPLASH_HTML,
             width=1500,
             height=950,

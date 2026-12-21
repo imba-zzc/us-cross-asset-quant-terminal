@@ -1,10 +1,10 @@
 <div align="center">
 
-# US Cross-Asset Quant Terminal
+# US Cross-Asset Quant Terminal v0.1.0
 
 **Trace a 25Δ options skew reading back to the quotes that produced it.**
 
-[简体中文](README.zh-CN.md) · [Windows releases](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases) · [Setup](docs/installation.md) · [Quantitative methods](docs/methodology.md) · [Architecture](docs/architecture.md) · [API](docs/api.md)
+[简体中文](README.zh-CN.md) · [Gallery](docs/gallery.md) · [Release notes](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/tag/v0.1.0) · [Setup](docs/installation.md) · [Quantitative methods](docs/methodology.md) · [Architecture](docs/architecture.md) · [API](docs/api.md)
 
 [![CI](https://github.com/imba-zzc/us-cross-asset-quant-terminal/actions/workflows/ci.yml/badge.svg)](https://github.com/imba-zzc/us-cross-asset-quant-terminal/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-208778)](LICENSE)
@@ -17,7 +17,27 @@ Explore option volatility across 60 US stocks and ETFs, then compare it with cre
 
 ![Options skew radar with synthetic quotes and locally estimated IV and Delta](docs/assets/radar.png)
 
-*All screenshots show the built-in synthetic demo. The demo runs in memory and needs no market account.*
+**[Download Windows x64 ZIP](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/download/v0.1.0/USQuantTerminal-v0.1.0-windows-x64.zip)** · [SHA-256](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/download/v0.1.0/SHA256.txt) · [Desktop guide](docs/installation.md#windows-desktop)
+
+Extract the entire folder, run `USQuantTerminal.exe`, choose **EN** and select **Load Demo Mock Universe**. The unsigned desktop app uses Edge WebView2. The options demo runs in memory without credentials.
+
+## Inside the terminal
+
+The options views use the built-in demo. The other panels show isolated, synthetic test inputs. No market observations, personal accounts or portfolio positions appear in these screenshots. Select an image to enlarge it.
+
+| Liquidity stress | Credit spreads and benchmark |
+|:---:|:---:|
+| [![Liquidity stress](docs/assets/liquidity.png)](docs/assets/liquidity.png) | [![Credit spreads and benchmark](docs/assets/credit.png)](docs/assets/credit.png) |
+
+| Index valuations | Futures positioning |
+|:---:|:---:|
+| [![Index valuations](docs/assets/valuation.png)](docs/assets/valuation.png) | [![Futures positioning](docs/assets/positioning.png)](docs/assets/positioning.png) |
+
+| IV rank | Cross-asset synthesis |
+|:---:|:---:|
+| [![IV rank](docs/assets/iv-rank.png)](docs/assets/iv-rank.png) | [![Cross-asset synthesis](docs/assets/synthesis.png)](docs/assets/synthesis.png) |
+
+[See all 12 screenshots, including strategy payoffs, equity vs. credit and quote details →](docs/gallery.md)
 
 ## Try the options demo
 

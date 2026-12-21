@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from . import __version__
 from .config import settings, FRONTEND_DIST_DIR
 from .db.database import init_db
 from .services.scheduler_service import scheduler_service
@@ -56,7 +57,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="US Cross-Asset Quant Terminal API",
     description="Options, credit, liquidity, valuation, positioning and research. THETADATA FREE EOD · 1-DAY DELAYED. Option IV and Delta are local BSM estimates.",
-    version="2.0.0",
+    version=__version__,
     lifespan=lifespan,
 )
 

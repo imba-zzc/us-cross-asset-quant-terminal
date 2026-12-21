@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the verified v2.0.0 build on GitHub Releases
+        description: Publish the verified application version on GitHub Releases
         required: false
         type: boolean
         default: false
@@ -14,6 +14,8 @@ permissions:
 jobs:
   desktop:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.manifest.outputs.version }}
     timeout-minutes: 30
     env:
       NEXT_TELEMETRY_DISABLED: '1'
@@ -28,6 +30,15 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
+      - name: Read the checked-in application version
+        id: manifest
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw frontend/package.json | ConvertFrom-Json).version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a numeric release version' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "TERMINAL_VERSION=$version" >> $env:GITHUB_ENV
+          "ARCHIVE=USQuantTerminal-v$version-windows-x64.zip" >> $env:GITHUB_ENV
       - run: python scripts/check_public_files.py
       - run: python -m pip install -r backend/requirements-desktop.txt
       - run: python -m pytest -q
@@ -42,14 +53,14 @@ jobs:
           $unexpected = Get-ChildItem dist/USQuantTerminal -Recurse -Force -File |
             Where-Object { $_.Name -match '^\.env$|\.local\.json$|\.(db|sqlite|log|lnk)$' }
           if ($unexpected) { throw 'Unexpected runtime files in package' }
-          Compress-Archive -Path dist/USQuantTerminal -DestinationPath USQuantTerminal-windows-x64.zip
-          $hash = (Get-FileHash USQuantTerminal-windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          [IO.File]::WriteAllText((Join-Path $PWD "SHA256.txt"), "$hash  USQuantTerminal-windows-x64.zip`n")
+          Compress-Archive -Path dist/USQuantTerminal -DestinationPath $env:ARCHIVE
+          $hash = (Get-FileHash $env:ARCHIVE -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText((Join-Path $PWD "SHA256.txt"), "$hash  $env:ARCHIVE`n")
       - name: Verify the extracted app in a clean directory
         shell: pwsh
         run: |
           $check = Join-Path $env:RUNNER_TEMP 'terminal-smoke'
-          Expand-Archive -LiteralPath USQuantTerminal-windows-x64.zip -DestinationPath $check
+          Expand-Archive -LiteralPath $env:ARCHIVE -DestinationPath $check
           $app = Join-Path $check 'USQuantTerminal'
           $env:APP_ROOT_DIR = $app
           $env:AUTO_SYNC_ON_OPEN = 'false'
@@ -63,9 +74,14 @@ jobs:
             }
           }
           $exe = Join-Path $app 'USQuantTerminal.exe'
+          $info = (Get-Item -LiteralPath $exe).VersionInfo
+          if ($info.ProductVersion -ne $env:TERMINAL_VERSION -or $info.FileVersion -ne $env:TERMINAL_VERSION) {
+            throw 'Executable version differs from package.json'
+          }
           $result = Start-Process -FilePath $exe -WindowStyle Hidden -WorkingDirectory $app -ArgumentList '--smoke-test','--smoke-test-out','report.json' -PassThru
           if (!$result.WaitForExit(120000)) { throw 'Startup check timed out' }
           $report = Get-Content -LiteralPath (Join-Path $app 'report.json') -Raw | ConvertFrom-Json
+          if ($report.version -ne $env:TERMINAL_VERSION) { throw 'Embedded runtime version mismatch' }
           $total = @($report.checks.PSObject.Properties).Count
           if ($result.ExitCode -ne 0 -or !$report.ok -or !$report.pywebview_ready -or $total -lt 19) {
             throw 'Desktop checks failed'
@@ -76,7 +92,7 @@ jobs:
           name: windows-x64
           if-no-files-found: error
           path: |
-            USQuantTerminal-windows-x64.zip
+            USQuantTerminal-v*-windows-x64.zip
             SHA256.txt
 
   release:
@@ -93,24 +109,28 @@ jobs:
       - name: Verify checksum and publish tagged build
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.desktop.outputs.version }}
           GH_REPO: ${{ github.repository }}
         run: |
           sha256sum --check SHA256.txt
+          archive="USQuantTerminal-v$VERSION-windows-x64.zip"
+          test -f "$archive"
           cat > notes.md <<'NOTES'
           ## Windows x64
 
-          Download **USQuantTerminal-windows-x64.zip**, check it against **SHA256.txt** and extract the entire folder. Open **USQuantTerminal.exe**. This portable build is unsigned. Use a Windows machine with Microsoft Edge WebView2.
+          Download the **Windows x64 ZIP**, check it against **SHA256.txt** and extract the entire folder. Open **USQuantTerminal.exe**. This portable build is unsigned. Use a Windows machine with Microsoft Edge WebView2.
 
           Choose **EN → Load Demo Mock Universe** to start without a market account. Open NVDA to trace the two 25Δ estimates to their synthetic bid/ask pairs. The demo runs in memory. Automatic market downloads are off by default.
 
           ## 中文使用说明
 
-          下载下方 Windows 压缩包，核对 SHA256.txt 后完整解压，运行 **USQuantTerminal.exe**。这是未签名的便携版，原生窗口依赖 Edge WebView2。点击「加载演示数据」即可体验，无需密钥。使用后请勿转发含有个人设置或数据库的文件夹。
+          下载下方 Windows x64 压缩包，核对 SHA256.txt 后完整解压，运行 **USQuantTerminal.exe**。这是未签名的便携版，原生窗口依赖 Edge WebView2。点击「加载演示数据」即可体验，无需密钥。使用后请勿转发含有个人设置或数据库的文件夹。
 
           ## Data and verification
 
           - **THETADATA FREE EOD · 1-DAY DELAYED** applies to observed option quotes. IV and Delta are local BSM estimates. No credentials or market history are bundled.
           - The clean Windows build runs the backend tests and verifies the extracted app, WebView dependencies, six pages and local API responses before release.
           NOTES
-          echo "[Build log](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID) · [Setup](https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/installation.md)" >> notes.md
-          gh release create v2.0.0 --target "$GITHUB_SHA" --title "US Cross-Asset Quant Terminal 2.0.0" --notes-file notes.md USQuantTerminal-windows-x64.zip SHA256.txt
+          echo >> notes.md
+          echo "[Gallery / 界面图集](https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/gallery.md) · [Setup](https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/installation.md) · [Build log](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID)" >> notes.md
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --latest --title "US Cross-Asset Quant Terminal v$VERSION" --notes-file notes.md "$archive" SHA256.txt

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import httpx
 
+from .. import __version__
 from ..models.valuation import (
     CompanyFundamentals,
     FundamentalObservation,
@@ -265,7 +266,7 @@ class IndexValuationProvider:
         price_cache_ttl_hours: int = 12,
         holdings_cache_ttl_hours: int = 24,
         timeout_seconds: int = 25,
-        sec_user_agent: str = "USQuantTerminal/2.0 (research@example.com)",
+        sec_user_agent: str = f"USQuantTerminal/{__version__} (research@example.com)",
         sec_requests_per_second: float = 8.0,
         max_workers: int = 8,
     ) -> None:

@@ -1,10 +1,10 @@
 <div align="center">
 
-# 美股跨资产量化终端
+# 美股跨资产量化终端 v0.1.0
 
 **从 25Δ 偏度读数，追溯到计算它的每一组买卖报价。**
 
-[English](README.md) · [Windows 下载](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases) · [安装与配置](docs/installation.md) · [量化方法](docs/methodology.md) · [系统架构](docs/architecture.md) · [接口与维护](docs/api.md)
+[English](README.md) · [界面图集](docs/gallery.md) · [版本说明](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/tag/v0.1.0) · [安装与配置](docs/installation.md) · [量化方法](docs/methodology.md) · [系统架构](docs/architecture.md) · [接口与维护](docs/api.md)
 
 </div>
 
@@ -12,7 +12,27 @@
 
 ![使用合成演示报价的美股期权偏度雷达，IV 和 Delta 由本地模型估算](docs/assets/radar-zh.png)
 
-*本文截图全部来自内置演示模式。模拟期权报价仅用于展示，在内存中计算，不写入市场历史。*
+**[下载 Windows x64 便携版](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/download/v0.1.0/USQuantTerminal-v0.1.0-windows-x64.zip)** · [SHA-256 校验值](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/download/v0.1.0/SHA256.txt) · [使用说明](docs/installation.md#windows-desktop)
+
+完整解压后运行 `USQuantTerminal.exe`，点击「加载演示数据」即可查看期权雷达，无需密钥。便携版未签名，桌面窗口依赖 Edge WebView2。
+
+## 界面一览
+
+期权截图使用内置演示模式。其余面板来自隔离的离线测试，均为合成示例，不包含实际行情、账户或个人仓位。点击图片可放大。
+
+| 流动性压力 | 信用利差与基准 |
+|:---:|:---:|
+| [![流动性压力](docs/assets/liquidity.png)](docs/assets/liquidity.png) | [![信用利差与基准](docs/assets/credit.png)](docs/assets/credit.png) |
+
+| 三大指数估值 | 期货仓位 |
+|:---:|:---:|
+| [![三大指数估值](docs/assets/valuation.png)](docs/assets/valuation.png) | [![期货仓位](docs/assets/positioning.png)](docs/assets/positioning.png) |
+
+| IV 排名 | 跨资产综合分析 |
+|:---:|:---:|
+| [![IV 排名](docs/assets/iv-rank.png)](docs/assets/iv-rank.png) | [![跨资产综合分析](docs/assets/synthesis.png)](docs/assets/synthesis.png) |
+
+[查看全部 12 张截图，包括策略沙盒、股债对照与报价审计 →](docs/gallery.md)
 
 ## 体验免密钥演示
 

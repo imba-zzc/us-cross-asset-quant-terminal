@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import httpx
 from sqlalchemy.orm import Session
 
+from .. import __version__
 from ..analytics.market_calendar import us_eastern_today
 from ..config import settings
 from ..db.database import SessionLocal
@@ -194,7 +195,7 @@ def sync_upcoming_earnings(
     days_clamped = max(7, min(int(days_ahead), 60))
 
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) USQuantTerminal/2.0",
+        "User-Agent": f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) USQuantTerminal/{__version__}",
         "Accept": "application/json, text/plain, */*",
     }
     saved = 0

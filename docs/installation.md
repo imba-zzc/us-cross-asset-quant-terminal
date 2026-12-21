@@ -42,6 +42,18 @@ Set `AUTO_SYNC_ON_OPEN=true` in `.env` and restart to enable this check. `DATA_P
 
 ## Windows desktop
 
+[Download the v0.1.0 Windows x64 ZIP](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/download/v0.1.0/USQuantTerminal-v0.1.0-windows-x64.zip) and [SHA256.txt](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/download/v0.1.0/SHA256.txt) to the same folder. In that folder, run the following PowerShell commands before extracting the archive.
+
+```powershell
+$archive = "USQuantTerminal-v0.1.0-windows-x64.zip"
+$expected = ((Get-Content -LiteralPath SHA256.txt -Raw) -split '\s+')[0]
+if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) { throw "Checksum mismatch" }
+```
+
+Extract the entire archive into a new directory and open `USQuantTerminal.exe` inside the `USQuantTerminal` folder. Keep previous versions and local data separate. A matching checksum confirms the file matches the release. This build is unsigned and uses Edge WebView2 for the desktop window.
+
+### Build from source
+
 From a clean checkout with Python 3.13, Node.js and WebView2 available, run the following in PowerShell.
 
 ~~~powershell

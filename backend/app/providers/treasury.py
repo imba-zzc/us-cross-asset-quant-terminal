@@ -9,6 +9,7 @@ import urllib.request
 from pathlib import Path
 from typing import Dict, Optional, Tuple, Any
 
+from .. import __version__
 from ..models.market_data import InterestRateObservation
 
 logger = logging.getLogger(__name__)
@@ -34,7 +35,7 @@ class TreasuryRateProvider:
     def _fetch_year_csv(self, year: int) -> Optional[str]:
         url = self.CSV_URL_TEMPLATE.format(year=year)
         headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) OptionsAnalyticsEngine/1.0",
+            "User-Agent": f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) OptionsAnalyticsEngine/{__version__}",
             "Accept": "text/csv,application/csv;q=0.9,*/*;q=0.8",
         }
         req = urllib.request.Request(url, headers=headers)

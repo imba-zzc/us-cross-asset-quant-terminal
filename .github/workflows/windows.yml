@@ -1,6 +1,12 @@
 name: Windows desktop
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified v2.0.0 build on GitHub Releases
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,7 +43,34 @@ jobs:
             Where-Object { $_.Name -match '^\.env$|\.local\.json$|\.(db|sqlite|log|lnk)$' }
           if ($unexpected) { throw 'Unexpected runtime files in package' }
           Compress-Archive -Path dist/USQuantTerminal -DestinationPath USQuantTerminal-windows-x64.zip
-          (Get-FileHash USQuantTerminal-windows-x64.zip -Algorithm SHA256).Hash | Set-Content SHA256.txt
+          $hash = (Get-FileHash USQuantTerminal-windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText((Join-Path $PWD "SHA256.txt"), "$hash  USQuantTerminal-windows-x64.zip`n")
+      - name: Verify the extracted app in a clean directory
+        shell: pwsh
+        run: |
+          $check = Join-Path $env:RUNNER_TEMP 'terminal-smoke'
+          Expand-Archive -LiteralPath USQuantTerminal-windows-x64.zip -DestinationPath $check
+          $app = Join-Path $check 'USQuantTerminal'
+          $env:APP_ROOT_DIR = $app
+          $env:AUTO_SYNC_ON_OPEN = 'false'
+          $env:AUTO_SYNC_ENABLED = 'false'
+          $env:DATA_PROVIDER = 'thetadata'
+          $expected = Get-ChildItem -LiteralPath config -Filter '*.json' -File
+          foreach ($file in $expected) {
+            $packaged = Join-Path $app "config/$($file.Name)"
+            if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath $packaged).Hash) {
+              throw 'Packaged settings differ from the published defaults'
+            }
+          }
+          $exe = Join-Path $app 'USQuantTerminal.exe'
+          $result = Start-Process -FilePath $exe -WindowStyle Hidden -WorkingDirectory $app -ArgumentList '--smoke-test','--smoke-test-out','report.json' -PassThru
+          if (!$result.WaitForExit(120000)) { throw 'Startup check timed out' }
+          $report = Get-Content -LiteralPath (Join-Path $app 'report.json') -Raw | ConvertFrom-Json
+          $total = @($report.checks.PSObject.Properties).Count
+          if ($result.ExitCode -ne 0 -or !$report.ok -or !$report.pywebview_ready -or $total -lt 19) {
+            throw 'Desktop checks failed'
+          }
+          Write-Output "WebView dependencies and $total local endpoints passed"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows-x64
@@ -45,3 +78,39 @@ jobs:
           path: |
             USQuantTerminal-windows-x64.zip
             SHA256.txt
+
+  release:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: desktop
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: windows-x64
+      - name: Verify checksum and publish tagged build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum --check SHA256.txt
+          cat > notes.md <<'NOTES'
+          ## Windows x64
+
+          Download **USQuantTerminal-windows-x64.zip**, check it against **SHA256.txt** and extract the entire folder. Open **USQuantTerminal.exe**. This portable build is unsigned. Use a Windows machine with Microsoft Edge WebView2.
+
+          Choose **EN → Load Demo Mock Universe** to start without a market account. Open NVDA to trace the two 25Δ estimates to their synthetic bid/ask pairs. The demo runs in memory. Automatic market downloads are off by default.
+
+          ## 中文使用说明
+
+          下载下方 Windows 压缩包，核对 SHA256.txt 后完整解压，运行 **USQuantTerminal.exe**。这是未签名的便携版，原生窗口依赖 Edge WebView2。点击「加载演示数据」即可体验，无需密钥。使用后请勿转发含有个人设置或数据库的文件夹。
+
+          ## Data and verification
+
+          - **THETADATA FREE EOD · 1-DAY DELAYED** applies to observed option quotes. IV and Delta are local BSM estimates. No credentials or market history are bundled.
+          - The clean Windows build runs the backend tests and verifies the extracted app, WebView dependencies, six pages and local API responses before release.
+          NOTES
+          echo "[Build log](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID) · [Setup](https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/installation.md)" >> notes.md
+          gh release create v2.0.0 --target "$GITHUB_SHA" --title "US Cross-Asset Quant Terminal 2.0.0" --notes-file notes.md USQuantTerminal-windows-x64.zip SHA256.txt

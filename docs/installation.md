@@ -51,7 +51,7 @@ npm ci --prefix frontend
 .\.venv\Scripts\python.exe build_desktop.py --no-shortcuts
 ~~~
 
-Launch **dist/USQuantTerminal/USQuantTerminal.exe**. The entire folder is required. This is an unsigned local build. When launched inside a source checkout it can share local state with that checkout. Distribute a fresh build before first launch, never a folder you have used. The manual **Windows desktop** workflow also builds a portable ZIP and checksum from a clean runner.
+Launch **dist/USQuantTerminal/USQuantTerminal.exe**. The entire folder is required. This is an unsigned local build. When launched inside a source checkout it can share local state with that checkout. Distribute a fresh build before first launch, never a folder you have used. The manual **Windows desktop** workflow builds a portable ZIP and checksum on a clean runner, then extracts the archive and checks startup in a separate directory. Only an explicit publish run on the main branch can create a release.
 
 ## Troubleshooting
 

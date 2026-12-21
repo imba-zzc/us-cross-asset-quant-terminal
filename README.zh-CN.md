@@ -4,7 +4,7 @@
 
 **从 25Δ 偏度读数，追溯到计算它的每一组买卖报价。**
 
-[English](README.md) · [安装与配置](docs/installation.md) · [量化方法](docs/methodology.md) · [系统架构](docs/architecture.md) · [接口与维护](docs/api.md)
+[English](README.md) · [Windows 下载](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases) · [安装与配置](docs/installation.md) · [量化方法](docs/methodology.md) · [系统架构](docs/architecture.md) · [接口与维护](docs/api.md)
 
 </div>
 

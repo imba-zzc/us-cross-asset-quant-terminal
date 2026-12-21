@@ -4,7 +4,7 @@
 
 **Trace a 25Δ options skew reading back to the quotes that produced it.**
 
-[简体中文](README.zh-CN.md) · [Setup](docs/installation.md) · [Quantitative methods](docs/methodology.md) · [Architecture](docs/architecture.md) · [API](docs/api.md)
+[简体中文](README.zh-CN.md) · [Windows releases](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases) · [Setup](docs/installation.md) · [Quantitative methods](docs/methodology.md) · [Architecture](docs/architecture.md) · [API](docs/api.md)
 
 [![CI](https://github.com/imba-zzc/us-cross-asset-quant-terminal/actions/workflows/ci.yml/badge.svg)](https://github.com/imba-zzc/us-cross-asset-quant-terminal/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-208778)](LICENSE)

@@ -1,0 +1,302 @@
+{
+  "AAPL": {
+    "low": -1.0,
+    "high": 4.0,
+    "description": "Calibrated 52w Put Skew range in vol points for AAPL"
+  },
+  "AMD": {
+    "low": -2.9,
+    "high": 8.0,
+    "description": "Calibrated 52w Put Skew range in vol points for AMD"
+  },
+  "AMZN": {
+    "low": -0.9,
+    "high": 3.9,
+    "description": "Calibrated 52w Put Skew range in vol points for AMZN"
+  },
+  "ANET": {
+    "low": 0.4,
+    "high": 6.7,
+    "description": "Calibrated 52w Put Skew range in vol points for ANET"
+  },
+  "APP": {
+    "low": -1.6,
+    "high": 6.6,
+    "description": "Calibrated 52w Put Skew range in vol points for APP"
+  },
+  "ASML": {
+    "low": -4.0,
+    "high": 2.2,
+    "description": "Calibrated 52w Put Skew range in vol points for ASML"
+  },
+  "ASTS": {
+    "low": -14.7,
+    "high": 20.5,
+    "description": "Calibrated 52w Put Skew range in vol points for ASTS"
+  },
+  "AVGO": {
+    "low": -3.8,
+    "high": 6.8,
+    "description": "Calibrated 52w Put Skew range in vol points for AVGO"
+  },
+  "BAC": {
+    "low": 0.3,
+    "high": 5.3,
+    "description": "Calibrated 52w Put Skew range in vol points for BAC"
+  },
+  "BRK.B": {
+    "low": -1.3,
+    "high": 3.7,
+    "description": "Calibrated 52w Put Skew range in vol points for BRK.B"
+  },
+  "CLSK": {
+    "low": 12.3,
+    "high": 17.3,
+    "description": "Calibrated 52w Put Skew range in vol points for CLSK"
+  },
+  "COIN": {
+    "low": -8.1,
+    "high": 6.9,
+    "description": "Calibrated 52w Put Skew range in vol points for COIN"
+  },
+  "CRCL": {
+    "low": -12.9,
+    "high": -2.6,
+    "description": "Calibrated 52w Put Skew range in vol points for CRCL"
+  },
+  "CRM": {
+    "low": -0.3,
+    "high": 5.5,
+    "description": "Calibrated 52w Put Skew range in vol points for CRM"
+  },
+  "DRAM": {
+    "low": -1.5,
+    "high": 5.2,
+    "description": "Calibrated 52w Put Skew range in vol points for DRAM"
+  },
+  "GLD": {
+    "low": -3.3,
+    "high": 3.2,
+    "description": "Calibrated 52w Put Skew range in vol points for GLD"
+  },
+  "GOOG": {
+    "low": -3.5,
+    "high": 6.1,
+    "description": "Calibrated 52w Put Skew range in vol points for GOOG"
+  },
+  "HYG": {
+    "low": -1.6,
+    "high": 3.4,
+    "description": "Calibrated 52w Put Skew range in vol points for HYG"
+  },
+  "IBIT": {
+    "low": -2.1,
+    "high": 6.1,
+    "description": "Calibrated 52w Put Skew range in vol points for IBIT"
+  },
+  "IBM": {
+    "low": -3.0,
+    "high": 5.2,
+    "description": "Calibrated 52w Put Skew range in vol points for IBM"
+  },
+  "INTC": {
+    "low": -8.0,
+    "high": 10.7,
+    "description": "Calibrated 52w Put Skew range in vol points for INTC"
+  },
+  "IREN": {
+    "low": -7.8,
+    "high": 16.2,
+    "description": "Calibrated 52w Put Skew range in vol points for IREN"
+  },
+  "ISRG": {
+    "low": 13.2,
+    "high": 18.2,
+    "description": "Calibrated 52w Put Skew range in vol points for ISRG"
+  },
+  "KO": {
+    "low": -1.2,
+    "high": 3.8,
+    "description": "Calibrated 52w Put Skew range in vol points for KO"
+  },
+  "LITE": {
+    "low": -8.6,
+    "high": 8.3,
+    "description": "Calibrated 52w Put Skew range in vol points for LITE"
+  },
+  "LLY": {
+    "low": -1.8,
+    "high": 3.2,
+    "description": "Calibrated 52w Put Skew range in vol points for LLY"
+  },
+  "LMT": {
+    "low": -2.0,
+    "high": 5.0,
+    "description": "Calibrated 52w Put Skew range in vol points for LMT"
+  },
+  "LUNR": {
+    "low": -15.5,
+    "high": 26.3,
+    "description": "Calibrated 52w Put Skew range in vol points for LUNR"
+  },
+  "MARA": {
+    "low": -6.5,
+    "high": 13.3,
+    "description": "Calibrated 52w Put Skew range in vol points for MARA"
+  },
+  "META": {
+    "low": -2.0,
+    "high": 6.1,
+    "description": "Calibrated 52w Put Skew range in vol points for META"
+  },
+  "MRVL": {
+    "low": -6.5,
+    "high": 9.9,
+    "description": "Calibrated 52w Put Skew range in vol points for MRVL"
+  },
+  "MSFT": {
+    "low": 0.5,
+    "high": 5.9,
+    "description": "Calibrated 52w Put Skew range in vol points for MSFT"
+  },
+  "MSTR": {
+    "low": -11.1,
+    "high": 7.2,
+    "description": "Calibrated 52w Put Skew range in vol points for MSTR"
+  },
+  "MU": {
+    "low": -6.1,
+    "high": 8.3,
+    "description": "Calibrated 52w Put Skew range in vol points for MU"
+  },
+  "NET": {
+    "low": -2.4,
+    "high": 2.6,
+    "description": "Calibrated 52w Put Skew range in vol points for NET"
+  },
+  "NFLX": {
+    "low": -2.5,
+    "high": 8.5,
+    "description": "Calibrated 52w Put Skew range in vol points for NFLX"
+  },
+  "NKE": {
+    "low": -1.3,
+    "high": 5.8,
+    "description": "Calibrated 52w Put Skew range in vol points for NKE"
+  },
+  "NOC": {
+    "low": -2.2,
+    "high": 2.8,
+    "description": "Calibrated 52w Put Skew range in vol points for NOC"
+  },
+  "NOK": {
+    "low": -6.0,
+    "high": -1.0,
+    "description": "Calibrated 52w Put Skew range in vol points for NOK"
+  },
+  "NVDA": {
+    "low": -0.6,
+    "high": 9.0,
+    "description": "Calibrated 52w Put Skew range in vol points for NVDA"
+  },
+  "ORCL": {
+    "low": -8.0,
+    "high": 7.3,
+    "description": "Calibrated 52w Put Skew range in vol points for ORCL"
+  },
+  "PLTR": {
+    "low": -1.3,
+    "high": 7.0,
+    "description": "Calibrated 52w Put Skew range in vol points for PLTR"
+  },
+  "QCOM": {
+    "low": -1.1,
+    "high": 5.8,
+    "description": "Calibrated 52w Put Skew range in vol points for QCOM"
+  },
+  "QQQ": {
+    "low": 1.1,
+    "high": 7.7,
+    "description": "Calibrated 52w Put Skew range in vol points for QQQ"
+  },
+  "RIOT": {
+    "low": -9.2,
+    "high": 18.1,
+    "description": "Calibrated 52w Put Skew range in vol points for RIOT"
+  },
+  "RKLB": {
+    "low": -7.1,
+    "high": 16.2,
+    "description": "Calibrated 52w Put Skew range in vol points for RKLB"
+  },
+  "SATS": {
+    "low": 4.3,
+    "high": 9.3,
+    "description": "Calibrated 52w Put Skew range in vol points for SATS"
+  },
+  "SKHY": {
+    "low": -4.5,
+    "high": 0.5,
+    "description": "Calibrated 52w Put Skew range in vol points for SKHY"
+  },
+  "SMH": {
+    "low": 0.0,
+    "high": 5.8,
+    "description": "Calibrated 52w Put Skew range in vol points for SMH"
+  },
+  "SNDK": {
+    "low": -4.8,
+    "high": 0.1,
+    "description": "Calibrated 52w Put Skew range in vol points for SNDK"
+  },
+  "SOFI": {
+    "low": -6.3,
+    "high": 10.3,
+    "description": "Calibrated 52w Put Skew range in vol points for SOFI"
+  },
+  "SOXX": {
+    "low": -2.0,
+    "high": 9.5,
+    "description": "Calibrated 52w Put Skew range in vol points for SOXX"
+  },
+  "SPCX": {
+    "low": -2.5,
+    "high": 1.5,
+    "description": "Calibrated 52w Put Skew range in vol points for SPCX"
+  },
+  "SPY": {
+    "low": 0.3,
+    "high": 6.3,
+    "description": "Calibrated 52w Put Skew range in vol points for SPY"
+  },
+  "TSLA": {
+    "low": -2.9,
+    "high": 6.4,
+    "description": "Calibrated 52w Put Skew range in vol points for TSLA"
+  },
+  "TSM": {
+    "low": -1.0,
+    "high": 4.8,
+    "description": "Calibrated 52w Put Skew range in vol points for TSM"
+  },
+  "UNH": {
+    "low": -1.2,
+    "high": 3.8,
+    "description": "Calibrated 52w Put Skew range in vol points for UNH"
+  },
+  "V": {
+    "low": -0.6,
+    "high": 4.3,
+    "description": "Calibrated 52w Put Skew range in vol points for V"
+  },
+  "VRT": {
+    "low": -8.3,
+    "high": 10.8,
+    "description": "Calibrated 52w Put Skew range in vol points for VRT"
+  },
+  "WFC": {
+    "low": 0.3,
+    "high": 4.3,
+    "description": "Calibrated 52w Put Skew range in vol points for WFC"
+  }
+}

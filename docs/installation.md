@@ -1,0 +1,60 @@
+# Running the terminal
+
+[Home](../README.md) · [API and maintenance](api.md) · [Privacy](../SECURITY.md)
+
+## Development setup
+
+Use Python 3.13, Node.js 22 and npm. Start in the repository root. The first install downloads dependencies. No data account is needed to try the options demo.
+
+| Step | Windows PowerShell | macOS or Linux |
+|---|---|---|
+| Create environment | `python -m venv .venv` | `python3.13 -m venv .venv` |
+| Install backend | `.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt` | `.venv/bin/python -m pip install -r backend/requirements.txt` |
+| Start backend | `.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000` | `.venv/bin/python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000` |
+
+In a second terminal at the repository root, run `cd frontend`, `npm ci` and `npm run dev`. Open [the dashboard](http://127.0.0.1:3000) and select **Load Demo Mock Universe**. Use **Ctrl+C** in each terminal to stop. The local API has no user authentication. Keep both ports on loopback.
+
+## Data configuration
+
+Skip this section for the demo. Copy `.env.example` to `.env` in the root without replacing an existing file. Fill in the settings only for the services you intend to use. Restart the backend to apply changes.
+
+| Goal | Configuration |
+|---|---|
+| Source real option quotes | Select `DATA_PROVIDER=thetadata`. Supply `THETADATA_API_KEY` or the email and password pair locally. Turn off Mock and use **Refresh EOD**. |
+| Explore synthetic option quotes | Select Mock in the options header. Setting `DATA_PROVIDER=mock` makes demo mode persistent and disables on-open synchronization. |
+| Load index constituents and filings | Set `VALUATION_SEC_USER_AGENT` to a valid contact for your own requests before fetching SEC data. Never commit your contact information. |
+| Change scoring | Use Settings, or set `SKEW_SCORE_METHOD` to `52w_rank` or `cross_sectional_percentile`. |
+| Save personal settings | Local overrides live in `config/*.local.json`. Explicit environment and dotenv values take precedence over saved overrides, followed by checked-in defaults. |
+
+**THETADATA FREE EOD · 1-DAY DELAYED** applies to observed option quotes. IV and Delta are local estimates. External feeds have independent coverage. The demo does not populate CDS, liquidity, valuation, positioning or a historical backtest. Leave missing observations as N/A.
+
+## Optional updates when the terminal opens
+
+When enabled, opening the desktop window or loading any web page shows the SQLite cache while the terminal checks for updates. Each data source runs independently in the background. The active dashboard reloads after a job finishes. Historical replay stays on the selected date. Switching between pages reuses the same jobs. Manual refresh buttons remain available for retries.
+
+- **Options** use **THETADATA FREE EOD · 1-DAY DELAYED**. The check uses the previous US equity session in Eastern time, then confirms the latest published EOD date with the provider if observations are missing. It only requests missing symbols or retries retrieval failures for that date. Existing valid quotes and quality rejections are preserved. A failed date check keeps the cached snapshot. IV and Delta remain local BSM estimates.
+- **CDS** checks the previous US bond business day. Incremental sync uses `AUTO_SYNC_CDS_LOOKBACK_DAYS` (14 by default), expanding for longer gaps up to the configured default history window. The first sync uses `CDS_DEFAULT_LOOKBACK_DAYS`.
+- **Liquidity, positioning and valuation** use their configured cache intervals. Defaults are 6 hours for liquidity, 10 minutes for CTA and 12 hours for index prices. The providers retain their own cache rules for CFTC, SEC filings and holdings.
+- **Earnings** checks the Nasdaq calendar for the next 45 days. The default freshness window for stored public entries is 24 hours (`AUTO_SYNC_EARNINGS_TTL_HOURS`). Manual calendar entries are preserved.
+
+Set `AUTO_SYNC_ON_OPEN=true` in `.env` and restart to enable this check. `DATA_PROVIDER=mock` also disables it. Missing ThetaData credentials skip only the options job. Repeated openings on the same backend share running jobs and observe a cooldown after each job finishes (`AUTO_SYNC_RETRY_MINUTES`, default 10). The optional daily scheduler (`AUTO_SYNC_ENABLED`) and its notifications remain separate. An opening check sends no notifications.
+
+
+## Windows desktop
+
+From a clean checkout with Python 3.13, Node.js and WebView2 available, run the following in PowerShell.
+
+~~~powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-desktop.txt
+npm ci --prefix frontend
+.\.venv\Scripts\python.exe build_desktop.py --no-shortcuts
+~~~
+
+Launch **dist/USQuantTerminal/USQuantTerminal.exe**. The entire folder is required. This is an unsigned local build. When launched inside a source checkout it can share local state with that checkout. Distribute a fresh build before first launch, never a folder you have used. The manual **Windows desktop** workflow also builds a portable ZIP and checksum from a clean runner.
+
+## Troubleshooting
+
+- If the dashboard cannot connect, check [API health](http://127.0.0.1:8000/api/health) and verify ports 3000 and 8000 are free.
+- If an empty screen reports missing credentials, select the demo or configure a provider and refresh.
+- If historical statistics show N/A, check **Quant Lab → Data Health** for missing sessions. See [coverage and repair](methodology.md#eod-coverage-and-recovery) before backfilling.

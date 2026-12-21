@@ -1,0 +1,302 @@
+{
+  "AAPL": {
+    "low": 0.1743,
+    "high": 0.3834,
+    "target_rank": 50
+  },
+  "AMD": {
+    "low": 0.3818,
+    "high": 0.7072,
+    "target_rank": 16
+  },
+  "AMZN": {
+    "low": 0.2853,
+    "high": 0.5264,
+    "target_rank": 15
+  },
+  "ANET": {
+    "low": 0.3258,
+    "high": 0.6108,
+    "target_rank": 19
+  },
+  "APP": {
+    "low": 0.5337,
+    "high": 0.9464,
+    "target_rank": 4
+  },
+  "ASML": {
+    "low": 0.26,
+    "high": 0.58,
+    "target_rank": 44
+  },
+  "ASTS": {
+    "low": 0.78,
+    "high": 1.4124,
+    "target_rank": 10
+  },
+  "AVGO": {
+    "low": 0.3957,
+    "high": 0.697,
+    "target_rank": 2
+  },
+  "BAC": {
+    "low": 0.16,
+    "high": 0.36,
+    "target_rank": 23
+  },
+  "BRK.B": {
+    "low": 0.11,
+    "high": 0.24,
+    "target_rank": 19
+  },
+  "CLSK": {
+    "low": 0.8133,
+    "high": 1.4781,
+    "target_rank": 11
+  },
+  "COIN": {
+    "low": 0.5125,
+    "high": 0.999,
+    "target_rank": 28
+  },
+  "CRCL": {
+    "low": 0.6011,
+    "high": 1.1828,
+    "target_rank": 30
+  },
+  "CRM": {
+    "low": 0.2533,
+    "high": 0.5008,
+    "target_rank": 31
+  },
+  "DRAM": {
+    "low": 0.40,
+    "high": 0.90,
+    "target_rank": 48
+  },
+  "GLD": {
+    "low": 0.118,
+    "high": 0.254,
+    "target_rank": 28
+  },
+  "GOOG": {
+    "low": 0.264,
+    "high": 0.4852,
+    "target_rank": 14
+  },
+  "HYG": {
+    "low": 0.1121,
+    "high": 0.2321,
+    "target_rank": 8
+  },
+  "IBIT": {
+    "low": 0.522,
+    "high": 0.9522,
+    "target_rank": 12
+  },
+  "IBM": {
+    "low": 0.1941,
+    "high": 0.3568,
+    "target_rank": 14
+  },
+  "INTC": {
+    "low": 0.3874,
+    "high": 0.7552,
+    "target_rank": 28
+  },
+  "IREN": {
+    "low": 0.9892,
+    "high": 1.7848,
+    "target_rank": 9
+  },
+  "ISRG": {
+    "low": 0.22,
+    "high": 0.48,
+    "target_rank": 53
+  },
+  "KO": {
+    "low": 0.12,
+    "high": 0.26,
+    "target_rank": 43
+  },
+  "LITE": {
+    "low": 0.3872,
+    "high": 0.7229,
+    "target_rank": 18
+  },
+  "LLY": {
+    "low": 0.22,
+    "high": 0.46,
+    "target_rank": 40
+  },
+  "LMT": {
+    "low": 0.15,
+    "high": 0.35,
+    "target_rank": 47
+  },
+  "LUNR": {
+    "low": 0.9449,
+    "high": 1.786,
+    "target_rank": 21
+  },
+  "MARA": {
+    "low": 0.7277,
+    "high": 1.412,
+    "target_rank": 27
+  },
+  "META": {
+    "low": 0.275,
+    "high": 0.536,
+    "target_rank": 28
+  },
+  "MRVL": {
+    "low": 0.3821,
+    "high": 0.7253,
+    "target_rank": 22
+  },
+  "MSFT": {
+    "low": 0.2327,
+    "high": 0.4277,
+    "target_rank": 14
+  },
+  "MSTR": {
+    "low": 0.6468,
+    "high": 1.2608,
+    "target_rank": 28
+  },
+  "MU": {
+    "low": 0.4153,
+    "high": 0.7753,
+    "target_rank": 18
+  },
+  "NET": {
+    "low": 0.38,
+    "high": 0.76,
+    "target_rank": 38
+  },
+  "NFLX": {
+    "low": 0.2941,
+    "high": 0.5491,
+    "target_rank": 18
+  },
+  "NKE": {
+    "low": 0.2618,
+    "high": 0.4794,
+    "target_rank": 13
+  },
+  "NOC": {
+    "low": 0.16,
+    "high": 0.38,
+    "target_rank": 49
+  },
+  "NOK": {
+    "low": 0.4835,
+    "high": 0.8756,
+    "target_rank": 10
+  },
+  "NVDA": {
+    "low": 0.3092,
+    "high": 0.5599,
+    "target_rank": 10
+  },
+  "ORCL": {
+    "low": 0.1566,
+    "high": 0.3928,
+    "target_rank": 67
+  },
+  "PLTR": {
+    "low": 0.4644,
+    "high": 0.8535,
+    "target_rank": 14
+  },
+  "QCOM": {
+    "low": 0.2975,
+    "high": 0.5647,
+    "target_rank": 22
+  },
+  "QQQ": {
+    "low": 0.1615,
+    "high": 0.304,
+    "target_rank": 20
+  },
+  "RIOT": {
+    "low": 0.784,
+    "high": 1.4819,
+    "target_rank": 21
+  },
+  "RKLB": {
+    "low": 0.7677,
+    "high": 1.3659,
+    "target_rank": 5
+  },
+  "SATS": {
+    "low": 0.4934,
+    "high": 0.9446,
+    "target_rank": 24
+  },
+  "SKHY": {
+    "low": 0.42,
+    "high": 0.88,
+    "target_rank": 46
+  },
+  "SMH": {
+    "low": 0.22,
+    "high": 0.52,
+    "target_rank": 38
+  },
+  "SNDK": {
+    "low": 0.6708,
+    "high": 1.2376,
+    "target_rank": 15
+  },
+  "SOFI": {
+    "low": 0.5727,
+    "high": 1.0224,
+    "target_rank": 6
+  },
+  "SOXX": {
+    "low": 0.24,
+    "high": 0.58,
+    "target_rank": 40
+  },
+  "SPCX": {
+    "low": 0.32,
+    "high": 0.68,
+    "target_rank": 46
+  },
+  "SPY": {
+    "low": 0.1332,
+    "high": 0.2532,
+    "target_rank": 13
+  },
+  "TSLA": {
+    "low": 0.4954,
+    "high": 0.9004,
+    "target_rank": 11
+  },
+  "TSM": {
+    "low": 0.3365,
+    "high": 0.6138,
+    "target_rank": 12
+  },
+  "UNH": {
+    "low": 0.16,
+    "high": 0.4,
+    "target_rank": 52
+  },
+  "V": {
+    "low": 0.1501,
+    "high": 0.2825,
+    "target_rank": 20
+  },
+  "VRT": {
+    "low": 0.4455,
+    "high": 0.822,
+    "target_rank": 15
+  },
+  "WFC": {
+    "low": 0.1936,
+    "high": 0.3707,
+    "target_rank": 24
+  }
+}

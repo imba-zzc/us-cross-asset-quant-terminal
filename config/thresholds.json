@@ -1,0 +1,68 @@
+{
+  "score": {
+    "low_max": 25,
+    "high_min": 80
+  },
+  "iv_rank": {
+    "low_max": 30,
+    "high_min": 60
+  },
+  "dte": {
+    "target": 30,
+    "min": 21,
+    "max": 45
+  },
+  "term_dte": {
+    "target": 90,
+    "min": 60,
+    "max": 120
+  },
+  "delta": {
+    "target_put": -0.25,
+    "target_call": 0.25,
+    "max_delta_distance": 0.08,
+    "max_bracket_width": 0.25
+  },
+  "quote_filter": {
+    "min_option_mid": 0.10,
+    "max_relative_spread": 0.50
+  },
+  "iv": {
+    "min": 0.0001,
+    "max": 10.0
+  },
+  "rolling_52w": {
+    "min_samples": 60
+  },
+  "alerts": {
+    "skew_high": 90,
+    "skew_low": 10,
+    "iv_high": 80,
+    "cds_widening_bps": 15
+  },
+  "rate_limit": {
+    "requests_per_minute": 25,
+    "max_concurrent_requests": 2
+  },
+  "liquidity": {
+    "sofr_iorb": { "loose_max": -2.0, "normal_max": 1.0, "caution_max": 8.0 },
+    "effr_iorb": { "loose_max": -6.0, "normal_max": -2.0, "caution_max": 1.0 },
+    "sofr_effr": { "loose_max": 0.0, "normal_max": 4.0, "caution_max": 12.0 },
+    "hy_oas": { "loose_max": 350.0, "normal_max": 450.0, "caution_max": 600.0 },
+    "ig_oas": { "loose_max": 100.0, "normal_max": 135.0, "caution_max": 180.0 },
+    "cp_tbill_spread": { "loose_max": 10.0, "normal_max": 25.0, "caution_max": 50.0 },
+    "rde": { "loose_min": -0.10, "normal_min": -0.25, "caution_min": -0.50 },
+    "srf_usage": { "loose_max": 0.0, "normal_max": 1.0, "caution_max": 10.0 },
+    "bank_reserves": { "loose_min": 3.30, "normal_min": 3.00, "caution_min": 2.75 },
+    "fed_net_liquidity": { "loose_min": 6.10, "normal_min": 5.65, "caution_min": 5.20 },
+    "tga_balance": { "loose_max": 500.0, "normal_max": 800.0, "caution_max": 950.0 },
+    "on_rrp": { "loose_min": 400.0, "normal_min": 100.0, "caution_min": 20.0 },
+    "treasury_market_depth": { "loose_max": 3.2, "normal_max": 4.8, "caution_max": 6.5 },
+    "move_index": { "loose_max": 85.0, "normal_max": 110.0, "caution_max": 135.0 },
+    "treasury_fails": { "loose_max": 25.0, "normal_max": 60.0, "caution_max": 120.0 },
+    "ofr_fsi": { "loose_max": -0.5, "normal_max": 1.0, "caution_max": 3.5 },
+    "nfci": { "loose_max": -0.35, "normal_max": 0.0, "caution_max": 0.45 },
+    "stlfsi4": { "loose_max": -0.30, "normal_max": 0.25, "caution_max": 1.0 },
+    "vix": { "loose_max": 15.0, "normal_max": 22.0, "caution_max": 30.0 }
+  }
+}

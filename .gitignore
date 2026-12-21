@@ -1,0 +1,63 @@
+# Private settings
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.local.json
+.thresholds-*
+/config/*
+!/config/cds_entities.json
+!/config/iv_ranges.json
+!/config/skew_ranges.json
+!/config/thresholds.json
+!/config/ticker_metadata.json
+!/config/tickers.json
+
+# Runtime state, journals, data feeds and browser profiles
+/data/
+backend/data/
+backend/scratch/
+*.db
+*.db-*
+*.sqlite*
+logs/
+*.log
+tmp/
+temp/
+.cache/
+
+# Python
+.venv/
+venv/
+ENV/
+__pycache__/
+*.py[cod]
+*.so
+.pytest_cache/
+.coverage*
+htmlcov/
+.ruff_cache/
+*.egg-info/
+.ipynb_checkpoints/
+
+# Node and desktop builds
+node_modules/
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+*.spec
+*.lnk
+*.exe
+*.zip
+*.7z
+
+# Editors
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

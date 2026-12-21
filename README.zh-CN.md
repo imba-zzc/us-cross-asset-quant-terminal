@@ -1,0 +1,73 @@
+<div align="center">
+
+# 美股跨资产量化终端
+
+**从 25Δ 偏度读数，追溯到计算它的每一组买卖报价。**
+
+[English](README.md) · [安装与配置](docs/installation.md) · [量化方法](docs/methodology.md) · [系统架构](docs/architecture.md) · [接口与维护](docs/api.md)
+
+</div>
+
+在浏览器或 Windows 桌面端查看 60 只美股及 ETF 的期权偏度，并结合信用利差、美元流动性、指数估值和期货仓位进行研究。支持中英文切换和深浅色主题。
+
+![使用合成演示报价的美股期权偏度雷达，IV 和 Delta 由本地模型估算](docs/assets/radar-zh.png)
+
+*本文截图全部来自内置演示模式。模拟期权报价仅用于展示，在内存中计算，不写入市场历史。*
+
+## 体验免密钥演示
+
+准备好 Python 3.13 和 Node.js 22。在项目根目录打开 PowerShell，先启动后端。macOS 和 Linux 用户可参阅[其他系统的安装步骤](docs/installation.md#development-setup)。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```
+
+在项目根目录打开第二个终端，启动前端。
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+访问 [127.0.0.1:3000](http://127.0.0.1:3000)，点击 **加载演示数据 (Mock)**。演示无需配置 `.env`。默认关闭启动时的自动联网更新，其他模块需要各自的数据源。
+
+## 复核一次偏度计算
+
+1. 切换到「二维矩阵」，筛选「科技七巨头」，观察 IV 与偏度排名在两个轴上的位置。
+2. 打开 NVDA 详情，在「25 Delta 两翼合约筛选与插值明细」里，展开看跌与看涨两侧的原始报价。
+3. 将 25Δ 看跌 IV 减去 25Δ 看涨 IV。以下演示中，46.2% − 39.4% 得到 **6.8 个波动率点**。每侧都能核对插值用的两个行权价、买卖报价、IV 和 Delta。
+
+![NVDA 模拟合约报价与 25Δ 插值过程](docs/assets/audit.png)
+
+历史不足时的「基准排名」使用预设区间。有足够历史后，「滚动排名」使用该标的过去一年的实际区间。「截面百分位」比较同一天的不同标的。[查看公式与并列排名处理](docs/methodology.md)。
+
+<details>
+<summary>展开查看演示数据的 IV × 偏度矩阵</summary>
+
+![科技七巨头的 IV 与偏度矩阵，使用模拟报价](docs/assets/matrix.png)
+
+</details>
+
+## 六个研究模块
+
+| 模块 | 可以研究的问题 | 主要输入 |
+|---|---|---|
+| 期权雷达 | 哪些标的的看跌端相对看涨端更贵？ | 通过质量检查的收盘买卖报价和国债收益率 |
+| 信用监控 | 股票波动率与信用利差是否背离？ | DTCC 信用交易、发行人曲线和 CDX 基准 |
+| 美元流动性 | 融资压力首先出现在哪里？ | FRED、美联储、纽约联储等来源的 28 个指标 |
+| 指数估值 | 哪些公司影响指数估值？ | SEC 财报、ETF 持仓代理和价格 |
+| 仓位监控 | 趋势模型与公开披露的仓位有什么差异？ | 期货价格、CFTC 报告和基金持仓 |
+| 量化实验室 | 类似信号出现后，历史表现如何？ | 历史快照、交易日回测、组合风险与数据覆盖率 |
+
+## 使用边界
+
+- 实际期权报价标注 **THETADATA FREE EOD · 1-DAY DELAYED**。IV 和 Delta 由本地 Black–Scholes–Merton 模型估算，持有收益率通过看涨看跌平价推导。欧式模型对美式提前行权作了近似。
+- 缺失或不合格的数据保留为 **N/A**，有效的零值单独保留。历史回测从信号后的下一个交易日收盘价入场，未扣除手续费、滑点及借券成本。用当前成分股重建指数历史可能产生幸存者偏差。
+- [配置自己的数据源](docs/installation.md#data-configuration)时，请把凭据放在本机。仅在本机访问 API。分享截图、日志和压缩包前先阅读[隐私说明](SECURITY.md)。
+
+[Windows 打包](docs/installation.md#windows-desktop) · [贡献指南与离线测试](CONTRIBUTING.md) · [MIT 许可证](LICENSE)
+
+项目代码采用 MIT 许可证。行情和第三方数据分别受各自的数据使用条款约束，仓库不附带个人账户和行情历史。

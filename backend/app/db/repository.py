@@ -1,0 +1,407 @@
+from __future__ import annotations
+import datetime
+import json
+import logging
+from typing import Dict, List, Optional, Tuple
+from sqlalchemy.orm import Session
+from sqlalchemy import desc
+from .models import OptionSkewRecordDB
+from .score_projection import MOCK_PROVIDER_PREFIX, score_book
+from ..config import settings
+from ..analytics.quality import parse_smile, smile_source as classify_smile, valid_term, source_check
+from ..models.dashboard import TickerSkewRecord, OptionContractSummary
+from ..analytics.volatility_metrics import (
+    calculate_butterfly_25d,
+    calculate_implied_move,
+    calculate_normalized_skew,
+)
+
+logger = logging.getLogger(__name__)
+
+
+
+def _is_not_mock_filter():
+    return ~OptionSkewRecordDB.provider.startswith(MOCK_PROVIDER_PREFIX)
+
+
+def record_to_db(r: TickerSkewRecord) -> OptionSkewRecordDB:
+    return OptionSkewRecordDB(
+        symbol=r.symbol,
+        valuation_date=r.valuation_date,
+        underlying_price=r.underlying_price,
+        underlying_price_source=r.underlying_price_source,
+        expiration=r.expiration,
+        dte=r.dte,
+        risk_free_rate=r.risk_free_rate,
+        rate_source=r.rate_source,
+        implied_forward=r.implied_forward,
+        implied_carry=r.implied_carry,
+        put_25d_iv=r.put_25d_iv,
+        put_25d_delta=r.put_25d_delta,
+        call_25d_iv=r.call_25d_iv,
+        call_25d_delta=r.call_25d_delta,
+        atm_iv=r.atm_iv,
+        atm_method=r.atm_method,
+        raw_put_skew=r.raw_put_skew,
+        raw_put_skew_vol_points=r.raw_put_skew_vol_points,
+        skew_score=r.skew_score,
+        historical_percentile_1y=r.historical_percentile_1y,
+        classification=r.classification,
+        skew_52w_low=r.skew_52w_low,
+        skew_52w_high=r.skew_52w_high,
+        iv_rank=r.iv_rank,
+        iv_classification=r.iv_classification,
+        iv_52w_low=r.iv_52w_low,
+        iv_52w_high=r.iv_52w_high,
+        iv_90d=r.iv_90d,
+        term_slope_30_90=r.term_slope_30_90,
+        term_expiration=r.term_expiration,
+        term_dte=r.term_dte,
+        range_source=r.range_source,
+        butterfly_25d_vol_points=r.butterfly_25d_vol_points,
+        normalized_skew=r.normalized_skew,
+        put_volume=r.put_volume,
+        call_volume=r.call_volume,
+        put_call_volume_ratio=r.put_call_volume_ratio,
+        smile_points_json=json.dumps([p.model_dump() for p in r.smile_points]) if r.smile_points and r.smile_source != "3pt_anchor" else None,
+        iv_method=r.iv_method,
+        delta_method=r.delta_method,
+        carry_method=r.carry_method,
+        status=r.status,
+        warnings=json.dumps(r.warnings),
+        forward_sample_count=r.forward_sample_count,
+        forward_dispersion=r.forward_dispersion,
+        put_contract_details_json=r.put_contract_details.model_dump_json() if r.put_contract_details else None,
+        call_contract_details_json=r.call_contract_details.model_dump_json() if r.call_contract_details else None,
+        provider=r.provider,
+    )
+
+
+def db_to_record(row: OptionSkewRecordDB) -> TickerSkewRecord:
+    warnings: List[str] = []
+    if row.warnings:
+        try:
+            warnings = json.loads(row.warnings)
+        except Exception as e:
+            logger.debug("Could not parse warnings JSON for %s %s: %s", row.symbol, row.valuation_date, e)
+
+    put_details = None
+    if row.put_contract_details_json:
+        try:
+            put_details = OptionContractSummary.model_validate_json(row.put_contract_details_json)
+        except Exception as e:
+            logger.debug("Could not parse put_contract_details for %s: %s", row.symbol, e)
+
+    call_details = None
+    if row.call_contract_details_json:
+        try:
+            call_details = OptionContractSummary.model_validate_json(row.call_contract_details_json)
+        except Exception as e:
+            logger.debug("Could not parse call_contract_details for %s: %s", row.symbol, e)
+
+    if row.status == "valid":
+        anomaly, _ = source_check(row)
+        if anomaly and anomaly not in warnings:
+            warnings.append(anomaly)
+    term_ok = row.status == "valid" and valid_term(row)
+    if row.status == "valid" and not term_ok:
+        code = "inconsistent_term" if row.iv_90d is not None else "term_90d_unavailable"
+        if code not in warnings:
+            warnings.append(code)
+    smile_points = parse_smile(row.smile_points_json)
+    smile_source = classify_smile(smile_points)
+    if row.status == "valid" and smile_source != "full_chain_smile" and "incomplete_smile" not in warnings:
+        warnings.append("incomplete_smile")
+    if term_ok and "term_90d_unavailable" in warnings:
+        warnings.remove("term_90d_unavailable")
+    if smile_source == "full_chain_smile" and "incomplete_smile" in warnings:
+        warnings.remove("incomplete_smile")
+    # Historical anchors still have dedicated ATM/25Δ fields. Never invent
+    # strikes/deltas, or persist a display approximation as a traded smile.
+
+    # Compute derived metrics on-the-fly for existing historical DB rows when not yet stored
+    bf_25d = getattr(row, "butterfly_25d_vol_points", None)
+    if bf_25d is None:
+        bf_25d = calculate_butterfly_25d(row.put_25d_iv, row.call_25d_iv, row.atm_iv)
+
+    norm_skew = getattr(row, "normalized_skew", None)
+    if norm_skew is None:
+        norm_skew = calculate_normalized_skew(row.raw_put_skew, row.atm_iv)
+
+    imp_pct, imp_usd = calculate_implied_move(row.underlying_price, row.atm_iv, row.dte)
+    meta = settings.ticker_metadata.get(row.symbol, {})
+
+    return TickerSkewRecord(
+        symbol=row.symbol,
+        valuation_date=row.valuation_date,
+        underlying_price=row.underlying_price,
+        underlying_price_source=row.underlying_price_source,
+        expiration=row.expiration,
+        dte=row.dte,
+        risk_free_rate=row.risk_free_rate,
+        rate_source=row.rate_source,
+        implied_forward=row.implied_forward,
+        implied_carry=row.implied_carry,
+        put_25d_iv=row.put_25d_iv,
+        put_25d_delta=row.put_25d_delta,
+        call_25d_iv=row.call_25d_iv,
+        call_25d_delta=row.call_25d_delta,
+        atm_iv=row.atm_iv,
+        atm_method=row.atm_method,
+        raw_put_skew=row.raw_put_skew,
+        raw_put_skew_vol_points=row.raw_put_skew_vol_points,
+        iv_rank=getattr(row, "iv_rank", None),
+        iv_52w_low=getattr(row, "iv_52w_low", None),
+        iv_52w_high=getattr(row, "iv_52w_high", None),
+        iv_90d=row.iv_90d if term_ok else None,
+        term_slope_30_90=row.term_slope_30_90 if term_ok else None,
+        term_expiration=row.term_expiration if term_ok else None,
+        term_dte=row.term_dte if term_ok else None,
+        butterfly_25d_vol_points=bf_25d,
+        normalized_skew=norm_skew,
+        implied_move_pct=imp_pct,
+        implied_move_usd=imp_usd,
+        put_volume=getattr(row, "put_volume", None),
+        call_volume=getattr(row, "call_volume", None),
+        put_call_volume_ratio=getattr(row, "put_call_volume_ratio", None),
+        smile_points=smile_points,
+        smile_source=smile_source,
+        range_source=getattr(row, "range_source", None),
+        sector=meta.get("sector"),
+        iv_method=row.iv_method,
+        delta_method=row.delta_method,
+        carry_method=row.carry_method,
+        status=row.status,
+        warnings=warnings,
+        put_contract_details=put_details,
+        call_contract_details=call_details,
+        forward_sample_count=row.forward_sample_count,
+        forward_dispersion=row.forward_dispersion,
+        provider=row.provider,
+    )
+
+
+def upsert_records(db: Session, records: List[TickerSkewRecord], *, only_missing: bool = False) -> None:
+    if not records:
+        return
+    for rec in records:
+        existing = db.query(OptionSkewRecordDB).filter_by(
+            symbol=rec.symbol,
+            valuation_date=rec.valuation_date
+        ).first()
+
+        db_item = record_to_db(rec)
+        if existing:
+            # Another writer may have filled the gap while the provider was busy.
+            # A failed retry must not erase a usable mark or a completed chain.
+            if only_missing and not existing.provider.startswith(MOCK_PROVIDER_PREFIX):
+                if existing.status == "valid" or (db_item.status != "valid" and existing.underlying_price is not None):
+                    continue
+            # A lightweight refresh or an offline rescore must not erase a
+            # previously observed surface for the same pricing inputs.
+            if (existing.status == db_item.status == "valid"
+                    and all(getattr(existing, k) == getattr(db_item, k) for k in (
+                        "expiration", "underlying_price", "risk_free_rate", "implied_carry", "atm_iv"))):
+                if valid_term(existing) and not valid_term(db_item):
+                    for k in ("iv_90d", "term_slope_30_90", "term_expiration", "term_dte"):
+                        setattr(db_item, k, getattr(existing, k))
+                if (classify_smile(parse_smile(existing.smile_points_json)) == "full_chain_smile"
+                        and classify_smile(parse_smile(db_item.smile_points_json)) != "full_chain_smile"):
+                    db_item.smile_points_json = existing.smile_points_json
+            existing.underlying_price = db_item.underlying_price
+            existing.underlying_price_source = db_item.underlying_price_source
+            existing.expiration = db_item.expiration
+            existing.dte = db_item.dte
+            existing.risk_free_rate = db_item.risk_free_rate
+            existing.rate_source = db_item.rate_source
+            existing.implied_forward = db_item.implied_forward
+            existing.implied_carry = db_item.implied_carry
+            existing.put_25d_iv = db_item.put_25d_iv
+            existing.put_25d_delta = db_item.put_25d_delta
+            existing.call_25d_iv = db_item.call_25d_iv
+            existing.call_25d_delta = db_item.call_25d_delta
+            existing.atm_iv = db_item.atm_iv
+            existing.atm_method = db_item.atm_method
+            existing.raw_put_skew = db_item.raw_put_skew
+            existing.raw_put_skew_vol_points = db_item.raw_put_skew_vol_points
+            existing.skew_score = db_item.skew_score
+            existing.historical_percentile_1y = db_item.historical_percentile_1y
+            existing.classification = db_item.classification
+            existing.skew_52w_low = db_item.skew_52w_low
+            existing.skew_52w_high = db_item.skew_52w_high
+            existing.iv_rank = db_item.iv_rank
+            existing.iv_classification = db_item.iv_classification
+            existing.iv_52w_low = db_item.iv_52w_low
+            existing.iv_52w_high = db_item.iv_52w_high
+            existing.iv_90d = db_item.iv_90d
+            existing.term_slope_30_90 = db_item.term_slope_30_90
+            existing.term_expiration = db_item.term_expiration
+            existing.term_dte = db_item.term_dte
+            existing.range_source = db_item.range_source
+            existing.butterfly_25d_vol_points = db_item.butterfly_25d_vol_points
+            existing.normalized_skew = db_item.normalized_skew
+            existing.put_volume = db_item.put_volume
+            existing.call_volume = db_item.call_volume
+            existing.put_call_volume_ratio = db_item.put_call_volume_ratio
+            existing.smile_points_json = db_item.smile_points_json
+            existing.status = db_item.status
+            existing.warnings = db_item.warnings
+            existing.forward_sample_count = db_item.forward_sample_count
+            existing.forward_dispersion = db_item.forward_dispersion
+            existing.put_contract_details_json = db_item.put_contract_details_json
+            existing.call_contract_details_json = db_item.call_contract_details_json
+            existing.provider = db_item.provider
+        else:
+            db.add(db_item)
+    db.commit()
+
+
+def get_latest_valuation_date(db: Session, exclude_mock: bool = True) -> Optional[str]:
+    """A rejected snapshot must never silently roll the portfolio back a session."""
+    q_any = db.query(OptionSkewRecordDB.valuation_date)
+    if exclude_mock:
+        q_any = q_any.filter(_is_not_mock_filter())
+    row = q_any.order_by(desc(OptionSkewRecordDB.valuation_date)).first()
+    return row[0] if row else None
+
+
+def pending_eod_symbols(db: Session, valuation_date: str, symbols: List[str]) -> List[str]:
+    """Retry missing observations and fetch failures, never re-fetch a valid or rejected quote."""
+    rows = db.query(OptionSkewRecordDB.symbol, OptionSkewRecordDB.status).filter(
+        OptionSkewRecordDB.valuation_date == valuation_date,
+        OptionSkewRecordDB.symbol.in_(symbols),
+        _is_not_mock_filter(),
+    )
+    retryable = {"missing_underlying", "missing_rate", "processing_error", "no_option_data"}
+    covered = {symbol for symbol, status in rows if status not in retryable}
+    return [symbol for symbol in symbols if symbol not in covered]
+
+
+def get_records_for_date(
+    db: Session,
+    valuation_date: str,
+    exclude_mock: bool = True,
+) -> List[TickerSkewRecord]:
+    q = db.query(OptionSkewRecordDB).filter(OptionSkewRecordDB.valuation_date == valuation_date)
+    if exclude_mock:
+        q = q.filter(_is_not_mock_filter())
+    rows = q.all()
+    if not rows:
+        return []
+    book = score_book(db)
+    return [book.apply(db_to_record(r)) for r in rows]
+
+
+def get_record_for_symbol_date(
+    db: Session,
+    symbol: str,
+    valuation_date: str,
+    exclude_mock: bool = True,
+) -> Optional[TickerSkewRecord]:
+    q = db.query(OptionSkewRecordDB).filter(
+        OptionSkewRecordDB.symbol == symbol.upper(),
+        OptionSkewRecordDB.valuation_date == valuation_date,
+    )
+    if exclude_mock:
+        q = q.filter(_is_not_mock_filter())
+    row = q.first()
+    return score_book(db).apply(db_to_record(row)) if row else None
+
+
+def get_symbol_history(
+    db: Session,
+    symbol: str,
+    limit: int = 365,
+    exclude_mock: bool = True,
+    as_of_date: Optional[str] = None,
+) -> List[TickerSkewRecord]:
+    """Returns the most recent `limit` observations in ascending chronological order."""
+    q = db.query(OptionSkewRecordDB).filter(OptionSkewRecordDB.symbol == symbol.upper())
+    if exclude_mock:
+        q = q.filter(_is_not_mock_filter())
+    if as_of_date:
+        q = q.filter(OptionSkewRecordDB.valuation_date <= as_of_date)
+    rows = (
+        q.order_by(desc(OptionSkewRecordDB.valuation_date))
+        .limit(limit)
+        .all()
+    )
+    rows.reverse()
+    if not rows:
+        return []
+    book = score_book(db)
+    return [book.apply(db_to_record(r)) for r in rows]
+
+
+def get_available_dates(db: Session, exclude_mock: bool = True, valid_only: bool = True) -> List[str]:
+    q = db.query(OptionSkewRecordDB.valuation_date)
+    if valid_only:
+        q = q.filter(OptionSkewRecordDB.status == "valid")
+    if exclude_mock:
+        q = q.filter(_is_not_mock_filter())
+    rows = q.distinct().order_by(desc(OptionSkewRecordDB.valuation_date)).all()
+    return [r[0] for r in rows]
+
+
+def get_rolling_52w_bounds(
+    db: Session,
+    symbols: List[str],
+    as_of_date: str,
+    lookback_days: int = 365,
+    min_samples: int = 60,
+    exclude_mock: bool = True,
+) -> Dict[str, Dict[str, float]]:
+    """
+    Computes empirical rolling 52-week (trailing 365 calendar days up to as_of_date)
+    min/max bounds for ATM IV and Raw Put Skew (vol points) from valid DB observations.
+    Only returns entries for symbols with at least `min_samples` valid historical rows.
+    """
+    if not symbols:
+        return {}
+    try:
+        end_d = datetime.date.fromisoformat(as_of_date)
+    except ValueError:
+        return {}
+    start_str = (end_d - datetime.timedelta(days=lookback_days)).isoformat()
+
+    q = (
+        db.query(
+            OptionSkewRecordDB.symbol,
+            OptionSkewRecordDB.atm_iv,
+            OptionSkewRecordDB.raw_put_skew_vol_points,
+        )
+        .filter(
+            OptionSkewRecordDB.symbol.in_(symbols),
+            OptionSkewRecordDB.status == "valid",
+            OptionSkewRecordDB.valuation_date >= start_str,
+            OptionSkewRecordDB.valuation_date <= as_of_date,
+        )
+    )
+    if exclude_mock:
+        q = q.filter(_is_not_mock_filter())
+
+    by_sym_iv: Dict[str, List[float]] = {}
+    by_sym_skew: Dict[str, List[float]] = {}
+    for sym, atm_iv, skew_vol in q.all():
+        if atm_iv is not None and 0.01 <= atm_iv <= 5.0:
+            by_sym_iv.setdefault(sym, []).append(float(atm_iv))
+        if skew_vol is not None and abs(skew_vol) <= settings.SKEW_HISTORY_LIMIT_VOL:
+            by_sym_skew.setdefault(sym, []).append(float(skew_vol))
+
+    bounds: Dict[str, Dict[str, float]] = {}
+    for sym in symbols:
+        ivs = by_sym_iv.get(sym, [])
+        skews = by_sym_skew.get(sym, [])
+        entry: Dict[str, float] = {}
+        if len(ivs) >= min_samples:
+            entry["iv_low"] = round(min(ivs), 4)
+            entry["iv_high"] = round(max(ivs), 4)
+            entry["iv_samples"] = float(len(ivs))
+        if len(skews) >= min_samples:
+            entry["skew_low"] = round(min(skews), 2)
+            entry["skew_high"] = round(max(skews), 2)
+            entry["skew_samples"] = float(len(skews))
+        if entry:
+            bounds[sym] = entry
+
+    return bounds

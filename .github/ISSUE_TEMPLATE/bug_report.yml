@@ -1,0 +1,23 @@
+name: Bug report
+description: Report a reproducible issue using demo inputs
+body:
+  - type: markdown
+    attributes:
+      value: Do not attach private quotes, holdings, logs, API keys, webhooks or configuration files. Follow SECURITY.md for sensitive reports.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce in the demo
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and observed behavior
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and app version
+      description: Omit usernames, hostnames and local paths.

@@ -1,0 +1,92 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #f1f5f9;
+  --foreground: #0f172a;
+  --terminal-bg: 241 245 249;
+  --terminal-surface: 255 255 255;
+  --terminal-card: 255 255 255;
+  --terminal-card-hover: 248 250 252;
+  --terminal-border: 203 213 225;
+  --terminal-border-glow: 2 132 199;
+  --scrollbar-track: #e2e8f0;
+  --scrollbar-thumb: #94a3b8;
+  --scrollbar-thumb-hover: #64748b;
+}
+
+.dark {
+  --background: #060910;
+  --foreground: #e2e8f0;
+  --terminal-bg: 6 9 16;
+  --terminal-surface: 10 15 29;
+  --terminal-card: 13 20 36;
+  --terminal-card-hover: 17 27 48;
+  --terminal-border: 22 34 56;
+  --terminal-border-glow: 14 165 233;
+  --scrollbar-track: #090e1a;
+  --scrollbar-thumb: #1e293b;
+  --scrollbar-thumb-hover: #334155;
+}
+
+body {
+  color: var(--foreground);
+  background: var(--background);
+  font-size: 15px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow-x: hidden;
+}
+
+/* Custom scrollbar for quantitative terminal */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+.terminal-panel {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 252, 0.98) 100%);
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  backdrop-filter: blur(8px);
+}
+
+.dark .terminal-panel {
+  background: linear-gradient(180deg, rgba(13, 20, 36, 0.8) 0%, rgba(10, 15, 29, 0.95) 100%);
+  border: 1px solid #162238;
+  box-shadow: none;
+  backdrop-filter: blur(8px);
+}
+
+.terminal-card {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  transition: all 0.2s ease-in-out;
+}
+
+.terminal-card:hover {
+  border-color: #0284c7;
+  box-shadow: 0 4px 16px rgba(2, 132, 199, 0.12);
+  transform: translateY(-2px);
+}
+
+.dark .terminal-card {
+  background: #0b111e;
+  border: 1px solid #152238;
+}
+
+.dark .terminal-card:hover {
+  border-color: #0ea5e9;
+  box-shadow: 0 0 15px rgba(14, 165, 233, 0.15);
+  transform: translateY(-2px);
+}

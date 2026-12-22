@@ -891,18 +891,19 @@ def compute_derived_series_map(
     ]
 
     # 5. SRF Usage ($B): Prefer NY Fed Repo API, fallback to FRED RPONTSYD
-    srf_src = [p for p in raw_map.get("nyfed_srf", []) if p.value is not None]
-    if not srf_src:
-        srf_src = [p for p in raw_map.get("fred_rpontsyd", []) if p.value is not None]
+    # Prefer NY Fed on the same observation date only. Zero is an observation.
+    srf = _to_date_map(raw_map.get("fred_rpontsyd", []))
+    srf.update(_to_date_map(raw_map.get("nyfed_srf", [])))
     derived["srf_usage"] = [
         LiquidityRawPoint(
             series_id="srf_usage",
             obs_date=p.obs_date,
             value=round(p.value, 4),
-            meta=dict(p.meta),
+            meta={**p.meta, "source_series": p.series_id, "source_date": p.obs_date,
+                  "fallback": p.series_id == "fred_rpontsyd"},
             source=p.source,
         )
-        for p in srf_src
+        for _, p in sorted(srf.items())
     ]
 
     # 6. Bank Reserves ($T)
@@ -1956,6 +1957,8 @@ def build_indicator_card(
         derived_map=derived_map,
     )
 
+    fallback = spec.id == "srf_usage" and latest is not None and latest.meta.get("fallback")
+    source_name = "FRED" if fallback else spec.source_name
     en_meta = INDICATOR_EN_META.get(spec.id, {})
     short_label_en = get_short_label_en(spec.id, spec.short_label)
     d1m_str = _format_delta(spec, change_1m)
@@ -1963,7 +1966,7 @@ def build_indicator_card(
         indicator_id=spec.id,
         name_en=spec.name_en,
         short_label_en=short_label_en,
-        source_name=spec.source_name,
+        source_name=source_name,
         latest=latest,
         status=status,
         display_val=display_val,
@@ -2039,10 +2042,10 @@ def build_indicator_card(
         caveat_en=en_meta.get("caveat_en"),
         threshold_bands=enrich_threshold_bands_en(spec.id, spec.threshold_bands),
         reference_lines=ref_lines,
-        source_name=spec.source_name,
-        source_series=spec.source_series,
-        source_url=spec.source_url,
-        formula_text=spec.formula_text,
+        source_name=source_name,
+        source_series="RPONTSYD" if fallback else spec.source_series,
+        source_url="https://fred.stlouisfed.org/series/RPONTSYD" if fallback else spec.source_url,
+        formula_text="RPONTSYD ($B)" if fallback else spec.formula_text,
         components=audit_components,
         latest_meta=dict(latest.meta) if latest else {},
         warnings=warnings,
@@ -2316,6 +2319,9 @@ def build_liquidity_dashboard(
     stale_weekly: int = 14,
     stale_monthly: int = 45,
 ) -> LiquidityDashboardResponse:
+    if today is not None:
+        raw_map = {key: [p for p in rows if p.obs_date <= today.isoformat()]
+                   for key, rows in raw_map.items()}
     derived_map = compute_derived_series_map(raw_map)
 
     cards: List[LiquidityIndicatorCard] = [

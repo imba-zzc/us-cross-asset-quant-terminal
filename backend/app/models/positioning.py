@@ -588,6 +588,9 @@ class CftcContractCard(BaseModel):
     est_notional_b: Optional[float] = None
     wow_notional_change_b: Optional[float] = None
 
+    stat_unit: Optional[Literal["pct_oi", "contracts"]] = None
+    samples_1y: int = 0
+    samples_3y: int = 0
     zscore_3y: Optional[float] = None
     percentile_3y: Optional[float] = None
     percentile_1y: Optional[float] = None
@@ -609,6 +612,10 @@ class CftcContractCard(BaseModel):
 
 class EquityAggregateCftcPoint(BaseModel):
     report_date: str
+    report_mode: CftcReportMode = "futures_only"
+    lev_missing: List[str] = Field(default_factory=list)
+    asset_mgr_missing: List[str] = Field(default_factory=list)
+    dealer_missing: List[str] = Field(default_factory=list)
     lev_funds_net_notional_b: Optional[float] = None
     asset_mgr_net_notional_b: Optional[float] = None
     dealer_net_notional_b: Optional[float] = None
@@ -628,7 +635,7 @@ class AssetClassSummaryCard(BaseModel):
     cta_regime: PositioningRegime = "unavailable"
     cftc_avg_percentile: Optional[float] = None
     cftc_total_notional_b: Optional[float] = None
-    cftc_crowded_count: int = 0
+    cftc_crowded_count: Optional[int] = 0
     contract_count: int = 0
 
 
@@ -641,6 +648,7 @@ class PositioningExecutiveDiagnosis(BaseModel):
     equity_cta_regime_zh: str = "暂无数据"
     equity_cta_regime_en: str = "N/A"
 
+    equity_lev_missing: Optional[List[str]] = None
     equity_lev_notional_b: Optional[float] = None
     equity_lev_wow_b: Optional[float] = None
     equity_lev_percentile_3y: Optional[float] = None

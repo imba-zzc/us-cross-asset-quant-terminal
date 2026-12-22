@@ -34,6 +34,29 @@ def inconsistent_forward(row):
     return not math.isclose(derived_rate, row.risk_free_rate, rel_tol=0, abs_tol=settings.CARRY_RATE_TOLERANCE)
 
 
+FORWARD_FAILURES = {
+    "unreadable_snapshot_warnings", "missing_call_put_pair_for_forward",
+    "forward_estimation_failed", "carry_calculation_error", "carry_clamped_fallback",
+    "invalid_spot_or_maturity", "snapshot_mismatch",
+}
+
+
+def parity_failure(spot, tau, rate, forward, carry, samples, warnings):
+    """Validate parity evidence separately from numeric diagnostic fallbacks."""
+    for warning in warnings:
+        if warning in FORWARD_FAILURES:
+            return warning
+    if not positive(samples):
+        return "missing_call_put_pair_for_forward"
+    if not (positive(spot) and positive(tau) and positive(forward)
+            and finite_or_none(rate) is not None and finite_or_none(carry) is not None):
+        return "forward_estimation_failed"
+    implied = carry + (math.log(forward) - math.log(spot)) / tau
+    if not math.isclose(implied, rate, rel_tol=0, abs_tol=settings.CARRY_RATE_TOLERANCE):
+        return "inconsistent_forward"
+    return None
+
+
 def carry_available(rec):
     warnings = rec.warnings if rec is not None else None
     if isinstance(warnings, str):
@@ -42,9 +65,10 @@ def carry_available(rec):
         except ValueError:
             return False
     return (rec is not None and rec.implied_carry is not None and math.isfinite(rec.implied_carry)
-            and rec.forward_sample_count != 0 and not inconsistent_forward(rec)
-            and not set(warnings or []).intersection({"unreadable_snapshot_warnings", "missing_call_put_pair_for_forward",
-                "forward_estimation_failed", "carry_calculation_error", "carry_clamped_fallback"}))
+            and "fallback" not in (getattr(rec, "carry_method", "") or "").lower()
+            and (rec.forward_sample_count is None or positive(rec.forward_sample_count))
+            and not inconsistent_forward(rec)
+            and not set(warnings or []).intersection(FORWARD_FAILURES))
 
 
 def valid_term(row):

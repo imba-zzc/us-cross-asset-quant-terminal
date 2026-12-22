@@ -176,7 +176,7 @@ class LiquidityService:
         if query_days > 0:
             start_date = (us_eastern_today() - datetime.timedelta(days=query_days)).isoformat()
 
-        raw_map = get_liquidity_series_map(db, start_date=start_date)
+        raw_map = get_liquidity_series_map(db, start_date=start_date, end_date=us_eastern_today().isoformat())
         last_synced_at = get_liquidity_latest_updated_at(db)
 
         return build_liquidity_dashboard(
@@ -205,7 +205,7 @@ class LiquidityService:
         if query_days > 0:
             start_date = (us_eastern_today() - datetime.timedelta(days=query_days)).isoformat()
 
-        raw_map = get_liquidity_series_map(db, start_date=start_date)
+        raw_map = get_liquidity_series_map(db, start_date=start_date, end_date=us_eastern_today().isoformat())
         derived_map = compute_derived_series_map(raw_map)
         all_pts = derived_map.get(indicator_id, [])
 

@@ -66,6 +66,23 @@ A missing snapshot returns 404. Unpriceable templates return 422 with structured
 
 See [calculation details](methodology.md#strategy-sandbox-and-explicit-scenarios). From `frontend`, run `npm ci` and `npm run test:review` for the offline React component checks.
 
+### Pricing evidence and payoff coordinates
+
+- Calendar legs include `forward_sample_count`. A rejected leg returns HTTP 422. Read `detail.code` (including `missing_term_structure`, `missing_pricing_inputs` and `no_valid_quote`), `leg` and optional `reason`. Examples include `missing_call_put_pair_for_forward`, `forward_estimation_failed`, `carry_calculation_error`, `carry_clamped_fallback` and `inconsistent_forward`. A failed far observation may appear as `term:<expiration>:<reason>` in snapshot warnings. A new front without usable parity has status `missing_carry`.
+- `payoff_curve[].spot` is a numerical USD coordinate. Point count and spacing vary. Match spot by price instead of array position. `breakevens` keeps all in-range roots and zero-interval boundaries rounded to cents. `breakevens_exact` retains the corresponding unrounded prices, including numerical approximations for mixed expirations. `zero_intervals` lists [low, high] pairs. `max_profit_grid_usd` and `max_loss_grid_usd` are the highest and lowest signed expiry P&L in the displayed range. Neither bounds risk beyond the chart.
+
+### Liquidity and positioning diagnostics
+
+- `GET /api/liquidity/indicator/srf_usage/history` exposes `source_series`, `source_date` and `fallback` under each point's `meta` and the card's `latest_meta`. The FRED fallback is RPONTSYD. Source selection is per observation date.
+- `GET /api/positioning/dashboard` returns `cftc_equity_aggregate[]` with `report_mode`, `report_date`, `lev_missing`, `asset_mgr_missing` and `dealer_missing`. An empty array means 4/4. A missing NQ for leveraged funds gives `lev_missing=["NQ"]` and `lev_funds_net_notional_b=null`. The diagnosis includes `equity_lev_missing`. Incomplete equity summaries have nullable `cftc_crowded_count` and dependent statistics.
+- CFTC cards on the dashboard and single-contract history include `stat_unit` (`pct_oi`, `contracts` or null), `samples_1y` and `samples_3y`. `GET /api/positioning/export?scope=cftc` includes these columns and a report-date section with each group's total and missing symbols. Absent numeric values are blank in CSV.
+
+### Cache handling for existing snapshots
+
+No table migration is required. The compressed `chains_v2` payload accepts optional per-expiry `forward_sample_count`, `forward_warnings` and `dte`. Old chains are rechecked in memory when pricing calendars. Compatible fragments are combined before direct quotes or smiles are selected. Existing raw macro and positioning rows feed the new projections on read. The strategy payoff is calculated per request. None of these reads update SQLite.
+
+A complete set of retained quotes can support contract marks, smile nodes and parity checks. Stored research scalars and historical volume retain the write-time selection. Explicitly reprocess affected symbol-dates from original normalized observations to replace these values. If quotes were discarded or only aggregates remain, obtain the original EOD chain again. A rank-only replay cannot recreate quote inputs. The surface repair plan also detects unsupported old far chains and can replace them on explicit apply. It preserves valid 30D anchors. Back up first and review [maintenance commands](#refresh-and-maintenance).
+
 ## Refresh and maintenance
 
 Manual updates contact the configured providers. Options use `POST /api/refresh` and `GET /api/refresh/status`. Credit, liquidity, valuation and positioning each have their own dashboard, refresh, status and export routes under `/api/{module}`. Check the [on-open settings](installation.md#optional-updates-when-the-terminal-opens) before enabling scheduled work.

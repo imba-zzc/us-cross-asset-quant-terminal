@@ -640,7 +640,7 @@ def _backtest_inputs(db, symbol, lookback_days, liquidity_filter, as_of_date=Non
         ))
     regimes = None
     if liquidity_filter and liquidity_filter != "all":
-        raw_liq = get_liquidity_series_map(db, start_date=None)
+        raw_liq = get_liquidity_series_map(db, end_date=as_of_date or (latest.valuation_date if latest else None))
         liq_hist = compute_daily_liquidity_stress_history(raw_liq, thresholds_override=settings.liquidity_thresholds)
         regimes = {x["date"]: x["regime"] for x in liq_hist}
     return obs_by_sym, regimes, book.policy
@@ -795,8 +795,7 @@ def get_tri_pillar_overview(
     today = datetime.date.fromisoformat(as_of_date) if as_of_date else us_eastern_today()
     opt_cutoff = previous_us_trading_day(today).isoformat()
     breadth = get_market_breadth_and_sectors(db, lookback_days=lookback_days, as_of_date=opt_cutoff)
-    raw_liq = get_liquidity_series_map(db, start_date=None)
-    raw_liq = {k: [p for p in rows if p.obs_date <= today.isoformat()] for k,rows in raw_liq.items()}
+    raw_liq = get_liquidity_series_map(db, end_date=today.isoformat())
     liq_hist = compute_daily_liquidity_stress_history(raw_liq, thresholds_override=settings.liquidity_thresholds)
     latest_opt = breadth.get("as_of_date")
     latest_row = db.query(CdsSpreadRecordDB.trade_date).filter(

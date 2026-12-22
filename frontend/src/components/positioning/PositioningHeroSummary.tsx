@@ -1,5 +1,7 @@
 'use client';
 
+import { equityCoverage } from './coverage';
+
 import React from 'react';
 import { AlertTriangle, CheckCircle2, Compass, Layers } from 'lucide-react';
 import {
@@ -188,11 +190,12 @@ export const PositioningHeroSummary: React.FC<PositioningHeroSummaryProps> = ({
               />
               <span className={`mt-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold border ${levVis.badge}`}>
                 {isZh ? diagnosis.equity_lev_regime_zh : diagnosis.equity_lev_regime_en}
+                {' '}{equityCoverage(diagnosis.equity_lev_missing, isZh)}
               </span>
               <div className="mt-2 flex flex-wrap justify-center gap-x-3 gap-y-0.5 text-[11px] font-mono text-slate-500 dark:text-slate-400">
                 <span>
                   {t('净敞口:', 'Net:')}{' '}
-                  <b className={diagnosis.equity_lev_notional_b !== null && diagnosis.equity_lev_notional_b < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}>
+                  <b className={!diagnosis.equity_lev_notional_b ? 'text-slate-500' : diagnosis.equity_lev_notional_b < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}>
                     {diagnosis.equity_lev_notional_b !== null ? `${diagnosis.equity_lev_notional_b > 0 ? '+' : ''}$${diagnosis.equity_lev_notional_b.toFixed(1)}B` : 'N/A'}
                   </b>
                 </span>
@@ -348,7 +351,7 @@ export const PositioningHeroSummary: React.FC<PositioningHeroSummaryProps> = ({
                   <div className="text-[10px] text-slate-500">
                     {t('3Y分位:', '3Y:')}{' '}
                     {ac.cftc_avg_percentile !== null ? `${ac.cftc_avg_percentile.toFixed(0)}%` : 'N/A'}
-                    {ac.cftc_crowded_count > 0 && (
+                    {ac.cftc_crowded_count !== null && ac.cftc_crowded_count > 0 && (
                       <span className="ml-1 text-amber-600 dark:text-amber-400">
                         · {ac.cftc_crowded_count} {t('拥挤', 'ext')}
                       </span>

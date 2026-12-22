@@ -111,6 +111,10 @@ class Settings(BaseSettings):
 
     # Data quality and EOD repair
     CARRY_RATE_TOLERANCE: float = Field(default=0.000001, gt=0)
+    FORWARD_MAX_PAIRS: int = Field(default=5, ge=1)
+    FORWARD_MAX_MONEYNESS: float = Field(default=0.15, ge=0)
+    FORWARD_CARRY_WARNING: float = Field(default=0.35, gt=0)
+    FORWARD_CARRY_FALLBACK: float = Field(default=0.50, gt=0)
     QUOTE_REPRICE_TOLERANCE_USD: float = Field(default=0.01, gt=0)
     COVERAGE_RECENT_SESSIONS: int = Field(default=30, ge=1, le=252)
     COVERAGE_MIN_SMILE_STRIKES: int = Field(default=3, ge=3, le=11)

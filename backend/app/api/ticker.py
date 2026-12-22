@@ -1,6 +1,6 @@
 from __future__ import annotations
 import datetime
-from ..analytics.quality import rate_available, carry_available, positive
+from ..analytics.quality import rate_available, carry_available, positive, FORWARD_FAILURES
 import json
 import re
 from typing import Any, Dict, List, Literal, Optional
@@ -236,7 +236,9 @@ def evaluate_ticker_strategy(
     if record.symbol.upper() != sym or (req.valuation_date and record.valuation_date != req.valuation_date):
         raise HTTPException(422, {"code": "snapshot_mismatch", "valuation_date": req.valuation_date})
     if not positive(record.underlying_price) or not rate_available(record) or not carry_available(record):
-        raise HTTPException(422, {"code": "missing_pricing_inputs", "expiration": record.expiration})
+        reason = next((w for w in record.warnings if w in FORWARD_FAILURES), None)
+        raise HTTPException(422, {"code": "missing_pricing_inputs", "expiration": record.expiration,
+                                  "reason": reason, "leg": "front"})
     spot, rf, q = record.underlying_price, record.risk_free_rate, record.implied_carry
     try:
         legs = (_scenario_legs(req.legs, record.valuation_date) if req.legs is not None

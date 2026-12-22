@@ -105,6 +105,7 @@ def get_liquidity_series_map(
     db: Session,
     series_ids: Optional[Sequence[str]] = None,
     start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
 ) -> Dict[str, List[LiquidityRawPoint]]:
     """Returns date-ascending lists of observations keyed by `series_id`."""
     q = db.query(MacroLiquidityRecordDB)
@@ -112,6 +113,8 @@ def get_liquidity_series_map(
         q = q.filter(MacroLiquidityRecordDB.series_id.in_(list(series_ids)))
     if start_date:
         q = q.filter(MacroLiquidityRecordDB.obs_date >= start_date)
+    if end_date:
+        q = q.filter(MacroLiquidityRecordDB.obs_date <= end_date)
     q = q.order_by(MacroLiquidityRecordDB.series_id.asc(), MacroLiquidityRecordDB.obs_date.asc())
 
     grouped: Dict[str, List[LiquidityRawPoint]] = {}

@@ -69,8 +69,8 @@ export const PositioningMethodologyModal: React.FC<PositioningMethodologyModalPr
               <li>
                 <b>{t('披露节奏与估值口径:', 'Release Cadence & Notional Valuation:')}</b>{' '}
                 {t(
-                  'CFTC 每周五美东 15:30 发布截至当周二收盘的官方持仓快照。名义敞口 ($B) = 净合约张数 × 交易所合约乘数 × 当周二期货收盘价 ÷ 10^9；历史分位与 Z-Score 基于过去 3 年 (156 周) 净持仓占未平仓合约比例 (% OI) 计算，采用确定性平均秩 (average-rank) 并严格避免将缺失值归零。',
-                  'Published every Friday at 15:30 ET reflecting Tuesday closes. Estimated Net Notional ($B) = Net Contracts × Contract Multiplier × Tuesday Close ÷ 1e9. 3Y Percentiles (156W average-rank) and Z-Scores use scale-invariant Net % of Open Interest.'
+                  'CFTC 每周五美东 15:30 发布截至当周二收盘的官方持仓快照。名义敞口 ($B) = 净合约张数 × 交易所合约乘数 × 当周二期货收盘价 ÷ 10^9。四大股指须同周、同报告口径齐全。单品种先取 52 / 156 周窗口，再按最新一期的单位过滤。优先使用净持仓占比，无法恢复本期占比时整段使用净合约数。分位数按并列平均秩计算。',
+                  'Published every Friday at 15:30 ET reflecting Tuesday closes. Estimated Net Notional ($B) = Net Contracts × Contract Multiplier × Tuesday Close ÷ 1e9. Equity totals require all four futures on the same report date and basis. Select 52 / 156 weeks before filtering. Use net %OI throughout, or net contracts throughout when the latest %OI cannot be recovered. Ties share the average rank.'
                 )}
               </li>
             </ul>

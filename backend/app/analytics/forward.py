@@ -1,20 +1,26 @@
 from __future__ import annotations
 import math
-from typing import List, Tuple, Optional, Dict
+from typing import List, Tuple, Optional
 import numpy as np
 from ..models.market_data import OptionEODObservation
+from ..config import settings
+from .option_selection import filter_valid_quotes
+from .quote_selection import raw_rank, observation_key
+from .implied_vol import solve_implied_vol
+from .quality import positive, finite_or_none
+
 
 def estimate_implied_forward_and_carry(
     quotes: List[OptionEODObservation],
     spot: float,
     T: float,
     r: float,
-    min_mid: float = 0.10,
-    max_relative_spread: float = 0.50,
-    max_pairs: int = 5,
-    max_moneyness_pct: float = 0.15,
-    max_abs_carry: float = 0.35,
-    extreme_carry_fallback: float = 0.50,
+    min_mid: Optional[float] = None,
+    max_relative_spread: Optional[float] = None,
+    max_pairs: Optional[int] = None,
+    max_moneyness_pct: Optional[float] = None,
+    max_abs_carry: Optional[float] = None,
+    extreme_carry_fallback: Optional[float] = None,
 ) -> Tuple[Optional[float], Optional[float], int, Optional[float], List[str]]:
     """
     Estimates implied forward F and implied continuous carry q = r - ln(F/S)/T
@@ -23,28 +29,54 @@ def estimate_implied_forward_and_carry(
     Returns:
         (implied_forward, implied_carry_q, forward_sample_count, forward_dispersion, warnings)
     """
-    warnings: List[str] = []
-    if spot <= 0 or T <= 0:
+    if not positive(spot) or not positive(T) or finite_or_none(r) is None:
         return None, None, 0, None, ["invalid_spot_or_maturity"]
 
-    # Filter quotes by quality (strictly enforce bid <= mid <= ask to prevent stale close leakage)
-    valid_calls: Dict[float, float] = {}
-    valid_puts: Dict[float, float] = {}
+    groups = {}
+    for obs in filter_valid_quotes(quotes, min_mid, max_relative_spread):
+        groups.setdefault(observation_key(obs), {})[raw_rank(obs)] = obs
+    if len({key[:3] for key in groups}) > 1:
+        return None, None, 0, None, ["snapshot_mismatch"]
 
-    for q in quotes:
-        if q.ask <= 0 or q.bid < 0 or q.ask < q.bid or q.mid < min_mid:
-            continue
-        if q.mid < q.bid - 1e-9 or q.mid > q.ask + 1e-9:
-            continue
-        rel_spread = (q.ask - q.bid) / q.mid
-        if rel_spread > max_relative_spread:
-            continue
+    # Preliminary parity needs no IV. A tighter but unsolvable duplicate
+    # cannot set the final forward. Each retry discards at least one candidate.
+    candidates = {key: sorted(group.values(), key=raw_rank, reverse=True)
+                  for key, group in groups.items()}
+    while True:
+        calls, puts = {}, {}
+        for key, group in candidates.items():
+            obs = group[-1]
+            (calls if obs.option_type == "call" else puts)[obs.strike] = obs.mid
+        result = parity_from_mids(calls, puts, spot, T, r, max_pairs, max_moneyness_pct,
+                                  max_abs_carry, extreme_carry_fallback)
+        carry = result[1]
+        if carry is None:
+            return result
+        retry = False
+        for group in candidates.values():
+            if len(group) < 2:
+                continue
+            obs = group[-1]
+            if solve_implied_vol(obs.mid, spot, obs.strike, T, r, carry, obs.option_type,
+                                 settings.IV_MIN, settings.IV_MAX) is None:
+                group.pop()
+                retry = True
+        if not retry:
+            return result
 
-        if q.option_type == "call":
-            valid_calls[q.strike] = q.mid
-        elif q.option_type == "put":
-            valid_puts[q.strike] = q.mid
 
+def parity_from_mids(valid_calls, valid_puts, spot, T, r, max_pairs=None, max_moneyness_pct=None,
+                     max_abs_carry=None, extreme_carry_fallback=None):
+    """Same parity policy for normalized observations and verified cache replay."""
+    if max_pairs is None:
+        max_pairs = settings.FORWARD_MAX_PAIRS
+    if max_moneyness_pct is None:
+        max_moneyness_pct = settings.FORWARD_MAX_MONEYNESS
+    if max_abs_carry is None:
+        max_abs_carry = settings.FORWARD_CARRY_WARNING
+    if extreme_carry_fallback is None:
+        extreme_carry_fallback = settings.FORWARD_CARRY_FALLBACK
+    warnings = []
     # Find paired strikes
     common_strikes = sorted(set(valid_calls.keys()).intersection(set(valid_puts.keys())))
     if not common_strikes:
@@ -71,7 +103,7 @@ def estimate_implied_forward_and_carry(
         c_mid = valid_calls[strike]
         p_mid = valid_puts[strike]
         f_i = strike + exp_rt * (c_mid - p_mid)
-        if f_i > 0:
+        if positive(f_i):
             synthetic_forwards.append(f_i)
 
     if not synthetic_forwards:

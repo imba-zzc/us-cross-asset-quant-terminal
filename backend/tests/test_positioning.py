@@ -366,6 +366,8 @@ def test_positioning_api_end_to_end_with_persisted_data(api_client, db_session):
     assert body["cta_composite_card"]["cta_position_pct"] > 0
     assert len(body["cta_composite_card"]["scenarios_1w"]) == 5
     assert len(body["cftc_equity_aggregate"]) == 20
+    assert all(p["lev_funds_net_notional_b"] is None and p["lev_missing"] == ["NQ", "RTY", "YM"]
+               for p in body["cftc_equity_aggregate"])
     es_cftc = next(c for c in body["cftc_contracts"] if c["symbol"] == "ES")
     assert es_cftc["focus_net"] == -44000.0
     assert es_cftc["percentile_3y"] == 100.0  # monotonically rising series -> latest is max
@@ -382,4 +384,7 @@ def test_positioning_api_end_to_end_with_persisted_data(api_client, db_session):
     r_csv = api_client.get("/api/positioning/export?scope=all&report_mode=futures_only")
     assert r_csv.status_code == 200
     assert "text/csv" in r_csv.headers["content-type"]
+    assert "stat_unit,samples_1y,samples_3y" in r_csv.text
+    assert "pct_oi,20,20" in r_csv.text
+    assert f"futures_only,{rd},,NQ RTY YM," in r_csv.text
     assert "E-mini S&P 500" in r_csv.text

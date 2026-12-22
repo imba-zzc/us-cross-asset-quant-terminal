@@ -406,7 +406,7 @@ export const CtaPositioningPanel: React.FC<CtaPositioningPanelProps> = ({
                       stroke="#10b981"
                       strokeWidth={1.8}
                       dot={false}
-                      connectNulls
+                      connectNulls={false}
                     />
                   )}
 

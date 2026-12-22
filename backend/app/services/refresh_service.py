@@ -20,7 +20,7 @@ from ..providers.base import MarketDataProvider
 from ..providers.factory import get_market_data_provider
 from ..analytics.pricing import year_fraction
 from ..models.dashboard import Chain
-from ..analytics.quality import smile_source, carry_available, rate_available
+from ..analytics.quality import smile_source, carry_available, rate_available, parity_failure, positive
 from ..analytics.forward import estimate_implied_forward_and_carry
 from ..analytics.option_selection import (
     select_target_expiration_candidates,
@@ -341,8 +341,8 @@ class RefreshService:
         expirations: List[str],
         spot: float,
         rate: float,
-        fallback_q: float,
         chains=None,
+        diagnostics=None,
     ) -> tuple[Optional[float], Optional[str], Optional[int]]:
         """Optional 90D (60-120 DTE) ATM IV lookup for IV30 vs IV90 term structure slope."""
         try:
@@ -365,7 +365,8 @@ class RefreshService:
                 if not chain:
                     continue
                 valid_quotes = filter_valid_quotes(
-                    [q for q in chain if q.underlying == symbol and q.expiration == cand_exp and q.valuation_date == valuation_date],
+                    [q for q in chain if q.underlying == symbol and q.expiration == cand_exp
+                     and q.valuation_date == valuation_date and q.dte == cand_dte],
                     min_mid=settings.MIN_OPTION_MID,
                     max_relative_spread=settings.MAX_RELATIVE_SPREAD,
                 )
@@ -374,7 +375,7 @@ class RefreshService:
                 T_term = year_fraction(valuation_date, cand_exp)
                 if T_term <= 0:
                     continue
-                f_term, q_term, _, _, warnings = estimate_implied_forward_and_carry(
+                f_term, q_term, samples, _, warnings = estimate_implied_forward_and_carry(
                     valid_quotes,
                     spot=spot,
                     T=T_term,
@@ -382,21 +383,30 @@ class RefreshService:
                     min_mid=settings.MIN_OPTION_MID,
                     max_relative_spread=settings.MAX_RELATIVE_SPREAD,
                 )
-                eff_q = q_term if q_term is not None else fallback_q
+                failure = parity_failure(spot, T_term, rate, f_term, q_term, samples, warnings)
+                if failure:
+                    if diagnostics is not None:
+                        diagnostics.append(f"term:{cand_exp}:{failure}")
+                    continue
                 contracts = calculate_chain_iv_and_deltas(
                     valid_quotes,
                     spot=spot,
                     T=T_term,
                     r=rate,
-                    q=eff_q,
+                    q=q_term,
                     iv_min=settings.IV_MIN,
                     iv_max=settings.IV_MAX,
                 )
-                if not contracts:
+                calls = {c.strike for c in contracts if c.option_type == "call"}
+                if not any(c.strike in calls for c in contracts if c.option_type == "put"):
+                    if diagnostics is not None:
+                        diagnostics.append(f"term:{cand_exp}:missing_call_put_pair_for_forward")
                     continue
                 atm_iv_90, _ = calculate_atm_iv(contracts, forward_or_spot=f_term or spot)
-                if chains is not None and f_term and q_term is not None and "carry_clamped_fallback" not in warnings:
-                    chains.append(Chain(expiration=cand_exp, forward=f_term, rate=rate, carry=q_term, quotes=contracts))
+                if chains is not None and atm_iv_90 is not None:
+                    chains.append(Chain(expiration=cand_exp, dte=cand_dte, forward=f_term, rate=rate,
+                                        carry=q_term, quotes=contracts, forward_sample_count=samples,
+                                        forward_warnings=warnings))
                 if atm_iv_90 is not None:
                     return float(atm_iv_90), cand_exp, cand_dte
         except Exception as e:
@@ -431,6 +441,10 @@ class RefreshService:
                 record.status = "missing_underlying"
                 record.warnings.append("underlying_snapshot_mismatch")
                 return record
+            if not positive(underlying.price):
+                record.status = "missing_underlying"
+                record.warnings.append("invalid_underlying_price")
+                return record
             record.underlying_price = underlying.price
             record.underlying_price_source = underlying.price_source
             if underlying.price_source == "close_fallback":
@@ -440,7 +454,7 @@ class RefreshService:
             record.warnings.append(f"underlying_fetch_failed: {type(e).__name__}")
             return record
 
-        if rate_obs.source == "MISSING_RATE" or rate_obs.valuation_date > valuation_date:
+        if not rate_available(record) or rate_obs.valuation_date > valuation_date:
             record.risk_free_rate = None
             record.status = "missing_rate"
             record.warnings.append("missing_risk_free_rate")
@@ -500,9 +514,11 @@ class RefreshService:
         record.dte = dte
         T = year_fraction(valuation_date, exp)
 
+        chain = [q for q in chain if q.underlying == symbol and q.expiration == exp
+                 and q.valuation_date == valuation_date and q.dte == dte]
         # 4. Filter valid quotes
         valid_quotes = filter_valid_quotes(
-            [q for q in chain if q.underlying == symbol and q.expiration == exp and q.valuation_date == valuation_date],
+            chain,
             min_mid=settings.MIN_OPTION_MID,
             max_relative_spread=settings.MAX_RELATIVE_SPREAD,
         )
@@ -526,7 +542,16 @@ class RefreshService:
         record.forward_dispersion = f_disp
         record.warnings.extend(f_warn)
 
-        effective_q = carry_q if carry_q is not None else 0.0
+        failure = parity_failure(record.underlying_price, T, rate_obs.rate, f_val, carry_q, f_samples, f_warn)
+        if failure:
+            # Keep the estimator's diagnostic contract, never price a snapshot
+            # with a zero inserted by the fallback.
+            record.status = "missing_carry"
+            record.carry_method = "unavailable"
+            record.implied_forward = record.implied_carry = None
+            if failure not in record.warnings:
+                record.warnings.append(failure)
+            return record
 
         # 6. Calculate chain IV and deltas
         contracts = calculate_chain_iv_and_deltas(
@@ -534,7 +559,7 @@ class RefreshService:
             spot=record.underlying_price,
             T=T,
             r=rate_obs.rate,
-            q=effective_q,
+            q=carry_q,
             iv_min=settings.IV_MIN,
             iv_max=settings.IV_MAX,
         )
@@ -544,7 +569,9 @@ class RefreshService:
             return record
 
         if f_val and carry_available(record) and rate_available(record):
-            record.chains.append(Chain(expiration=exp, forward=f_val, rate=rate_obs.rate, carry=carry_q, quotes=contracts))
+            record.chains.append(Chain(expiration=exp, dte=dte, forward=f_val, rate=rate_obs.rate,
+                                       carry=carry_q, quotes=contracts, forward_sample_count=f_samples,
+                                       forward_warnings=f_warn))
         # 7. ATM IV
         atm_iv, atm_method = calculate_atm_iv(contracts, forward_or_spot=f_val or record.underlying_price)
         record.atm_iv = atm_iv
@@ -598,7 +625,7 @@ class RefreshService:
         record.implied_move_pct = imp_pct
         record.implied_move_usd = imp_usd
 
-        put_vol, call_vol, pc_ratio = calculate_chain_volume_metrics(chain)
+        put_vol, call_vol, pc_ratio = calculate_chain_volume_metrics(chain, contracts)
         record.put_volume = put_vol
         record.call_volume = call_vol
         record.put_call_volume_ratio = pc_ratio
@@ -618,7 +645,7 @@ class RefreshService:
                 expirations=expirations,
                 spot=record.underlying_price,
                 rate=rate_obs.rate,
-                fallback_q=effective_q, chains=record.chains,
+                chains=record.chains, diagnostics=record.warnings,
             )
             if iv_90d is not None:
                 record.iv_90d = round(iv_90d, 6)

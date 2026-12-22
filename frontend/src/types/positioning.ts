@@ -122,6 +122,9 @@ export interface CftcContractCard {
   est_notional_b: number | null;
   wow_notional_change_b: number | null;
 
+  stat_unit?: 'pct_oi' | 'contracts' | null;
+  samples_1y?: number;
+  samples_3y?: number;
   zscore_3y: number | null;
   percentile_3y: number | null;
   percentile_1y: number | null;
@@ -143,6 +146,10 @@ export interface CftcContractCard {
 
 export interface EquityAggregateCftcPoint {
   report_date: string;
+  report_mode?: CftcReportMode;
+  lev_missing?: string[];
+  asset_mgr_missing?: string[];
+  dealer_missing?: string[];
   lev_funds_net_notional_b: number | null;
   asset_mgr_net_notional_b: number | null;
   dealer_net_notional_b: number | null;
@@ -197,7 +204,7 @@ export interface AssetClassSummaryCard {
   cta_regime: PositioningRegime;
   cftc_avg_percentile: number | null;
   cftc_total_notional_b: number | null;
-  cftc_crowded_count: number;
+  cftc_crowded_count: number | null;
   contract_count: number;
 }
 
@@ -210,6 +217,7 @@ export interface PositioningExecutiveDiagnosis {
   equity_cta_regime_zh: string;
   equity_cta_regime_en: string;
 
+  equity_lev_missing?: string[] | null;
   equity_lev_notional_b: number | null;
   equity_lev_wow_b: number | null;
   equity_lev_percentile_3y: number | null;

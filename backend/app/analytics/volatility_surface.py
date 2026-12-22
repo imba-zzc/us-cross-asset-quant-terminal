@@ -1,27 +1,23 @@
 """Quote-first valuation on normalized EOD slices. Never extend a wing or maturity."""
 
 from bisect import bisect_left
+from datetime import date
 from math import exp, isfinite, log, sqrt, isclose
 
 from ..config import settings
 from ..models.dashboard import Chain, ContractDetail
 from .pricing import bsm_price, bsm_price_bounds, year_fraction
 from .implied_vol import solve_implied_vol
-from .quality import positive, rate_available, carry_available
+from .quality import positive, rate_available, carry_available, FORWARD_FAILURES, parity_failure
+from .quote_selection import market_ok, quote_rank
+from .forward import parity_from_mids
 
 
 def quote_iv(quote, spot, t, rate, carry):
     k, bid, ask = quote.strike, quote.bid, quote.ask
-    if (
-        not positive(k)
-        or any(x is None or not isfinite(x) for x in (bid, ask))
-        or not 0 <= bid <= ask
-        or ask <= 0
-    ):
+    if not market_ok(quote):
         return None
     mid = (bid + ask) / 2
-    if mid < settings.MIN_OPTION_MID or (ask - bid) / mid > settings.MAX_RELATIVE_SPREAD:
-        return None
     lo, hi = bsm_price_bounds(spot, k, t, rate, carry, quote.option_type)
     if not lo < mid < hi:
         return None
@@ -114,7 +110,62 @@ def direct_quality(record, chain, strike, kind):
     return "legacy_single_contract_wing"
 
 
-def verified_slices(record, as_of, *, expirations=None, sides=None):
+def calendar_evidence(chain, exact, spot, tau):
+    """Rebuild legacy evidence from both sides before selecting a calendar put."""
+    if chain.forward_sample_count is not None:
+        failure = parity_failure(spot, tau, chain.rate, chain.forward, chain.carry,
+                                 chain.forward_sample_count, chain.forward_warnings)
+        if failure:
+            return None, failure
+    mids = {key: candidate[1] for key, candidate in exact.items()}
+    # Legacy snapshots can store cent-rounded research mids. Only accept the
+    # original NBBO midpoint or its actual cent rounding, never an arbitrary close.
+    research = {}
+    for q in chain.quotes:
+        key = q.strike, q.option_type
+        if key not in exact or (q.bid, q.ask) != exact[key][3:]:
+            continue
+        mid = mids[key]
+        if q.mid in (mid, round(mid, 2)) and q.bid <= q.mid <= q.ask:
+            research[key] = min(research.get(key, q.mid), q.mid)
+
+    reason = "missing_call_put_pair_for_forward"
+    for prices in (mids, {**mids, **research}):
+        calls = {k: v for (k, side), v in prices.items() if side == "call"}
+        puts = {k: v for (k, side), v in prices.items() if side == "put"}
+        forward, carry, count, _, warnings = parity_from_mids(calls, puts, spot, tau, chain.rate)
+        reason = parity_failure(spot, tau, chain.rate, forward, carry, count, warnings)
+        if reason:
+            continue
+        if isclose(carry, chain.carry, rel_tol=0, abs_tol=settings.CARRY_RATE_TOLERANCE):
+            return count, None
+        reason = "inconsistent_forward"
+    return None, reason
+
+
+def _merged_slices(chains, issues):
+    grouped = {}
+    for chain in chains:
+        grouped.setdefault(chain.expiration, []).append(chain)
+    for expiry, parts in sorted(grouped.items()):
+        inputs = {(c.forward, c.rate, c.carry, c.quality) for c in parts}
+        dtes = {c.dte for c in parts if c.dte is not None}
+        counts = {c.forward_sample_count for c in parts if c.forward_sample_count is not None}
+        warnings = sorted({w for c in parts for w in c.forward_warnings})
+        if len(inputs) > 1 or len(dtes) > 1 or len(counts) > 1:
+            issues[expiry] = "inconsistent_chain"
+            continue
+        if any(w in FORWARD_FAILURES for w in warnings) or any(n <= 0 for n in counts):
+            issues[expiry] = next((w for w in warnings if w in FORWARD_FAILURES),
+                                  "missing_call_put_pair_for_forward")
+            continue
+        yield parts[0].model_copy(update=dict(
+            quotes=[q for c in parts for q in c.quotes], forward_warnings=warnings,
+            dte=next(iter(dtes), None), forward_sample_count=next(iter(counts), None),
+        ))
+
+
+def verified_slices(record, as_of, *, expirations=None, sides=None, issues=None):
     """Validate slices and invert direct quotes once, before any strike interpolation."""
     # An unsuccessful 25-delta selection can still leave a usable observed chain.
     if (not record or not rate_available(record)
@@ -125,7 +176,9 @@ def verified_slices(record, as_of, *, expirations=None, sides=None):
     chains = [c for c in record.chains if c.quotes and c.quality == "filtered_nbbo_local_bsm"]
     if not any(c.expiration == record.expiration for c in chains):
         chains.extend(_legacy_slice(record))
-    for chain in chains:
+    if issues is None:
+        issues = {}
+    for chain in _merged_slices(chains, issues):
         if expirations is not None and chain.expiration not in expirations:
             continue
         try:
@@ -133,15 +186,21 @@ def verified_slices(record, as_of, *, expirations=None, sides=None):
         except (ValueError, TypeError):
             continue
         if tau <= 0 or not positive(chain.forward) or not isfinite(chain.carry) or not isfinite(chain.rate):
+            issues[chain.expiration] = "forward_estimation_failed"
+            continue
+        if chain.dte is not None and chain.dte / 365 != tau:
+            issues[chain.expiration] = "invalid_expiration"
             continue
         if chain.expiration == record.expiration:
             if record.dte is not None and record.dte / 365 != tau:
                 continue
             if not carry_available(record):
                 continue
-        if not isclose(chain.rate, record.risk_free_rate, abs_tol=settings.CARRY_RATE_TOLERANCE):
+        if not isclose(chain.rate, record.risk_free_rate, rel_tol=0, abs_tol=settings.CARRY_RATE_TOLERANCE):
+            issues[chain.expiration] = "inconsistent_forward"
             continue
-        if abs(log(chain.forward / spot) / tau + chain.carry - chain.rate) > settings.CARRY_RATE_TOLERANCE:
+        if abs((log(chain.forward) - log(spot)) / tau + chain.carry - chain.rate) > settings.CARRY_RATE_TOLERANCE:
+            issues[chain.expiration] = "inconsistent_forward"
             continue
         nodes, exact = {}, {}
         for q in chain.quotes:
@@ -150,18 +209,30 @@ def verified_slices(record, as_of, *, expirations=None, sides=None):
             solved = quote_iv(q, spot, tau, chain.rate, chain.carry)
             if not solved:
                 continue
-            iv, mid = solved
-            spread = (q.ask - q.bid) / mid
+            iv, _ = solved
             key = (q.strike, q.option_type)
-            candidate = (spread, mid, iv, q.bid, q.ask)
+            candidate = quote_rank(q, iv)
             if key not in exact or candidate < exact[key]:
                 exact[key] = candidate
-            otm = "call" if q.strike >= chain.forward else "put"
-            rank = (q.option_type != otm, spread, iv)
-            if q.strike not in nodes or rank < nodes[q.strike]:
-                nodes[q.strike] = rank
+        # Build smile nodes only from the exact winners, including across fragments.
+        for (strike, side), candidate in sorted(exact.items()):
+            otm = "call" if strike >= chain.forward else "put"
+            rank = (side != otm, candidate[0], candidate[2])
+            if strike not in nodes or rank < nodes[strike]:
+                nodes[strike] = rank
         if nodes:
             yield tau, chain, {k: r[-1] for k, r in nodes.items()}, exact
+
+
+def verified_term_cache(record):
+    """Used by explicit repair and by writes that may preserve an older term."""
+    if not record.term_expiration:
+        return False
+    for tau, chain, _, exact in verified_slices(
+            record, date.fromisoformat(record.valuation_date), expirations={record.term_expiration}):
+        count, failure = calendar_evidence(chain, exact, record.underlying_price, tau)
+        return positive(count) and failure is None
+    return False
 
 
 def primary_smile_nodes(record, as_of):

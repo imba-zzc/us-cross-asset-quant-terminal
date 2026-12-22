@@ -5,9 +5,10 @@ from datetime import date
 from typing import Any, Dict, List, Optional, Sequence
 from ..config import settings
 from ..models.dashboard import TickerSkewRecord
+from .payoff import payoff_profile
 from .pricing import bsm_delta, bsm_greeks, bsm_price
 from .quality import positive, finite_or_none
-from .volatility_surface import verified_slices, direct_quality
+from .volatility_surface import verified_slices, direct_quality, calendar_evidence
 
 
 def calculate_forward_volatility(
@@ -337,12 +338,16 @@ def _quoted_leg(record, chain, exact, side, target, quantity, label, days, strik
                 warnings=[quality] if quality.startswith("legacy_") else [])
 
 
-def _calendar_legs(record, as_of, front, near_days, slices, expiries):
+def _calendar_legs(record, as_of, front, near_days, slices, expiries, issues):
     chain, exact = front
     near = {k for k, side in exact if side == "put"}
     if not near:
         raise StrategyUnavailable("no_valid_quote", leg="front", option_type="put", expiration=chain.expiration)
+    count, reason = calendar_evidence(chain, exact, record.underlying_price, near_days / 365)
+    if reason:
+        raise StrategyUnavailable("no_valid_quote", leg="front", expiration=chain.expiration, reason=reason)
     choices = []
+    far_counts = {}
     invalid = None
     has_quotes = False
     eligible = []
@@ -358,9 +363,16 @@ def _calendar_legs(record, as_of, front, near_days, slices, expiries):
         eligible.append(expiry)
         if expiry not in slices:
             continue
-        _, far_exact = slices[expiry]
+        far_chain, far_exact = slices[expiry]
         far = {k for k, side in far_exact if side == "put"}
-        has_quotes |= bool(far)
+        if not near & far:
+            has_quotes |= bool(far)
+            continue
+        far_count, reason = calendar_evidence(far_chain, far_exact, record.underlying_price, days / 365)
+        if reason:
+            issues[expiry] = reason
+            continue
+        far_counts[expiry] = far_count
         for k in near & far:
             spread = exact[k, "put"][0] + far_exact[k, "put"][0]
             choices.append((abs(k - chain.forward), abs(days - settings.TERM_TARGET_DTE), spread, k, days, expiry))
@@ -369,13 +381,15 @@ def _calendar_legs(record, as_of, front, near_days, slices, expiries):
     if not choices:
         raise StrategyUnavailable("no_common_strike" if has_quotes else "no_valid_quote",
                                   leg="far", option_type="put", front_expiration=chain.expiration,
-                                  expirations=eligible)
+                                  expirations=eligible, reason=next((issues[e] for e in eligible if e in issues), None))
     _, _, _, k, days, expiry = min(choices)
     long_leg = _quoted_leg(record, *slices[expiry], "put", None, 1, f"Long {days}D ATM Put", days, k)
     if record.term_expiration is None or record.term_dte is None or record.iv_90d is None:
         long_leg["warnings"].append("term_from_verified_chain")
-    return [_quoted_leg(record, *front, "put", None, -1, f"Short {near_days}D ATM Put", near_days, k),
-            long_leg]
+    short_leg = _quoted_leg(record, *front, "put", None, -1, f"Short {near_days}D ATM Put", near_days, k)
+    short_leg["forward_sample_count"] = count
+    long_leg["forward_sample_count"] = far_counts[expiry]
+    return [short_leg, long_leg]
 
 
 def build_strategy_template(template_id: str, record: TickerSkewRecord) -> List[Dict[str, Any]]:
@@ -394,25 +408,22 @@ def build_strategy_template(template_id: str, record: TickerSkewRecord) -> List[
         if not far_expiries:
             raise StrategyUnavailable("missing_term_structure", leg="far", option_type="put",
                                       front_expiration=record.expiration,
+                                      reason=next((w.split(":")[-1] for w in record.warnings if w.startswith("term:")), None),
                                       window=[settings.TERM_MIN_DTE, settings.TERM_MAX_DTE])
     expirations = {record.expiration} | far_expiries
-    slices = {}
-    for _, chain, _, exact in verified_slices(record, as_of, expirations=expirations,
-                                               sides=None if need_call else {"put"}):
-        # Multiple slices for one date must have consistent pricing inputs.
-        if chain.expiration in slices:
-            prior, quotes = slices[chain.expiration]
-            if (prior.forward, prior.rate, prior.carry) != (chain.forward, chain.rate, chain.carry):
-                raise StrategyUnavailable("inconsistent_chain", expiration=chain.expiration)
-            for key, candidate in exact.items():
-                quotes[key] = min(candidate, quotes.get(key, candidate))
-        else:
-            slices[chain.expiration] = chain, exact
+    slices, issues = {}, {}
+    sides = None if need_call or tid == "calendar_spread" else {"put"}
+    for _, chain, _, exact in verified_slices(record, as_of, expirations=expirations, sides=sides, issues=issues):
+        slices[chain.expiration] = chain, exact
+    for expiry in sorted(expirations):
+        if issues.get(expiry) in ("inconsistent_chain", "invalid_expiration"):
+            raise StrategyUnavailable(issues[expiry], expiration=expiry)
     if record.expiration not in slices:
-        raise StrategyUnavailable("no_valid_quote", leg="front", expiration=record.expiration, dte=days)
+        raise StrategyUnavailable("no_valid_quote", leg="front", expiration=record.expiration, dte=days,
+                                  reason=issues.get(record.expiration))
     front = slices[record.expiration]
     if tid == "calendar_spread":
-        return _calendar_legs(record, as_of, front, days, slices, far_expiries)
+        return _calendar_legs(record, as_of, front, days, slices, far_expiries, issues)
 
     def leg(side, target, qty):
         name = "ATM" if target is None else f"{abs(target)*100:g}Δ"
@@ -515,47 +526,12 @@ def evaluate_option_strategy(
             )
         matrix_rows.append({"iv_shock_vol": float(iv_sh), "cells": row_cells})
 
-    # Expiry payoff profile (at earliest leg expiration) & breakevens
-    payoff_curve = []
-    breakevens = []
-    prev_s: Optional[float] = None
-    prev_pnl: Optional[float] = None
-    grid_n = 81
-    for i in range(grid_n):
-        sh_pct = -35.0 + (70.0 * i / (grid_n - 1))
-        s_val = max(0.01, spot * (1.0 + sh_pct / 100.0))
-        val_exp = 0.0
-        val_now_t = 0.0
-        for nl in normalized_legs:
-            rem_at_front_exp = max(0, nl["dte"] - min_dte)
-            val_exp += nl["quantity"] * bsm_price(
-                s_val, nl["strike"], rem_at_front_exp / 365.0, nl["rate"], nl["carry"], nl["iv"], nl["option_type"]
-            )
-            rem_elapsed = max(0, nl["dte"] - elapsed)
-            val_now_t += nl["quantity"] * bsm_price(
-                s_val, nl["strike"], rem_elapsed / 365.0, nl["rate"], nl["carry"], nl["iv"], nl["option_type"]
-            )
-        pnl_exp = (val_exp - net_entry_per_share) * contract_multiplier
-        pnl_t = (val_now_t - net_entry_per_share) * contract_multiplier
-        if i % 2 == 0:
-            payoff_curve.append(
-                {
-                    "spot": round(s_val, 2),
-                    "spot_pct": round(sh_pct, 1),
-                    "pnl_expiry_usd": round(pnl_exp, 2),
-                    "pnl_t_usd": round(pnl_t, 2),
-                }
-            )
-        if prev_s is not None and prev_pnl is not None:
-            if (prev_pnl <= 0 < pnl_exp) or (prev_pnl >= 0 > pnl_exp):
-                frac = abs(prev_pnl) / max(abs(prev_pnl) + abs(pnl_exp), 1e-9)
-                be = prev_s + frac * (s_val - prev_s)
-                breakevens.append(round(be, 2))
-        prev_s, prev_pnl = s_val, pnl_exp
-
+    payoff_curve, breakevens, zero_intervals = payoff_profile(
+        spot, normalized_legs, min_dte, elapsed, contract_multiplier,
+    )
     exp_pnls = [p["pnl_expiry_usd"] for p in payoff_curve]
     return {
-        "spot": round(spot, 2),
+        "spot": spot,
         "days_elapsed": elapsed,
         "front_dte": min_dte,
         "contract_multiplier": contract_multiplier,
@@ -571,7 +547,9 @@ def evaluate_option_strategy(
         },
         "max_profit_grid_usd": round(max(exp_pnls), 2) if exp_pnls else None,
         "max_loss_grid_usd": round(min(exp_pnls), 2) if exp_pnls else None,
-        "breakevens": breakevens[:4],
+        "breakevens": [round(x, 2) for x in breakevens],
+        "breakevens_exact": breakevens,
+        "zero_intervals": zero_intervals,
         "legs": normalized_legs,
         "spot_shocks_pct": [float(x) for x in spot_shocks_pct],
         "iv_shocks_vol": [float(x) for x in iv_shocks_vol],

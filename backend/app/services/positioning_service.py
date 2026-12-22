@@ -8,8 +8,10 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import numpy as np
 from sqlalchemy.orm import Session
 
+from ..analytics.quality import positive, finite_or_none
 from ..analytics.positioning_engine import (
     build_asset_class_summaries,
+    cftc_pct_oi,
     build_benchmark_etf_cards,
     build_cftc_contract_card,
     build_cta_contract_card,
@@ -333,10 +335,10 @@ class PositioningService:
                     matched_px = _lookup_prior_price(s_dates, pmap, obs.report_date, max_lag_days=5)
                     notional_b: Optional[float] = None
                     if (
-                        matched_px is not None
-                        and obs.focus_net is not None
+                        positive(matched_px)
+                        and finite_or_none(obs.focus_net) is not None
                         and spec is not None
-                        and spec.notional_multiplier is not None
+                        and positive(spec.notional_multiplier)
                     ):
                         notional_b = round((obs.focus_net * spec.notional_multiplier * matched_px) / 1e9, 4)
 
@@ -442,8 +444,8 @@ class PositioningService:
         cutoff_date: Optional[str],
     ) -> List[CtaHistoryPoint]:
         # Build step-aligned weekly CFTC % OI lookup (each Tuesday report holds forward until next Tuesday)
-        cftc_dates = [r.report_date for r in cftc_rows if r.focus_pct_oi_net is not None]
-        cftc_vals = [float(r.focus_pct_oi_net) for r in cftc_rows if r.focus_pct_oi_net is not None]
+        cftc_dates = [r.report_date for r in cftc_rows]
+        cftc_vals = [cftc_pct_oi(r) for r in cftc_rows]
 
         pts: List[CtaHistoryPoint] = []
         for r in cta_rows:
@@ -457,7 +459,7 @@ class PositioningService:
                 if idx >= 0:
                     try:
                         gap = (datetime.date.fromisoformat(r.obs_date) - datetime.date.fromisoformat(cftc_dates[idx])).days
-                        if 0 <= gap <= 14:
+                        if 0 <= gap <= 14 and cftc_vals[idx] is not None:
                             cftc_overlay = round(cftc_vals[idx], 2)
                     except Exception:
                         pass
@@ -489,18 +491,18 @@ class PositioningService:
             pts.append(
                 CftcHistoryPoint(
                     report_date=r.report_date,
-                    open_interest=r.open_interest,
-                    focus_long=r.focus_long,
-                    focus_short=r.focus_short,
-                    focus_spread=r.focus_spread,
-                    focus_net=r.focus_net,
-                    focus_pct_oi_net=round(float(r.focus_pct_oi_net), 2) if r.focus_pct_oi_net is not None else None,
-                    focus_change_net=r.focus_change_net,
-                    asset_mgr_net=r.asset_mgr_net,
-                    dealer_net=r.dealer_net,
-                    other_net=r.other_net,
-                    underlying_price=r.underlying_price,
-                    est_notional_b=round(float(r.est_notional_b), 3) if r.est_notional_b is not None else None,
+                    open_interest=finite_or_none(r.open_interest),
+                    focus_long=finite_or_none(r.focus_long),
+                    focus_short=finite_or_none(r.focus_short),
+                    focus_spread=finite_or_none(r.focus_spread),
+                    focus_net=finite_or_none(r.focus_net),
+                    focus_pct_oi_net=round(pct, 2) if (pct := cftc_pct_oi(r)) is not None else None,
+                    focus_change_net=finite_or_none(r.focus_change_net),
+                    asset_mgr_net=finite_or_none(r.asset_mgr_net),
+                    dealer_net=finite_or_none(r.dealer_net),
+                    other_net=finite_or_none(r.other_net),
+                    underlying_price=finite_or_none(r.underlying_price),
+                    est_notional_b=round(value, 3) if (value := finite_or_none(r.est_notional_b)) is not None else None,
                 )
             )
         return pts
@@ -546,7 +548,7 @@ class PositioningService:
             for spec in POSITIONING_CONTRACTS
         ]
 
-        eq_agg_full = build_equity_aggregate_cftc_series(cftc_map)
+        eq_agg_full = build_equity_aggregate_cftc_series(cftc_map, report_mode)
         eq_agg_sliced = [p for p in eq_agg_full if not cutoff_date or p.report_date >= cutoff_date]
 
         # Preload default chart histories for instant switching
@@ -611,7 +613,7 @@ class PositioningService:
                 pass
 
         diagnosis = build_executive_diagnosis(cta_comp_card, cta_cards, cftc_cards, eq_agg_full)
-        asset_classes = build_asset_class_summaries(cta_cards, cftc_cards)
+        asset_classes = build_asset_class_summaries(cta_cards, cftc_cards, eq_agg_full[-1] if eq_agg_full else None)
 
         empty_msg_zh: Optional[str] = None
         empty_msg_en: Optional[str] = None

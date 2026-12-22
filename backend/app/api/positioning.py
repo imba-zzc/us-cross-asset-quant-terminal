@@ -175,6 +175,7 @@ def export_positioning_csv(
             "focus_pct_oi_net",
             "underlying_price",
             "est_notional_b",
+            "stat_unit", "samples_1y", "samples_3y",
             "zscore_3y",
             "percentile_3y",
             "percentile_1y",
@@ -202,6 +203,7 @@ def export_positioning_csv(
                 c.focus_pct_oi_net if c.focus_pct_oi_net is not None else "",
                 c.underlying_price if c.underlying_price is not None else "",
                 c.est_notional_b if c.est_notional_b is not None else "",
+                c.stat_unit, c.samples_1y, c.samples_3y,
                 c.zscore_3y if c.zscore_3y is not None else "",
                 c.percentile_3y if c.percentile_3y is not None else "",
                 c.percentile_1y if c.percentile_1y is not None else "",
@@ -210,6 +212,14 @@ def export_positioning_csv(
                 c.regime,
                 c.source_dataset,
             ])
+
+        writer.writerow([])
+        writer.writerow(["report_mode", "report_date", "lev_funds_net_notional_b", "lev_missing",
+                         "asset_mgr_net_notional_b", "asset_mgr_missing", "dealer_net_notional_b", "dealer_missing"])
+        for p in dash.cftc_equity_aggregate:
+            writer.writerow([p.report_mode, p.report_date, p.lev_funds_net_notional_b, " ".join(p.lev_missing),
+                             p.asset_mgr_net_notional_b, " ".join(p.asset_mgr_missing),
+                             p.dealer_net_notional_b, " ".join(p.dealer_missing)])
 
     as_of = dash.metadata.cta_as_of_date or dash.metadata.cftc_as_of_date or "latest"
     filename = f"cta_cftc_positioning_{scope}_{report_mode}_{as_of}.csv"

@@ -41,8 +41,9 @@ def test_contract_identity_and_scenarios(quoted_terms, template, sides, quantiti
                     .04, l["carry"], l["iv"], l["option_type"]) for l in legs)
         return round((value-net)*50, 2)
     assert out["pnl_matrix"][2]["cells"][4]["pnl_usd"] == pnl(7)
-    assert out["payoff_curve"][20]["pnl_expiry_usd"] == pnl(30)
-    assert out["payoff_curve"][20]["pnl_t_usd"] == pnl(7)
+    at_spot = next(p for p in out["payoff_curve"] if p["spot"] == 150.)
+    assert at_spot["pnl_expiry_usd"] == pnl(30)
+    assert at_spot["pnl_t_usd"] == pnl(7)
 
 
 def test_half_cent_legacy_and_duplicate_quotes():

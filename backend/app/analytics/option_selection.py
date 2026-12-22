@@ -5,7 +5,10 @@ from typing import List, Optional, Tuple, Literal, Union, Dict
 from ..models.market_data import OptionEODObservation
 from ..models.dashboard import OptionContractSummary, ContractDetail
 from .implied_vol import solve_implied_vol
+from ..config import settings
 from .delta import calculate_delta
+from .quality import positive
+from .quote_selection import canonical_contracts, market_ok, raw_rank, observation_key
 
 def parse_date(d: Union[str, date, datetime]) -> date:
     if isinstance(d, str):
@@ -86,17 +89,19 @@ def order_expiration_candidates_for_fetch(
 
 def filter_valid_quotes(
     quotes: List[OptionEODObservation],
-    min_mid: float = 0.10,
-    max_relative_spread: float = 0.50
+    min_mid: Optional[float] = None,
+    max_relative_spread: Optional[float] = None
 ) -> List[OptionEODObservation]:
     """
     Filters options based on quote validity, NBBO midpoint consistency, and spread limits.
     """
+    if min_mid is None:
+        min_mid = settings.MIN_OPTION_MID
+    if max_relative_spread is None:
+        max_relative_spread = settings.MAX_RELATIVE_SPREAD
     valid = []
     for q in quotes:
-        if not all(math.isfinite(v) for v in (q.ask,q.bid,q.mid,q.strike)) or q.strike <= 0:
-            continue
-        if q.ask <= 0 or q.bid < 0 or q.ask < q.bid or q.mid < min_mid:
+        if not market_ok(q, min_mid, max_relative_spread) or not positive(q.mid) or q.mid < min_mid:
             continue
         # Ensure mid lies strictly within [bid, ask] (reject stale close fallback leakage)
         if q.mid < q.bid - 1e-9 or q.mid > q.ask + 1e-9:
@@ -120,7 +125,12 @@ def calculate_chain_iv_and_deltas(
     Solves IV and delta for each quote in the chain.
     """
     results: List[ContractDetail] = []
-    for obs in quotes:
+    selected = set()
+    for obs in sorted(filter_valid_quotes(quotes, settings.MIN_OPTION_MID, settings.MAX_RELATIVE_SPREAD),
+                      key=lambda o: (observation_key(o), raw_rank(o))):
+        key = observation_key(obs)
+        if key in selected:
+            continue
         iv = solve_implied_vol(
             price=obs.mid,
             S=spot,
@@ -132,7 +142,7 @@ def calculate_chain_iv_and_deltas(
             iv_min=iv_min,
             iv_max=iv_max
         )
-        if iv is None or iv <= 0:
+        if not positive(iv):
             continue
 
         delta = calculate_delta(
@@ -144,9 +154,10 @@ def calculate_chain_iv_and_deltas(
             sigma=iv,
             option_type=obs.option_type
         )
-        if delta is None:
+        if delta is None or not math.isfinite(delta):
             continue
 
+        selected.add(key)
         results.append(
             ContractDetail(
                 strike=obs.strike,
@@ -170,8 +181,9 @@ def calculate_atm_iv(
     if not contracts or forward_or_spot <= 0:
         return None, None
 
+    contracts = canonical_contracts(contracts)
     # Group by strike
-    strikes = sorted(set(c.strike for c in contracts), key=lambda k: abs(k - forward_or_spot))
+    strikes = sorted(set(c.strike for c in contracts), key=lambda k: (abs(k - forward_or_spot), k))
     if not strikes:
         return None, None
 
@@ -205,13 +217,13 @@ def select_25delta_iv(
     if target_delta is None:
         target_delta = -0.25 if option_type == "put" else 0.25
 
-    typed_contracts = [c for c in contracts if c.option_type == option_type]
+    typed_contracts = [c for c in canonical_contracts(contracts) if c.option_type == option_type]
     if not typed_contracts:
         summary = OptionContractSummary(target_delta=target_delta, selection_method="none")
         return None, None, summary, f"missing_25d_{option_type}"
 
     # Sort contracts by delta
-    typed_contracts.sort(key=lambda c: c.delta)
+    typed_contracts.sort(key=lambda c: (c.delta, c.strike))
 
     # Attempt to find tightest bracketing pair within max_bracket_width
     bracket_lower: Optional[ContractDetail] = None

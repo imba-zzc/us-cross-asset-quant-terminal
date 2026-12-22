@@ -10,6 +10,7 @@ from .score_projection import MOCK_PROVIDER_PREFIX, WINDOW_DAYS, ScorePolicy, sc
 from ..config import settings
 from ..analytics.quality import finite_or_none, parse_smile, smile_source as classify_smile, valid_term, source_check
 from ..models.dashboard import TickerSkewRecord, OptionContractSummary
+from ..analytics.volatility_surface import verified_term_cache
 from ..analytics.volatility_metrics import (
     calculate_butterfly_25d,
     calculate_implied_move,
@@ -245,12 +246,18 @@ def _merge_records(db, pairs, only_missing):
                     and all(getattr(existing, k) == getattr(db_item, k) for k in (
                         "expiration", "underlying_price", "risk_free_rate", "implied_carry", "atm_iv"))):
                 if existing.chains_v2:
-                    merged = {c.expiration:c for c in decode_chains(existing.chains_v2)}
-                    merged.update({c.expiration:c for c in rec.chains if c.quotes})
-                    db_item.chains_v2 = encode_chains(list(merged.values()))
+                    incoming = [c for c in rec.chains if c.quotes]
+                    replaced = {c.expiration for c in incoming}
+                    retained = [c for c in decode_chains(existing.chains_v2) if c.expiration not in replaced]
+                    db_item.chains_v2 = encode_chains(retained + incoming)
                 if valid_term(existing) and not valid_term(db_item):
-                    for k in ("iv_90d", "term_slope_30_90", "term_expiration", "term_dte"):
-                        setattr(db_item, k, getattr(existing, k))
+                    # A lightweight refresh preserves the term. After a failed
+                    # fetch, only retain a benchmark backed by verified pairs.
+                    prior = db_to_record(existing)
+                    prior.chains = decode_chains(db_item.chains_v2)
+                    if "term_90d_unavailable" not in rec.warnings or verified_term_cache(prior):
+                        for k in ("iv_90d", "term_slope_30_90", "term_expiration", "term_dte"):
+                            setattr(db_item, k, getattr(existing, k))
                 if (classify_smile(parse_smile(existing.smile_points_json)) == "full_chain_smile"
                         and classify_smile(parse_smile(db_item.smile_points_json)) != "full_chain_smile"):
                     db_item.smile_points_json = existing.smile_points_json
@@ -262,6 +269,7 @@ def _merge_records(db, pairs, only_missing):
             existing.rate_source = db_item.rate_source
             existing.implied_forward = db_item.implied_forward
             existing.implied_carry = db_item.implied_carry
+            existing.carry_method = db_item.carry_method
             existing.put_25d_iv = db_item.put_25d_iv
             existing.put_25d_delta = db_item.put_25d_delta
             existing.call_25d_iv = db_item.call_25d_iv

@@ -4,6 +4,7 @@ from datetime import date
 from typing import Dict, List, NamedTuple, Optional, Tuple
 from .market_calendar import is_us_equity_trading_day
 from .quality import lag_day, positive
+from .quote_selection import canonical_contracts, observation_key, market_ok, raw_rank
 from ..models.dashboard import ContractDetail, SmilePoint
 from ..models.market_data import OptionEODObservation
 
@@ -148,6 +149,7 @@ def calculate_implied_move(
 
 def calculate_chain_volume_metrics(
     chain: List[OptionEODObservation],
+    solved: Optional[List[ContractDetail]] = None,
 ) -> Tuple[Optional[int], Optional[int], Optional[float]]:
     """
     Aggregates EOD option volume from the fetched Free EOD option chain (never touches OI).
@@ -155,11 +157,28 @@ def calculate_chain_volume_metrics(
     """
     if not chain:
         return None, None, None
-    put_vol = sum(int(obs.volume) for obs in chain if obs.option_type == "put" and obs.volume and obs.volume > 0)
-    call_vol = sum(int(obs.volume) for obs in chain if obs.option_type == "call" and obs.volume and obs.volume > 0)
-    if put_vol == 0 and call_vol == 0:
-        return None, None, None
-    ratio = round(put_vol / call_vol, 3) if call_vol > 0 else None
+    # Volume is observed even on some unpriceable contracts. Prefer the selected
+    # market when available, and count each contract only once.
+    selected = {(c.strike, c.option_type): (c.bid, c.ask) for c in solved or []}
+    best = {}
+    for obs in chain:
+        if obs.volume is None or obs.volume < 0:
+            continue
+        key = observation_key(obs)
+        if market_ok(obs) and positive(obs.mid):
+            matches = selected.get((obs.strike, obs.option_type)) == (obs.bid, obs.ask)
+            rank = (0 if matches else 1, raw_rank(obs))
+        else:
+            rank = (2, -obs.volume)
+        if key not in best or rank < best[key][0]:
+            best[key] = rank, obs
+
+    def total(side):
+        values = [obs.volume for _, obs in best.values() if obs.option_type == side]
+        return sum(values) if values else None
+
+    put_vol, call_vol = total("put"), total("call")
+    ratio = round(put_vol / call_vol, 3) if call_vol and put_vol is not None else None
     return put_vol, call_vol, ratio
 
 
@@ -175,6 +194,7 @@ def extract_iv_smile_points(
       - OTM Calls (strike > forward_or_spot, delta in [0.05, 0.48])
     Sorted by ascending strike (put wing -> ATM -> call wing).
     """
+    contracts = canonical_contracts(contracts)
     if not contracts or forward_or_spot <= 0:
         return []
 
@@ -207,7 +227,7 @@ def extract_iv_smile_points(
             selected_by_key[(best.strike, "put")] = _to_point(best, f"{int(abs(td) * 100)}d_put")
 
     # ATM nearest strike
-    nearest_atm = min(contracts, key=lambda c: abs(c.strike - forward_or_spot))
+    nearest_atm = min(contracts, key=lambda c: (abs(c.strike - forward_or_spot), c.strike))
     atm_strike = nearest_atm.strike
     atm_puts = [c for c in contracts if c.strike == atm_strike and c.option_type == "put"]
     atm_calls = [c for c in contracts if c.strike == atm_strike and c.option_type == "call"]

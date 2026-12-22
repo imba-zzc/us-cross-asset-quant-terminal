@@ -38,6 +38,9 @@ class Chain(BaseModel):
     carry: float
     quality: str = "filtered_nbbo_local_bsm"
     quotes: List[ContractDetail]
+    forward_sample_count: Optional[int] = None
+    forward_warnings: List[str] = Field(default_factory=list)
+    dte: Optional[int] = None
 
 
 class TickerSkewRecord(BaseModel):

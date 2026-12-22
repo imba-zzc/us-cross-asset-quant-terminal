@@ -2,13 +2,20 @@
 
 ## Unreleased
 
+- Resolve NY Fed and FRED repo observations per date. Bound macro inputs before both backtests and the three-pillar calculation.
+- Keep incomplete CFTC weeks, expose missing futures per participant and require complete adjacent reports for weekly changes.
+- Use a single CFTC statistical unit per report across date-bounded windows and report valid sample counts.
+- Select eligible duplicates consistently across parity, research, smile, valuation and strategy paths. Count volume once.
+- Keep parity evidence per expiry. Reject unsupported calendars and try the next eligible far expiry on refresh.
+- Preserve payoff kinks, all in-range roots, zero intervals and displayed-range extrema. Use proportional price coordinates.
+
 - Select each sandbox leg from validated individual contract quotes. Keep fractional cents and aggregate Greeks at full precision. Research skew and IV Rank are unchanged.
 - Require matching expiries and a common strike for calendars. Return structured pricing failures, label user assumptions, and clear stale results on selection changes.
 - Share session-aware HV and VRP across five views. Keep valid underlying marks when the option chain fails and break the comparison chart at gaps.
 - Compute scale-independent risk-neutral tails from the local smile slope and report invalid probability mass or non-convexity.
 - Show feasible negative and zero ETF correlation proxies. Keep infeasible values for diagnosis and exclude them from historical percentiles.
 
-See [methods](docs/methodology.md#strategy-sandbox-and-explicit-scenarios) and [API changes](docs/api.md#strategy-and-volatility-responses). These changes require no database migration or market data refresh.
+See [methods](docs/methodology.md#strategy-sandbox-and-explicit-scenarios) and [API changes](docs/api.md#strategy-and-volatility-responses). No schema migration is needed. See [cache handling](docs/api.md#cache-handling-for-existing-snapshots) for historical quotes and scalar recalculation.
 
 ## v0.2.0
 

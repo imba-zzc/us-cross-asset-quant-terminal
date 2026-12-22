@@ -58,9 +58,12 @@ function errorMessage(error: StrategyFailure, zh: boolean) {
     unknown_template: ['未知策略模板。', 'Unknown strategy template.'],
   };
   const reason = messages[error.code]?.[zh ? 0 : 1] ?? (zh ? '无法估值。' : 'Evaluation failed.');
+  const evidence = error.reason && !['invalid_expiration', 'inconsistent_chain'].includes(error.reason) && (zh
+    ? '无法用同一行权价的看涨和看跌报价核验该到期日的持有成本。'
+    : 'Cannot verify carry from a same-strike call and put for this expiry.');
   const distance = error.distance != null && error.max_distance != null
     ? `Δ ${error.distance.toFixed(5)} > ${error.max_distance}` : null;
-  return [reason, error.leg, error.field, error.expiration, distance, error.message].filter(Boolean).join(' · ');
+  return [reason, evidence, error.reason, error.leg, error.field, error.expiration, distance, error.message].filter(Boolean).join(' · ');
 }
 
 export const StrategySandboxPanel: React.FC<StrategySandboxPanelProps> = ({ record }) => {
@@ -68,6 +71,7 @@ export const StrategySandboxPanel: React.FC<StrategySandboxPanelProps> = ({ reco
   const { isZh, t } = useLanguage();
   const isDark = theme === 'dark';
 
+  const price = (v: number) => '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 8 });
   const [templateId, setTemplateId] = useState<string>(() => recommendTemplate(record));
   const isDemo = record.provider?.toLowerCase().startsWith('mock');
   const [daysElapsed, setDaysElapsed] = useState<number>(7);
@@ -112,7 +116,9 @@ export const StrategySandboxPanel: React.FC<StrategySandboxPanelProps> = ({ reco
   if (!canEvaluate) {
     return (
       <div className="p-4 rounded-lg bg-slate-50 dark:bg-[#0b111e] border border-terminal-border text-xs text-slate-500">
-        {t('该标的当前无有效 EOD 期权报价，无法推演策略损益。', 'No valid EOD option snapshot available to run strategy sandbox.')}
+        {record.status === 'missing_carry'
+          ? t('缺少可核验的近月看涨看跌平价，无法估算持有成本。', 'Cannot verify front carry from call-put parity.')
+          : t('该标的当前无有效 EOD 期权报价，无法推演策略损益。', 'No valid EOD option snapshot available to run strategy sandbox.')}
       </div>
     );
   }
@@ -174,11 +180,14 @@ export const StrategySandboxPanel: React.FC<StrategySandboxPanelProps> = ({ reco
                 ${Math.abs(result.net_entry_usd).toFixed(2)}
               </strong>
             </span>
+            {result.zero_intervals?.map(([a, b]) => (
+              <span key={a}>{t('零损益区间', 'Zero P&L interval')} {price(a)} – {price(b)}</span>
+            ))}
             {result.breakevens.length > 0 && (
               <span>
                 {t('盈亏平衡点:', 'Breakeven:')}{' '}
                 <strong className="text-slate-900 dark:text-white">
-                  {result.breakevens.map((b) => `$${b}`).join(' / ')}
+                  {(result.breakevens_exact ?? result.breakevens).map(price).join(' / ')}
                 </strong>
               </span>
             )}
@@ -193,7 +202,7 @@ export const StrategySandboxPanel: React.FC<StrategySandboxPanelProps> = ({ reco
           {/* Legs & Aggregated Position Greeks */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="p-2.5 rounded-lg bg-white dark:bg-[#070b14] border border-terminal-border space-y-1">
-              <div className="text-[10px] uppercase text-slate-500 font-bold">{t('组合腿明细 (1×100股)', 'Strategy Legs (1×100 sh)')}</div>
+              <div className="text-[10px] uppercase text-slate-500 font-bold">{t('组合腿明细', 'Strategy Legs')}{' × '}{result.contract_multiplier ?? 'N/A'}</div>
               {result.mode === 'user_scenario' && <div className="text-amber-500">{t('用户输入情景', 'User scenario')}</div>}
               {result.legs.map((lg, idx) => {
                 const delta = lg.actual_delta ?? lg.greeks?.delta;
@@ -210,6 +219,9 @@ export const StrategySandboxPanel: React.FC<StrategySandboxPanelProps> = ({ reco
                       {lg.model_price != null && <> · {t('理论价', 'Model')} ${lg.model_price.toFixed(3)}</>}
                     </div>
                     <div>Δ {t('目标 / 实际', 'Target / actual')} {lg.target_delta?.toFixed(3) ?? (lg.mark_method === 'market_quote' ? 'ATM' : 'N/A')} / {delta?.toFixed(4) ?? 'N/A'}</div>
+                    {lg.forward_sample_count != null && (
+                      <div>{t('平价配对数', 'Parity pairs')} {lg.forward_sample_count}</div>
+                    )}
                     {lg.warnings?.includes('term_from_verified_chain') && <div>{t('远月来自已核验期权链', 'Far expiry recovered from verified chain')}</div>}
                     {lg.quote_quality?.startsWith('legacy_') && <div>{t('旧快照单张报价', 'Legacy single-contract quote')}</div>}
                   </div>
@@ -247,14 +259,22 @@ export const StrategySandboxPanel: React.FC<StrategySandboxPanelProps> = ({ reco
             </div>
           </div>
 
+          <div className="text-xs text-slate-600 dark:text-slate-300">
+            {t('展示区间内到期损益（最低 / 最高）', 'Expiry P&L within displayed range (min / max)')}{' '}
+            {result.max_loss_grid_usd == null ? 'N/A' : price(result.max_loss_grid_usd)} /{' '}
+            {result.max_profit_grid_usd == null ? 'N/A' : price(result.max_profit_grid_usd)}
+          </div>
           {/* Payoff Curve Chart */}
           <div className="h-[190px] w-full bg-white dark:bg-[#070b14] p-2 rounded-lg border border-terminal-border">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={result.payoff_curve} margin={{ top: 6, right: 12, bottom: 2, left: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#1e293b' : '#e2e8f0'} />
-                <XAxis dataKey="spot" stroke="#64748b" tick={{ fontSize: 10 }} tickFormatter={(v) => `$${v}`} />
+                <XAxis dataKey="spot" type="number" scale="linear" domain={['dataMin', 'dataMax']}
+                       stroke="#64748b" tick={{ fontSize: 10 }} tickFormatter={price} />
                 <YAxis stroke="#64748b" tick={{ fontSize: 10 }} tickFormatter={(v) => `$${v}`} />
                 <Tooltip
+                  labelFormatter={(_, entries) => entries[0]?.payload?.spot == null ? 'N/A' : price(entries[0].payload.spot)}
+                  formatter={(v: number) => v == null ? 'N/A' : price(v)}
                   contentStyle={{
                     backgroundColor: isDark ? '#091122' : '#fff',
                     borderColor: isDark ? '#1e3a5f' : '#cbd5e1',
@@ -263,8 +283,8 @@ export const StrategySandboxPanel: React.FC<StrategySandboxPanelProps> = ({ reco
                 />
                 <ReferenceLine y={0} stroke="#94a3b8" strokeDasharray="3 3" />
                 <ReferenceLine x={result.spot} stroke="#f59e0b" strokeDasharray="3 3" />
-                <Line type="monotone" dataKey="pnl_expiry_usd" name={t('到期损益 ($)', 'Expiry P&L ($)')} stroke="#38bdf8" strokeWidth={2} dot={false} isAnimationActive={false} />
-                <Line type="monotone" dataKey="pnl_t_usd" name={`T+${daysElapsed}d P&L ($)`} stroke="#a855f7" strokeWidth={1.8} strokeDasharray="4 2" dot={false} isAnimationActive={false} />
+                <Line type="linear" dataKey="pnl_expiry_usd" name={t('到期损益 ($)', 'Expiry P&L ($)')} stroke="#38bdf8" strokeWidth={2} dot={false} isAnimationActive={false} />
+                <Line type="linear" dataKey="pnl_t_usd" name={`T+${daysElapsed}d P&L ($)`} stroke="#a855f7" strokeWidth={1.8} strokeDasharray="4 2" dot={false} isAnimationActive={false} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>

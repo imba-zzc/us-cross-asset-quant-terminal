@@ -1,5 +1,7 @@
 'use client';
 
+import { equityCoverage } from './coverage';
+
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Area,
@@ -96,6 +98,20 @@ export const LeveragedFundsPanel: React.FC<LeveragedFundsPanelProps> = ({
   const { isZh, t } = useLanguage();
   const isDark = theme === 'dark';
 
+  const latest = equityAggregate[equityAggregate.length - 1];
+  // Insert an empty display separator when an entire report week is absent.
+  const chartWeeks = useMemo(() => equityAggregate.flatMap<Partial<EquityAggregateCftcPoint>>((p, i) => {
+    const previous = equityAggregate[i - 1];
+    const weekMs = 7 * 24 * 60 * 60 * 1000;
+    if (previous && Date.parse(p.report_date) - Date.parse(previous.report_date) >= 2 * weekMs) {
+      return [{ report_date: '…', lev_funds_net_notional_b: null, asset_mgr_net_notional_b: null,
+        spx_price: null }, p];
+    }
+    return [p];
+  }), [equityAggregate]);
+  const statLabel = (c: CftcContractCard) => c.stat_unit && c.samples_3y != null
+    ? `${c.stat_unit === 'contracts' ? t('净合约数', 'Net contracts') : '%OI'} · n=${c.samples_3y}`
+    : 'N/A';
   const [chartView, setChartView] = useState<CftcChartView>('eq_aggregate');
   const [selectedSymbol, setSelectedSymbol] = useState<string>('ES');
   const [singleMetric, setSingleMetric] = useState<SingleMetricMode>('pct_oi');
@@ -302,7 +318,7 @@ export const LeveragedFundsPanel: React.FC<LeveragedFundsPanelProps> = ({
               <div>
                 <div className="text-[10px] text-slate-500">{t('净合约 / 周变动', 'Net / WoW')}</div>
                 <div className="font-bold text-slate-900 dark:text-slate-100 mt-0.5">
-                  <span className={(activeCard.focus_net ?? 0) >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
+                  <span className={!activeCard.focus_net ? 'text-slate-500' : activeCard.focus_net > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
                     {fmtContracts(activeCard.focus_net)}
                   </span>
                   <span className="text-[10px] text-slate-500 ml-1">({fmtContracts(activeCard.wow_change_net)})</span>
@@ -321,7 +337,7 @@ export const LeveragedFundsPanel: React.FC<LeveragedFundsPanelProps> = ({
                 </div>
               </div>
               <div>
-                <div className="text-[10px] text-slate-500">{t('3Y 分位 / Z-Score', '3Y Pct / Z')}</div>
+                <div className="text-[10px] text-slate-500">{t('3Y 分位 / Z-Score', '3Y Pct / Z')} · {statLabel(activeCard)}</div>
                 <div className="font-bold text-amber-700 dark:text-amber-400 mt-0.5">
                   {activeCard.percentile_3y !== null ? `${activeCard.percentile_3y.toFixed(1)}%` : 'N/A'} /{' '}
                   {activeCard.zscore_3y !== null ? fmtSigned(activeCard.zscore_3y, '', 2) : 'N/A'}
@@ -351,6 +367,14 @@ export const LeveragedFundsPanel: React.FC<LeveragedFundsPanelProps> = ({
           </div>
         )}
 
+        {chartView === 'eq_aggregate' && latest && (
+          <div className="font-mono text-xs text-slate-600 dark:text-slate-300">
+            {latest.report_date} · {t('杠杆基金', 'Lev Funds')} {fmtBillions(latest.lev_funds_net_notional_b)}
+            {' '}{equityCoverage(latest.lev_missing, isZh)}
+            {showAggAssetMgr && <> · {t('资管', 'Asset managers')} {fmtBillions(latest.asset_mgr_net_notional_b)}
+              {' '}{equityCoverage(latest.asset_mgr_missing, isZh)}</>}
+          </div>
+        )}
         {/* Chart Area */}
         <div className="h-[340px] w-full">
           {chartView === 'eq_aggregate' ? (
@@ -360,7 +384,7 @@ export const LeveragedFundsPanel: React.FC<LeveragedFundsPanelProps> = ({
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={equityAggregate} margin={{ top: 10, right: 16, left: 4, bottom: 5 }}>
+                <ComposedChart data={chartWeeks} margin={{ top: 10, right: 16, left: 4, bottom: 5 }}>
                   <defs>
                     <linearGradient id="levFundsAggGrad" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#38bdf8" stopOpacity={0.35} />
@@ -383,12 +407,20 @@ export const LeveragedFundsPanel: React.FC<LeveragedFundsPanelProps> = ({
                     tick={{ fontSize: 10, fontFamily: 'monospace' }}
                   />
                   <Tooltip
-                    contentStyle={tooltipStyle}
-                    formatter={(val: any, name: string) => {
-                      if (val === null || val === undefined) return ['N/A', name];
-                      const num = Number(val);
-                      if (name.includes('S&P') || name.includes('标普')) return [num.toFixed(1), name];
-                      return [`${num > 0 ? '+' : ''}$${num.toFixed(2)}B`, name];
+                    filterNull={false}
+                    content={({ active, payload }) => {
+                      const p = payload?.[0]?.payload as EquityAggregateCftcPoint | undefined;
+                      if (!active || !p) return null;
+                      return (
+                        <div style={tooltipStyle} className="border p-2 text-slate-800 dark:text-slate-200">
+                          <strong>{p.report_date}</strong>
+                          <div>{t('杠杆基金', 'Lev Funds')} {fmtBillions(p.lev_funds_net_notional_b)}
+                            {' '}{equityCoverage(p.lev_missing, isZh)}</div>
+                          {showAggAssetMgr && <div>{t('资管', 'Asset managers')} {fmtBillions(p.asset_mgr_net_notional_b)}
+                            {' '}{equityCoverage(p.asset_mgr_missing, isZh)}</div>}
+                          <div>ES {p.spx_price?.toFixed(1) ?? 'N/A'}</div>
+                        </div>
+                      );
                     }}
                   />
                   <Legend wrapperStyle={{ fontSize: '11px', fontFamily: 'monospace' }} />
@@ -402,7 +434,7 @@ export const LeveragedFundsPanel: React.FC<LeveragedFundsPanelProps> = ({
                     strokeWidth={2.2}
                     fill="url(#levFundsAggGrad)"
                     dot={false}
-                    connectNulls
+                    connectNulls={false}
                   />
                   {showAggAssetMgr && (
                     <Line
@@ -413,7 +445,7 @@ export const LeveragedFundsPanel: React.FC<LeveragedFundsPanelProps> = ({
                       stroke="#10b981"
                       strokeWidth={1.8}
                       dot={false}
-                      connectNulls
+                      connectNulls={false}
                     />
                   )}
                   <Line
@@ -424,7 +456,7 @@ export const LeveragedFundsPanel: React.FC<LeveragedFundsPanelProps> = ({
                     stroke="#f59e0b"
                     strokeWidth={1.6}
                     dot={false}
-                    connectNulls
+                    connectNulls={false}
                   />
                 </ComposedChart>
               </ResponsiveContainer>
@@ -486,7 +518,7 @@ export const LeveragedFundsPanel: React.FC<LeveragedFundsPanelProps> = ({
                     fill="#38bdf8"
                     fillOpacity={0.18}
                     dot={false}
-                    connectNulls
+                    connectNulls={false}
                   />
                 )}
                 {singleMetric === 'net_contracts' && (
@@ -509,7 +541,7 @@ export const LeveragedFundsPanel: React.FC<LeveragedFundsPanelProps> = ({
                     fill="#10b981"
                     fillOpacity={0.18}
                     dot={false}
-                    connectNulls
+                    connectNulls={false}
                   />
                 )}
                 {singleMetric === 'counterparties' && (
@@ -522,7 +554,7 @@ export const LeveragedFundsPanel: React.FC<LeveragedFundsPanelProps> = ({
                       stroke="#38bdf8"
                       strokeWidth={2.2}
                       dot={false}
-                      connectNulls
+                      connectNulls={false}
                     />
                     <Line
                       yAxisId="left"
@@ -532,7 +564,7 @@ export const LeveragedFundsPanel: React.FC<LeveragedFundsPanelProps> = ({
                       stroke="#10b981"
                       strokeWidth={1.8}
                       dot={false}
-                      connectNulls
+                      connectNulls={false}
                     />
                     <Line
                       yAxisId="left"
@@ -543,7 +575,7 @@ export const LeveragedFundsPanel: React.FC<LeveragedFundsPanelProps> = ({
                       strokeWidth={1.5}
                       strokeDasharray="3 3"
                       dot={false}
-                      connectNulls
+                      connectNulls={false}
                     />
                   </>
                 )}
@@ -556,7 +588,7 @@ export const LeveragedFundsPanel: React.FC<LeveragedFundsPanelProps> = ({
                   stroke="#f59e0b"
                   strokeWidth={1.5}
                   dot={false}
-                  connectNulls
+                  connectNulls={false}
                 />
               </ComposedChart>
             </ResponsiveContainer>
@@ -667,7 +699,7 @@ export const LeveragedFundsPanel: React.FC<LeveragedFundsPanelProps> = ({
                     </td>
                     <td
                       className={`py-2.5 px-2 text-right whitespace-nowrap ${
-                        (c.wow_change_net ?? 0) >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                        !c.wow_change_net ? 'text-slate-500' : c.wow_change_net > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
                       }`}
                     >
                       {fmtContracts(c.wow_change_net)}
@@ -700,6 +732,7 @@ export const LeveragedFundsPanel: React.FC<LeveragedFundsPanelProps> = ({
                     <td className="py-2.5 px-2 text-right whitespace-nowrap">
                       <span className="text-slate-700 dark:text-slate-300">
                         {c.zscore_3y !== null ? fmtSigned(c.zscore_3y, '', 2) : 'N/A'}
+                        <small className="ml-1">{statLabel(c)}</small>
                       </span>
                       <span className="text-slate-400 mx-1">/</span>
                       <span className="font-bold text-amber-700 dark:text-amber-400">

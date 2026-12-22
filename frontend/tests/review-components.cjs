@@ -21,8 +21,8 @@ function replaceModule(name, exports) {
   const filename = require.resolve(name);
   require.cache[filename] = { id: filename, filename, loaded: true, exports };
 }
-let zh = false;
-replaceModule('../src/components/ThemeProvider', { useTheme: () => ({theme: 'dark'}) });
+let zh = false, theme = 'dark';
+replaceModule('../src/components/ThemeProvider', { useTheme: () => ({theme}) });
 replaceModule('../src/components/LanguageProvider', {
   useLanguage: () => ({isZh: zh, locale: zh ? 'zh' : 'en', t: (cn, en) => zh ? cn : en}),
 });
@@ -124,4 +124,107 @@ test('correlation renders negative, zero and infeasible cards, signed axis and s
     tip.unmount();
   }
   view.unmount();
+});
+
+const { LeveragedFundsPanel } = require('../src/components/positioning/LeveragedFundsPanel');
+
+test('incomplete CFTC weeks break the SVG and identify missing futures in both themes', async () => {
+  const props = {contracts: [], defaultHistory: {}, reportMode: 'futures_only', lookbackDays: 365,
+    onAssetFilterChange: () => {}, assetFilter: 'all'};
+  const equityAggregate = [10, 0, null, -5, 6, null].map((value, i) => ({
+    report_date: new Date(Date.UTC(2025, 0, 7 + 7*i)).toISOString().slice(0, 10),
+    lev_funds_net_notional_b: value, lev_missing: value == null ? ['NQ'] : [], spx_price: 100+i,
+  }));
+  for (const cn of [false, true]) {
+    zh = cn;
+    theme = cn ? 'light' : 'dark';
+    const view = await render(LeveragedFundsPanel, {...props, equityAggregate});
+    assert.match(text(view), cn ? /3\/4，缺少 NQ/ : /3\/4, missing NQ/);
+    assert.match(text(view), /N\/A/);
+    const path = view.root.findAllByType('path').find(p => p.props.className?.includes('recharts-area-curve'));
+    assert.equal(path.props.d.match(/M/g).length, 2);
+    assert.doesNotMatch(path.props.d, /NaN/);
+    const tip = view.root.findByType(charts.Tooltip).props;
+    assert.equal(tip.filterNull, false);
+    for (const [i, label] of [[2, 'N/A'], [1, '$0.00B']]) {
+      const hover = create(tip.content({active:true, payload:[{payload:equityAggregate[i]}]}));
+      assert.ok(text(hover).includes(label));
+      if (i === 2) assert.match(text(hover), /NQ/);
+      hover.unmount();
+    }
+    const missingWeek = equityAggregate.filter((_, i) => i !== 2);
+    await act(async () => view.update(React.createElement(LeveragedFundsPanel, {...props, equityAggregate: missingWeek})));
+    const split = view.root.findAllByType('path').find(p => p.props.className?.includes('recharts-area-curve'));
+    assert.equal(split.props.d.match(/M/g).length, 2);
+    await act(async () => view.update(React.createElement(LeveragedFundsPanel, {...props, equityAggregate: []})));
+    assert.match(text(view), cn ? /暂无 CFTC/ : /No CFTC Equity/);
+    view.unmount();
+  }
+  zh = false;
+  theme = 'dark';
+});
+
+test('uneven payoff prices use proportional line segments and calendar evidence errors clear results', async () => {
+  const record = {symbol:'TEST', valuation_date:'2025-04-01', dte:30, status:'valid', provider:'MockProvider'};
+  const success = {net_entry_usd:10, is_credit:false, breakevens:[500.10, 501.90], spot:500, days_elapsed:7,
+    legs:[], greeks_position:{delta_dollars:1234, vega_usd:11, theta_daily_usd:-3}, greeks:{gamma:1,vanna:1,volga:1},
+    payoff_curve:[490,500,501,502,510].map(spot => ({spot,pnl_expiry_usd:spot === 501 ? 90 : -10,pnl_t_usd:-5})),
+    max_profit_grid_usd:90, max_loss_grid_usd:-10, pnl_matrix:[], spot_shocks_pct:[]};
+  global.fetch = async (_, req) => JSON.parse(req.body).template_id === 'calendar_spread'
+    ? reply({detail:{code:'no_valid_quote', leg:'far', reason:'missing_call_put_pair_for_forward'}},422) : reply(success);
+  for (const cn of [false, true]) {
+    zh = cn;
+    theme = cn ? 'dark' : 'light';
+    const view = await render(StrategySandboxPanel, {record});
+    const d = paths(view)[0].props.d;
+    assert.doesNotMatch(d, /C|NaN/);
+    const xs = [...d.matchAll(/[ML]([0-9.]+),/g)].map(m => +m[1]);
+    assert.equal(xs.length, 5);
+    assert.ok(Math.abs((xs[1]-xs[0]) / (xs[2]-xs[1]) - 10) < .001);
+    assert.ok(view.root.findAllByType(charts.ReferenceLine).some(l => l.props.x === 500));
+    assert.equal(view.root.findByType(charts.Tooltip).props.labelFormatter(0,[{payload:{spot:501}}]), '$501.00');
+    assert.match(text(view), cn ? /展示区间/ : /within displayed range/);
+    await click(view, cn ? '日历价差 (Calendar Spread)' : 'Calendar Spread');
+    assert.match(text(view), cn ? /同一行权价/ : /same-strike call and put/);
+    assert.doesNotMatch(text(view), /501.90|1234|Vega|90\.00/);
+    assert.equal(paths(view).length, 0);
+    assert.equal(view.root.findAllByType('table').length, 0);
+    await act(async () => view.update(React.createElement(StrategySandboxPanel,
+      {record: {...record, status:'missing_carry'}})));
+    assert.match(text(view), cn ? /近月看涨看跌平价/ : /front carry/);
+    assert.equal(paths(view).length, 0);
+    view.unmount();
+  }
+  zh = false;
+  theme = 'dark';
+});
+
+test('CFTC summary leaves the aggregate unavailable, retains CTA and labels count statistics', async () => {
+  const { PositioningHeroSummary } = require('../src/components/positioning/PositioningHeroSummary');
+  const diagnosis = {equity_cta_position_pct:23, equity_cta_change_1d:0, equity_cta_change_5d:null,
+    equity_cta_percentile_3y:null, equity_lev_percentile_3y:null, equity_lev_missing:['NQ'],
+    equity_lev_notional_b:null, equity_lev_wow_b:null, equity_lev_zscore_3y:null,
+    equity_lev_regime_en:'N/A', equity_lev_regime_zh:'暂无数据', watchpoints_zh:[], watchpoints_en:[],
+    signals_zh:[], signals_en:[]};
+  const card = {symbol:'ES', name_zh:'标普', name_en:'S&P', stat_unit:'contracts', samples_3y:12,
+    focus_net:0, focus_pct_oi_net:null, percentile_3y:50, zscore_3y:null, wow_change_net:null,
+    asset_class:'equities', focus_group:'leveraged_funds', regime:'neutral',
+    regime_label_zh:'中性均衡', regime_label_en:'Neutral'};
+  for (const cn of [true,false]) {
+    zh = cn;
+    theme = cn ? 'light' : 'dark';
+    const hero = await render(PositioningHeroSummary, {diagnosis, assetClasses:[],
+      metadata:{model_etf_validation_corr:null, model_cftc_validation_corr:null}});
+    assert.match(text(hero), /NQ/);
+    assert.match(text(hero), /23.0%/);
+    assert.match(text(hero), /N\/A/);
+    assert.doesNotMatch(text(hero), /\$0.00B/);
+    const table = await render(LeveragedFundsPanel, {contracts:[card], equityAggregate:[],
+      defaultHistory:{}, assetFilter:'all', reportMode:'futures_only'});
+    assert.match(text(table), cn ? /净合约数 · n=12/ : /Net contracts · n=12/);
+    hero.unmount();
+    table.unmount();
+  }
+  theme = 'dark';
+  zh = false;
 });

@@ -610,6 +610,7 @@ export interface CalendarEventItem {
 
 export interface StrategyFailure {
   code: string;
+  reason?: string | null;
   leg?: string | number;
   field?: string;
   expiration?: string;
@@ -637,6 +638,8 @@ export interface StrategyEvalResponse {
   max_profit_grid_usd: number | null;
   max_loss_grid_usd: number | null;
   breakevens: number[];
+  breakevens_exact?: number[];
+  zero_intervals?: [number, number][];
   legs: Array<{
     option_type: 'call' | 'put';
     strike: number;
@@ -654,6 +657,7 @@ export interface StrategyEvalResponse {
     rate?: number;
     carry?: number;
     forward?: number;
+    forward_sample_count?: number;
     price_source?: 'quote_midpoint' | 'theoretical_bsm' | 'user_scenario';
     iv_source?: 'local_bsm' | 'user_scenario';
     mark_method?: 'market_quote' | 'user_scenario';

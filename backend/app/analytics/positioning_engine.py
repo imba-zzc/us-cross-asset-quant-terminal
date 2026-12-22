@@ -4,7 +4,7 @@ import math
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from scipy.stats import rankdata
-from .quality import lag_day
+from .quality import lag_day, finite_or_none, positive
 
 from ..models.positioning import (
     AssetClassSummaryCard,
@@ -510,7 +510,7 @@ def compute_cta_cftc_correlation(
     pairs: List[Tuple[float, float]] = []
     for cr in cftc_rows[-lookback_weeks:]:
         dt = _row_val(cr, "report_date")
-        cftc_val = _row_val(cr, "focus_pct_oi_net")
+        cftc_val = cftc_pct_oi(cr)
         if not dt or cftc_val is None:
             continue
         if dt in cta_by_dt:
@@ -655,6 +655,43 @@ def build_cta_contract_card(
     )
 
 
+EQUITY_FUTURES = ("ES", "NQ", "RTY", "YM")
+
+
+def _reports(rows, mode):
+    # Unlabelled inputs are already scoped by the caller (legacy fixtures).
+    result = {}
+    for row in rows:
+        if _row_val(row, "report_mode") not in (None, mode):
+            continue
+        try:
+            day = datetime.date.fromisoformat(str(_row_val(row, "report_date")))
+        except ValueError:
+            continue
+        result[day] = row
+    return result
+
+
+def _number(row, field):
+    return finite_or_none(_row_val(row, field))
+
+
+def cftc_pct_oi(row):
+    pct = _number(row, "focus_pct_oi_net")
+    if pct is not None:
+        return pct
+    net, oi = _number(row, "focus_net"), _number(row, "open_interest")
+    return finite_or_none(100 * net / oi) if net is not None and positive(oi) else None
+
+
+def _window(reports, weeks, metric):
+    if not reports:
+        return []
+    cutoff = max(reports) - datetime.timedelta(weeks=weeks)
+    days = [d for d in sorted(reports) if d > cutoff][-weeks:]
+    return [value for d in days if (value := metric(reports[d])) is not None]
+
+
 def build_cftc_contract_card(
     spec: PositioningContractSpec,
     rows: Sequence[Any],
@@ -665,7 +702,8 @@ def build_cftc_contract_card(
     fg_zh = "杠杆基金 (Leveraged Funds)" if focus_group == "leveraged_funds" else "管理基金 / CTA (Managed Money)"
     fg_en = "Leveraged Funds" if focus_group == "leveraged_funds" else "Managed Money (CTA/HF)"
 
-    if not rows:
+    reports = _reports(rows, report_mode)
+    if not reports:
         return CftcContractCard(
             symbol=spec.symbol,
             cftc_code=spec.cftc_code,
@@ -682,8 +720,9 @@ def build_cftc_contract_card(
             note_en=spec.note_en,
         )
 
-    latest = rows[-1]
-    report_date = str(_row_val(latest, "report_date"))
+    day = max(reports)
+    latest = reports[day]
+    report_date = day.isoformat()
     is_stale = False
     try:
         age = (datetime.date.today() - datetime.date.fromisoformat(report_date)).days
@@ -691,40 +730,36 @@ def build_cftc_contract_card(
     except Exception:
         pass
 
-    oi = _row_val(latest, "open_interest")
-    f_net = _row_val(latest, "focus_net")
-    pct_oi = _row_val(latest, "focus_pct_oi_net")
+    oi = _number(latest, "open_interest")
+    f_net = _number(latest, "focus_net")
+    pct_oi = cftc_pct_oi(latest)
+    unit = "pct_oi" if pct_oi is not None else "contracts" if f_net is not None else None
 
-    # Prefer % of OI for scale-invariant Z-score and percentile ranking (falls back to net contracts)
-    metric_series = [
-        float(_row_val(r, "focus_pct_oi_net"))
-        if _row_val(r, "focus_pct_oi_net") is not None
-        else (float(_row_val(r, "focus_net")) if _row_val(r, "focus_net") is not None else math.nan)
-        for r in rows
-    ]
-    metric_series = [v for v in metric_series if math.isfinite(v)]
-    latest_metric = float(pct_oi) if pct_oi is not None else (float(f_net) if f_net is not None else None)
+    def metric(row):
+        if unit == "pct_oi":
+            return cftc_pct_oi(row)
+        return _number(row, "focus_net") if unit else None
 
-    z_3y = compute_zscore(metric_series[-156:], latest_metric) if latest_metric is not None else None
-    p_3y = deterministic_percentile_rank(metric_series[-156:], latest_metric) if latest_metric is not None else None
-    p_1y = deterministic_percentile_rank(metric_series[-52:], latest_metric) if latest_metric is not None else None
+    target = metric(latest)
+    three_year = _window(reports, 156, metric)
+    one_year = _window(reports, 52, metric)
+    z_3y = compute_zscore(three_year, target) if target is not None else None
+    p_3y = deterministic_percentile_rank(three_year, target) if target is not None else None
+    p_1y = deterministic_percentile_rank(one_year, target) if target is not None else None
 
-    wow_net = _row_val(latest, "focus_change_net")
-    wow_pct_oi: Optional[float] = None
-    wow_notional_b: Optional[float] = None
-    chg_4w_net: Optional[float] = None
-    if len(rows) >= 2:
-        prev = rows[-2]
-        if wow_net is None and f_net is not None and _row_val(prev, "focus_net") is not None:
-            wow_net = float(f_net) - float(_row_val(prev, "focus_net"))
-        if pct_oi is not None and _row_val(prev, "focus_pct_oi_net") is not None:
-            wow_pct_oi = round(float(pct_oi) - float(_row_val(prev, "focus_pct_oi_net")), 2)
-        if _row_val(latest, "est_notional_b") is not None and _row_val(prev, "est_notional_b") is not None:
-            wow_notional_b = round(float(_row_val(latest, "est_notional_b")) - float(_row_val(prev, "est_notional_b")), 3)
-    if len(rows) >= 5 and f_net is not None and _row_val(rows[-5], "focus_net") is not None:
-        chg_4w_net = round(float(f_net) - float(_row_val(rows[-5], "focus_net")), 1)
+    def change(current, previous, digits):
+        return round(current - previous, digits) if current is not None and previous is not None else None
 
-    am_net = _row_val(latest, "asset_mgr_net")
+    prev = reports.get(day - datetime.timedelta(weeks=1))
+    month = reports.get(day - datetime.timedelta(weeks=4))
+    wow_net = _number(latest, "focus_change_net")
+    if wow_net is None:
+        wow_net = change(f_net, _number(prev, "focus_net"), 1)
+    wow_pct_oi = change(pct_oi, cftc_pct_oi(prev), 2)
+    notional = _number(latest, "est_notional_b")
+    wow_notional_b = change(notional, _number(prev, "est_notional_b"), 3)
+    chg_4w_net = change(f_net, _number(month, "focus_net"), 1)
+    am_net = _number(latest, "asset_mgr_net")
     am_pct_oi = round((float(am_net) / float(oi)) * 100.0, 2) if (am_net is not None and oi and float(oi) > 0) else None
 
     regime, reg_zh, reg_en = classify_cftc_regime(p_3y, float(f_net) if f_net is not None else None)
@@ -744,26 +779,27 @@ def build_cftc_contract_card(
         report_date=report_date,
         is_stale=is_stale,
         open_interest=oi,
-        focus_long=_row_val(latest, "focus_long"),
-        focus_short=_row_val(latest, "focus_short"),
-        focus_spread=_row_val(latest, "focus_spread"),
+        focus_long=_number(latest, "focus_long"),
+        focus_short=_number(latest, "focus_short"),
+        focus_spread=_number(latest, "focus_spread"),
         focus_net=f_net,
         focus_pct_oi_net=round(float(pct_oi), 2) if pct_oi is not None else None,
         wow_change_net=round(float(wow_net), 1) if wow_net is not None else None,
         wow_change_pct_oi=wow_pct_oi,
         change_4w_net=chg_4w_net,
-        underlying_price=_row_val(latest, "underlying_price"),
-        est_notional_b=round(float(_row_val(latest, "est_notional_b")), 3) if _row_val(latest, "est_notional_b") is not None else None,
+        underlying_price=_number(latest, "underlying_price"),
+        est_notional_b=round(notional, 3) if notional is not None else None,
         wow_notional_change_b=wow_notional_b,
+        stat_unit=unit, samples_1y=len(one_year), samples_3y=len(three_year),
         zscore_3y=z_3y,
         percentile_3y=p_3y,
         percentile_1y=p_1y,
-        traders_long=_row_val(latest, "traders_focus_long"),
-        traders_short=_row_val(latest, "traders_focus_short"),
+        traders_long=_number(latest, "traders_focus_long"),
+        traders_short=_number(latest, "traders_focus_short"),
         asset_mgr_net=am_net,
         asset_mgr_pct_oi=am_pct_oi,
-        dealer_net=_row_val(latest, "dealer_net"),
-        other_net=_row_val(latest, "other_net"),
+        dealer_net=_number(latest, "dealer_net"),
+        other_net=_number(latest, "other_net"),
         regime=regime,
         regime_label_zh=reg_zh,
         regime_label_en=reg_en,
@@ -775,76 +811,48 @@ def build_cftc_contract_card(
 
 def build_equity_aggregate_cftc_series(
     cftc_series_map: Dict[str, List[Any]],
+    report_mode: CftcReportMode = "futures_only",
 ) -> List[EquityAggregateCftcPoint]:
-    """
-    Aggregates official CFTC TFF Leveraged Funds, Asset Managers, and Dealers net dollar
-    notional ($B) across the four US Equity Index futures: ES + NQ + RTY + YM.
-    """
-    eq_syms = ("ES", "NQ", "RTY", "YM")
-    by_sym_date: Dict[str, Dict[str, Any]] = {
-        sym: {str(_row_val(r, "report_date")): r for r in cftc_series_map.get(sym, [])}
-        for sym in eq_syms
-    }
-    all_dates = sorted({dt for m in by_sym_date.values() for dt in m.keys()})
-    out: List[EquityAggregateCftcPoint] = []
+    """Keep incomplete weeks. Never use a partial sum as a four-future signal."""
+    reports = {sym: _reports(cftc_series_map.get(sym, []), report_mode) for sym in EQUITY_FUTURES}
 
-    for dt in all_dates:
-        lev_total = 0.0
-        am_total = 0.0
-        dl_total = 0.0
-        has_lev = False
-        has_am = False
-        has_dl = False
-        per_sym: Dict[str, Optional[float]] = {}
-        spx_px: Optional[float] = None
+    def missing(values):
+        return [sym for sym in EQUITY_FUTURES if values.get(sym) is None]
 
-        for sym in eq_syms:
-            rec = by_sym_date[sym].get(dt)
-            spec = CONTRACT_BY_SYMBOL[sym]
-            if not rec:
-                per_sym[sym] = None
-                continue
-            px = _row_val(rec, "underlying_price")
-            if sym == "ES" and px is not None:
-                spx_px = round(float(px), 2)
-            notional_lev = _row_val(rec, "est_notional_b")
-            per_sym[sym] = round(float(notional_lev), 3) if notional_lev is not None else None
-            if notional_lev is not None:
-                lev_total += float(notional_lev)
-                has_lev = True
-            if px is not None and spec.notional_multiplier:
-                scale = float(spec.notional_multiplier) * float(px) / 1e9
-                am_net = _row_val(rec, "asset_mgr_net")
-                dl_net = _row_val(rec, "dealer_net")
-                if am_net is not None:
-                    am_total += float(am_net) * scale
-                    has_am = True
-                if dl_net is not None:
-                    dl_total += float(dl_net) * scale
-                    has_dl = True
+    def total(values):
+        return None if missing(values) else finite_or_none(round(sum(values.values()), 2))
 
-        if not has_lev:
-            continue
+    out = []
+    for day in sorted(set().union(*reports.values())):
+        lev, am, dealer = {}, {}, {}
+        for sym, rows in reports.items():
+            row = rows.get(day)
+            lev[sym] = _number(row, "est_notional_b")
+            px = _number(row, "underlying_price")
+            multiplier = CONTRACT_BY_SYMBOL[sym].notional_multiplier
+            if positive(px) and positive(multiplier):
+                scale = multiplier * px / 1e9
+                for group, field in ((am, "asset_mgr_net"), (dealer, "dealer_net")):
+                    net = _number(row, field)
+                    if net is not None:
+                        group[sym] = finite_or_none(net * scale)
 
-        out.append(
-            EquityAggregateCftcPoint(
-                report_date=dt,
-                lev_funds_net_notional_b=round(lev_total, 2),
-                asset_mgr_net_notional_b=round(am_total, 2) if has_am else None,
-                dealer_net_notional_b=round(dl_total, 2) if has_dl else None,
-                es_net_b=per_sym.get("ES"),
-                nq_net_b=per_sym.get("NQ"),
-                rty_net_b=per_sym.get("RTY"),
-                ym_net_b=per_sym.get("YM"),
-                spx_price=spx_px,
-            )
-        )
+        es = _number(reports["ES"].get(day), "underlying_price")
+        out.append(EquityAggregateCftcPoint(
+            report_mode=report_mode, report_date=day.isoformat(),
+            lev_funds_net_notional_b=total(lev), lev_missing=missing(lev),
+            asset_mgr_net_notional_b=total(am), asset_mgr_missing=missing(am),
+            dealer_net_notional_b=total(dealer), dealer_missing=missing(dealer),
+            spx_price=round(es, 2) if positive(es) else None,
+            **{f"{sym.lower()}_net_b": round(v, 3) if v is not None else None for sym, v in lev.items()},
+        ))
     return out
 
 
 def build_asset_class_summaries(
     cta_cards: Sequence[CtaContractCard],
     cftc_cards: Sequence[CftcContractCard],
+    equity_latest: Optional[EquityAggregateCftcPoint] = None,
 ) -> List[AssetClassSummaryCard]:
     defs = (
         ("equities", "美股指数", "US Equities"),
@@ -855,7 +863,8 @@ def build_asset_class_summaries(
     out: List[AssetClassSummaryCard] = []
     for ac, zh, en in defs:
         ctas = [c for c in cta_cards if c.asset_class == ac and c.cta_position_pct is not None]
-        cftcs = [c for c in cftc_cards if c.asset_class == ac]
+        cftcs = [c for c in cftc_cards if c.asset_class == ac
+                 and (ac != "equities" or c.symbol in EQUITY_FUTURES)]
         cta_avg = round(float(np.mean([c.cta_position_pct for c in ctas])), 1) if ctas else None  # type: ignore[arg-type]
         d5_vals = [c.change_5d_pos for c in ctas if c.change_5d_pos is not None]
         cta_d5 = round(float(np.mean(d5_vals)), 1) if d5_vals else None
@@ -864,11 +873,17 @@ def build_asset_class_summaries(
         pcts = [c.percentile_3y for c in cftcs if c.percentile_3y is not None]
         cftc_avg_pct = round(float(np.mean(pcts)), 1) if pcts else None
         notls = [c.est_notional_b for c in cftcs if c.est_notional_b is not None]
-        # Exclude VX from equities notional sum (VIX is vol, not equity delta)
-        if ac == "equities":
-            notls = [c.est_notional_b for c in cftcs if c.symbol != "VX" and c.est_notional_b is not None]
         total_notl = round(sum(notls), 2) if notls else None
         crowded = sum(1 for c in cftcs if c.regime in ("crowded_long", "crowded_short"))
+        if ac == "equities":
+            if equity_latest is None:
+                by_symbol = {c.symbol: [c] for c in cftcs if c.symbol in EQUITY_FUTURES}
+                modes = {c.report_mode for c in cftcs if c.symbol in EQUITY_FUTURES}
+                series = build_equity_aggregate_cftc_series(by_symbol, modes.pop()) if len(modes) == 1 else []
+                equity_latest = series[-1] if series else None
+            total_notl = equity_latest.lev_funds_net_notional_b if equity_latest else None
+            if total_notl is None:
+                cftc_avg_pct = crowded = None
 
         out.append(
             AssetClassSummaryCard(
@@ -904,16 +919,20 @@ def build_executive_diagnosis(
     eq_lev_pct: Optional[float] = None
     eq_lev_z: Optional[float] = None
     if eq_agg:
-        eq_lev_notl = eq_agg[-1].lev_funds_net_notional_b
-        if len(eq_agg) >= 2 and eq_lev_notl is not None and eq_agg[-2].lev_funds_net_notional_b is not None:
-            eq_lev_wow = round(eq_lev_notl - eq_agg[-2].lev_funds_net_notional_b, 2)
-        notl_hist = [p.lev_funds_net_notional_b for p in eq_agg if p.lev_funds_net_notional_b is not None]
+        reports = _reports(eq_agg, eq_agg[-1].report_mode)
+        day = max(reports)
+        current = reports[day]
+        previous = reports.get(day - datetime.timedelta(weeks=1))
+        eq_lev_notl = current.lev_funds_net_notional_b
+        if eq_lev_notl is not None and previous and previous.lev_funds_net_notional_b is not None:
+            eq_lev_wow = round(eq_lev_notl - previous.lev_funds_net_notional_b, 2)
+        notl_hist = _window(reports, 156, lambda p: p.lev_funds_net_notional_b)
         if eq_lev_notl is not None and len(notl_hist) >= 10:
-            eq_lev_pct = deterministic_percentile_rank(notl_hist[-156:], eq_lev_notl)
-            eq_lev_z = compute_zscore(notl_hist[-156:], eq_lev_notl)
+            eq_lev_pct = deterministic_percentile_rank(notl_hist, eq_lev_notl)
+            eq_lev_z = compute_zscore(notl_hist, eq_lev_notl)
     eq_lev_reg, eq_lev_zh, eq_lev_en = classify_cftc_regime(eq_lev_pct, eq_lev_notl)
 
-    if eq_cta_pos is None and eq_lev_notl is None:
+    if eq_cta_pos is None and not eq_agg and not any(c.report_date for c in cftc_cards):
         return PositioningExecutiveDiagnosis(
             headline_zh="尚未同步 CTA 与 CFTC 官方仓位数据",
             headline_en="CTA & CFTC Official Positioning Data Not Yet Synced",
@@ -938,7 +957,11 @@ def build_executive_diagnosis(
             )
 
     for c in cftc_cards:
-        if c.regime == "crowded_long" and c.percentile_3y is not None and c.focus_pct_oi_net is not None:
+        if (c.stat_unit == "contracts" and c.regime in ("crowded_long", "crowded_short")
+                and c.percentile_3y is not None and c.focus_net is not None):
+            watch_zh.append(f"CFTC {c.symbol} 净合约 {c.focus_net:+,.0f} 张，3年分位 {c.percentile_3y:.0f}%")
+            watch_en.append(f"CFTC {c.symbol} net {c.focus_net:+,.0f} contracts, 3Y percentile {c.percentile_3y:.0f}%")
+        elif c.regime == "crowded_long" and c.percentile_3y is not None and c.focus_pct_oi_net is not None:
             tag_zh = "空头极度回补" if (c.focus_net is not None and c.focus_net <= 0) else "拥挤做多"
             tag_en = "Short-Covering High" if (c.focus_net is not None and c.focus_net <= 0) else "Crowded Long"
             watch_zh.append(f"CFTC {c.symbol} ({c.focus_group_label_zh.split(' ')[0]}) {tag_zh}：3年分位 {c.percentile_3y:.0f}%（净占比 {c.focus_pct_oi_net:+.1f}% OI）")
@@ -976,6 +999,11 @@ def build_executive_diagnosis(
         pct_str_en = f", at the {eq_lev_pct:.0f}th 3Y percentile" if eq_lev_pct is not None else ""
         lev_desc_zh = f"CFTC TFF 官方数据显示，杠杆基金在美股四大指期货 (ES+NQ+RTY+YM) 合计净名义敞口为 {eq_lev_notl:+.2f}B 美元{wow_str_zh}{pct_str_zh}。"
         lev_desc_en = f"Official CFTC TFF data shows Leveraged Funds hold {eq_lev_notl:+.2f}B USD aggregate net equity index futures exposure (ES+NQ+RTY+YM){wow_str_en}{pct_str_en}."
+    elif eq_agg:
+        missing = ", ".join(current.lev_missing)
+        coverage = f"{len(EQUITY_FUTURES) - len(current.lev_missing)}/{len(EQUITY_FUTURES)}"
+        lev_desc_zh = f"CFTC 四大股指净敞口 N/A（{coverage}，缺少 {missing}）。"
+        lev_desc_en = f"CFTC equity net exposure N/A ({coverage}, missing {missing})."
     else:
         lev_desc_zh = "CFTC TFF 美股杠杆基金数据待同步。"
         lev_desc_en = "CFTC TFF Leveraged Funds equity positioning awaiting sync."
@@ -1005,6 +1033,7 @@ def build_executive_diagnosis(
         equity_cta_regime=eq_cta_reg,
         equity_cta_regime_zh=eq_cta_zh,
         equity_cta_regime_en=eq_cta_en,
+        equity_lev_missing=current.lev_missing if eq_agg else None,
         equity_lev_notional_b=eq_lev_notl,
         equity_lev_wow_b=eq_lev_wow,
         equity_lev_percentile_3y=eq_lev_pct,

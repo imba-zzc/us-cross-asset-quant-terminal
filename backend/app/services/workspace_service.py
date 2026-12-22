@@ -719,7 +719,10 @@ def fetch_multi_tenor_term_structure(
                 chain = provider.get_option_chain_eod(sym, exp, target_date)
             except Exception:
                 continue
-            quotes = filter_valid_quotes(chain, settings.MIN_OPTION_MID, settings.MAX_RELATIVE_SPREAD)
+            quotes = filter_valid_quotes(
+                [o for o in chain if o.underlying == sym and o.valuation_date == target_date
+                 and o.expiration == exp and o.dte == dte],
+                settings.MIN_OPTION_MID, settings.MAX_RELATIVE_SPREAD)
             if not quotes:
                 continue
             t = year_fraction(target_date, exp)

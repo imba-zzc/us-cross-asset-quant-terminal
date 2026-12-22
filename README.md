@@ -94,8 +94,15 @@ A **baseline rank** uses a configured reference range during cold start. A **rol
 - **THETADATA FREE EOD · 1-DAY DELAYED** applies to observed option quotes. IV and Delta are local Black–Scholes–Merton estimates using put-call parity for carry. American-style exercise is approximated.
 - Missing or rejected observations display **N/A**. A measured zero remains zero. Review warnings and source coverage before comparing symbols.
 - Legacy ATM chart points may average a call and a put. Portfolio pricing uses the observed chain or independently identifiable single contracts from the same snapshot. If a quote is missing, strict mode permits supported interpolation and otherwise reports N/A. Only non-strict mode can use the low-confidence local BSM ATM proxy.
-- IV Rank uses each ticker's valid local ATM IV observations from D minus 365 calendar days through D, including D once. The default minimum is 60. A configured range can cover shorter histories. Backfills and corrections update affected historical ranks and signals on read. These two options fixes require no new migration, download or rescore. SQLite keeps the latest observation for each date, so a replay cannot reconstruct when earlier versions actually arrived.
+- IV Rank uses each ticker's valid local ATM IV observations from D minus 365 calendar days through D, including D once. The default minimum is 60. A configured range can cover shorter histories. Backfills and corrections update affected historical ranks and signals on read. IV Rank replay requires no migration, download or rescore. SQLite keeps the latest observation for each date, so a replay cannot reconstruct when earlier versions actually arrived.
 - Backtests enter at the next trading session’s closing mark. Returns exclude costs, slippage and borrowing. Current-constituent index reconstructions can have survivorship bias.
+
+### Reading coverage and payoff charts
+
+- SRF uses NY Fed data first on each observation date and FRED RPONTSYD as a same-day fallback. Backtests bound macro observations before calculating stress. Later revisions to an earlier date remain possible.
+- CFTC equity totals require ES, NQ, RTY and YM in one report mode and date. Gaps show coverage and suppress weekly changes. Individual ranks and Z-scores use a single unit across each 52/156-week window, preferring net %OI and otherwise using net contracts when necessary.
+- Duplicate options favor the tighter eligible spread. Each calendar expiry needs its own verified put-call parity. The first-expiry curve includes all in-range strikes and breakevens. Calendar roots are numerical estimates. High and low P&L apply only within the displayed range.
+- Macro and positioning projections update on read. Verified chains can be reused for strategies and marks. [Existing snapshot handling](docs/api.md#cache-handling-for-existing-snapshots) explains when old research scalars need explicit recalculation or a new EOD download.
 
 ## Run, inspect or contribute
 

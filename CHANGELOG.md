@@ -1,9 +1,17 @@
 # Changelog
 
-## Unreleased
+## v0.2.0
+
+**Upgrading from v0.1.0** — Back up SQLite before opening an existing database. Old aggregate index valuations and CDS spreads stay isolated. See the [upgrade and replay guide](docs/api.md#upgrading-a-local-database) for restoring these series. The option pricing and IV Rank fixes work with existing snapshots without a manual rescore.
+
+### Option quotes and historical IV Rank
+
+- Keep composite ATM chart points out of direct quotes, IV inversion and surface interpolation. Show eligible legacy contract sources in portfolio risk. Strict mode reports unavailable valuations when trusted quotes and interpolation support are insufficient.
+- Compute IV Rank from each ticker's valid observations over the inclusive 365-day lookback through the valuation date. Dashboard, exports, alerts, cross-asset views and both backtests reflect corrections and backfills regardless of import order. Historical comparisons use the exact prior session.
+
+### Research methods and data integrity
 
 - Correct a persistent share-unit rejection after early filing anomalies. The `filings-v2.1` calculation can replay the same `filings-v2` archive. Existing previews require a fresh valuation replay.
-
 - Replay filings by disclosure time. Isolate restated accounting and disclose constant-constituent bias.
 - Use expiring past-only CDS anchors, retain unresolved candidates and report exact paired samples.
 - Require complete, fresh evidence for risk-on in the macro clock, reports and AI inputs.

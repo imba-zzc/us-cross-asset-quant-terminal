@@ -1,6 +1,6 @@
 # Terminal gallery · 界面图集
 
-[English](../README.md) · [简体中文](../README.zh-CN.md) · [v0.1.0](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/tag/v0.1.0) · [Setup / 安装](installation.md)
+[English](../README.md) · [简体中文](../README.zh-CN.md) · [v0.2.0](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/tag/v0.2.0) · [Setup / 安装](installation.md)
 
 All 12 screenshots use synthetic inputs. Only the options views are populated by **Load Demo Mock Universe**. The other panels were captured in an isolated test session with an empty starting database. Their demo banners replace the navigation bar for this gallery. Feed names identify the intended inputs. No market history, accounts or personal positions were used.
 

@@ -1,10 +1,10 @@
 <div align="center">
 
-# 美股跨资产量化终端 v0.1.0
+# 美股跨资产量化终端 v0.2.0
 
 **从 25Δ 偏度读数，追溯到计算它的每一组买卖报价。**
 
-[English](README.md) · [界面图集](docs/gallery.md) · [版本说明](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/tag/v0.1.0) · [安装与配置](docs/installation.md) · [量化方法](docs/methodology.md) · [系统架构](docs/architecture.md) · [接口与维护](docs/api.md)
+[English](README.md) · [界面图集](docs/gallery.md) · [版本说明](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/tag/v0.2.0) · [安装与配置](docs/installation.md) · [量化方法](docs/methodology.md) · [系统架构](docs/architecture.md) · [接口与维护](docs/api.md)
 
 </div>
 
@@ -12,7 +12,7 @@
 
 ![使用合成演示报价的美股期权偏度雷达，IV 和 Delta 由本地模型估算](docs/assets/radar-zh.png)
 
-**[下载 Windows x64 便携版](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/download/v0.1.0/USQuantTerminal-v0.1.0-windows-x64.zip)** · [SHA-256 校验值](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/download/v0.1.0/SHA256.txt) · [使用说明](docs/installation.md#windows-desktop)
+**[下载 Windows x64 便携版](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/download/v0.2.0/USQuantTerminal-v0.2.0-windows-x64.zip)** · [SHA-256 校验值](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/download/v0.2.0/SHA256.txt) · [使用说明](docs/installation.md#windows-desktop)
 
 完整解压后运行 `USQuantTerminal.exe`，点击「加载演示数据」即可查看期权雷达，无需密钥。便携版未签名，桌面窗口依赖 Edge WebView2。
 
@@ -96,7 +96,7 @@ IV Rank 按标的使用从 D 往前 365 个自然日至 D 的有效本地 ATM IV
 
 项目代码采用 MIT 许可证。行情和第三方数据分别受各自的数据使用条款约束，仓库不附带个人账户和行情历史。
 
-## 当前源码中的研究口径更新
+## v0.2.0 研究口径更新与升级说明
 
 使用 v0.1.0 数据库前请阅读[升级操作](docs/api.md#upgrading-a-local-database)和[中文修复报告](docs/repair-report.zh-CN.md)。旧估值和信用聚合表保留并隔离，严格历史结果需要从披露记录和成交重算。已有期权原始快照可以直接用于历史广度，完整合约报价不足时再按需修复。
 

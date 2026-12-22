@@ -1,10 +1,10 @@
 <div align="center">
 
-# US Cross-Asset Quant Terminal v0.1.0
+# US Cross-Asset Quant Terminal v0.2.0
 
 **Trace a 25Δ options skew reading back to the quotes that produced it.**
 
-[简体中文](README.zh-CN.md) · [Gallery](docs/gallery.md) · [Release notes](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/tag/v0.1.0) · [Setup](docs/installation.md) · [Quantitative methods](docs/methodology.md) · [Architecture](docs/architecture.md) · [API](docs/api.md)
+[简体中文](README.zh-CN.md) · [Gallery](docs/gallery.md) · [Release notes](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/tag/v0.2.0) · [Setup](docs/installation.md) · [Quantitative methods](docs/methodology.md) · [Architecture](docs/architecture.md) · [API](docs/api.md)
 
 [![CI](https://github.com/imba-zzc/us-cross-asset-quant-terminal/actions/workflows/ci.yml/badge.svg)](https://github.com/imba-zzc/us-cross-asset-quant-terminal/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-208778)](LICENSE)
@@ -17,7 +17,7 @@ Explore option volatility across 60 US stocks and ETFs, then compare it with cre
 
 ![Options skew radar with synthetic quotes and locally estimated IV and Delta](docs/assets/radar.png)
 
-**[Download Windows x64 ZIP](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/download/v0.1.0/USQuantTerminal-v0.1.0-windows-x64.zip)** · [SHA-256](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/download/v0.1.0/SHA256.txt) · [Desktop guide](docs/installation.md#windows-desktop)
+**[Download Windows x64 ZIP](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/download/v0.2.0/USQuantTerminal-v0.2.0-windows-x64.zip)** · [SHA-256](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/download/v0.2.0/SHA256.txt) · [Desktop guide](docs/installation.md#windows-desktop)
 
 Extract the entire folder, run `USQuantTerminal.exe`, choose **EN** and select **Load Demo Mock Universe**. The unsigned desktop app uses Edge WebView2. The options demo runs in memory without credentials.
 
@@ -101,7 +101,7 @@ A **baseline rank** uses a configured reference range during cold start. A **rol
 - [Data flow and source map](docs/architecture.md) · [Offline tests](CONTRIBUTING.md) · [Privacy and reporting](SECURITY.md)
 - [MIT license](LICENSE) covers the project code. Obtain data through your own accounts and follow each provider’s terms. No market history or account credentials are bundled.
 
-## Research integrity changes in this checkout
+## Research changes and upgrading to v0.2.0
 
 Before using a v0.1.0 database, review the [upgrade and replay steps](docs/api.md#upgrading-a-local-database). Old aggregate valuations and spreads remain isolated. Rebuild them from filings and trade tapes. Existing raw option snapshots can supply empirical breadth. Complete contract coverage may require a Free EOD repair.
 

@@ -20,7 +20,8 @@ from ..models.market_data import InterestRateObservation
 from ..providers.base import MarketDataProvider
 from ..providers.factory import get_market_data_provider
 from ..analytics.pricing import year_fraction
-from ..analytics.quality import smile_source
+from ..models.dashboard import Chain
+from ..analytics.quality import smile_source, carry_available, rate_available
 from ..analytics.forward import estimate_implied_forward_and_carry
 from ..analytics.option_selection import (
     select_target_expiration_candidates,
@@ -364,7 +365,7 @@ class RefreshService:
                 self.progress.finished_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
             return records
 
-        if is_mock and not persist:
+        if is_mock:
             with self._mock_cache_lock:
                 self._mock_cache[valuation_date] = list(records)
         elif persist:
@@ -390,6 +391,7 @@ class RefreshService:
         spot: float,
         rate: float,
         fallback_q: float,
+        chains=None,
     ) -> tuple[Optional[float], Optional[str], Optional[int]]:
         """Optional 90D (60-120 DTE) ATM IV lookup for IV30 vs IV90 term structure slope."""
         try:
@@ -412,7 +414,7 @@ class RefreshService:
                 if not chain:
                     continue
                 valid_quotes = filter_valid_quotes(
-                    chain,
+                    [q for q in chain if q.underlying == symbol and q.expiration == cand_exp and q.valuation_date == valuation_date],
                     min_mid=settings.MIN_OPTION_MID,
                     max_relative_spread=settings.MAX_RELATIVE_SPREAD,
                 )
@@ -421,7 +423,7 @@ class RefreshService:
                 T_term = year_fraction(valuation_date, cand_exp)
                 if T_term <= 0:
                     continue
-                f_term, q_term, _, _, _ = estimate_implied_forward_and_carry(
+                f_term, q_term, _, _, warnings = estimate_implied_forward_and_carry(
                     valid_quotes,
                     spot=spot,
                     T=T_term,
@@ -442,6 +444,8 @@ class RefreshService:
                 if not contracts:
                     continue
                 atm_iv_90, _ = calculate_atm_iv(contracts, forward_or_spot=f_term or spot)
+                if chains is not None and f_term and q_term is not None and "carry_clamped_fallback" not in warnings:
+                    chains.append(Chain(expiration=cand_exp, forward=f_term, rate=rate, carry=q_term, quotes=contracts))
                 if atm_iv_90 is not None:
                     return float(atm_iv_90), cand_exp, cand_dte
         except Exception as e:
@@ -472,6 +476,10 @@ class RefreshService:
         # 1. Fetch underlying stock quote
         try:
             underlying = provider.get_underlying_eod(symbol, valuation_date)
+            if underlying.symbol != symbol or underlying.valuation_date != valuation_date:
+                record.status = "missing_underlying"
+                record.warnings.append("underlying_snapshot_mismatch")
+                return record
             record.underlying_price = underlying.price
             record.underlying_price_source = underlying.price_source
             if underlying.price_source == "close_fallback":
@@ -481,7 +489,8 @@ class RefreshService:
             record.warnings.append(f"underlying_fetch_failed: {type(e).__name__}")
             return record
 
-        if rate_obs.source == "MISSING_RATE":
+        if rate_obs.source == "MISSING_RATE" or rate_obs.valuation_date > valuation_date:
+            record.risk_free_rate = None
             record.status = "missing_rate"
             record.warnings.append("missing_risk_free_rate")
             return record
@@ -542,7 +551,7 @@ class RefreshService:
 
         # 4. Filter valid quotes
         valid_quotes = filter_valid_quotes(
-            chain,
+            [q for q in chain if q.underlying == symbol and q.expiration == exp and q.valuation_date == valuation_date],
             min_mid=settings.MIN_OPTION_MID,
             max_relative_spread=settings.MAX_RELATIVE_SPREAD,
         )
@@ -583,6 +592,8 @@ class RefreshService:
             record.warnings.append("no_contracts_solved_for_iv")
             return record
 
+        if f_val and carry_available(record) and rate_available(record):
+            record.chains.append(Chain(expiration=exp, forward=f_val, rate=rate_obs.rate, carry=carry_q, quotes=contracts))
         # 7. ATM IV
         atm_iv, atm_method = calculate_atm_iv(contracts, forward_or_spot=f_val or record.underlying_price)
         record.atm_iv = atm_iv
@@ -656,7 +667,7 @@ class RefreshService:
                 expirations=expirations,
                 spot=record.underlying_price,
                 rate=rate_obs.rate,
-                fallback_q=effective_q,
+                fallback_q=effective_q, chains=record.chains,
             )
             if iv_90d is not None:
                 record.iv_90d = round(iv_90d, 6)

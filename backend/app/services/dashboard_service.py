@@ -144,7 +144,7 @@ def _enrich_records_from_history(
                 db, start_date=cds_start, end_date=cds_ref, include_sample_trades=False
             )
             for co in cds_obs:
-                if co.status == "valid" and co.par_spread_bps is not None:
+                if co.status == "valid" and co.confidence != "low" and co.par_spread_bps is not None:
                     cds_by_sym[co.symbol].append((co.trade_date, float(co.par_spread_bps)))
     except Exception:
         pass
@@ -223,7 +223,7 @@ def _enrich_records_from_history(
         # Cross-asset 5Y CDS overlay
         cds_sym = resolve_cds_symbol_for_option(rec.symbol)
         cds_pts = cds_by_sym.get(cds_sym)
-        if cds_pts:
+        if cds_pts and (datetime.date.fromisoformat(target_date) - datetime.date.fromisoformat(cds_pts[-1][0])).days <= settings.CDS_STALE_THRESHOLD_DAYS:
             rec.cds_symbol = cds_sym
             last_d_str, last_bps = cds_pts[-1]
             rec.cds_5y_bps = round(last_bps, 2)

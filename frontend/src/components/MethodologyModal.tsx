@@ -166,7 +166,7 @@ export const MethodologyModal: React.FC<MethodologyModalProps> = ({ isOpen, onCl
           <div className="space-y-2">
             <h3 className="text-sm font-bold text-sky-700 dark:text-sky-400 flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-sky-600 dark:text-sky-500" />
-              {t('5. 原始看跌偏度、滚动 52 周实证分位与 IV Rank', '5. Raw Put Skew, Empirical Rolling 52W Rank & IV Rank')}
+              {t('5. 原始看跌偏度、52 周极差排名与 IV Rank', '5. Raw Put Skew, 52W Min-Max Rank & IV Rank')}
             </h3>
             {isZh ? (
               <p className="text-slate-600 dark:text-slate-400 leading-relaxed pl-6">
@@ -175,7 +175,7 @@ export const MethodologyModal: React.FC<MethodologyModalProps> = ({ isOpen, onCl
                 <strong className="text-slate-900 dark:text-slate-200">
                   {scoreMethod === 'cross_sectional_percentile'
                     ? '全池截面百分位（均值秩次平分规则）'
-                    : '个股滚动 52 周实证偏度分位 (0–100)'}
+                    : '个股滚动 52 周偏度极差排名 (0–100)'}
                 </strong>。
                 当 SQLite 历史库累积足够 365 日样本时，52W Skew Rank 与 52W IV Rank 均采用真实实证极值区间（<code className="text-slate-800 dark:text-slate-200">db_rolling_52w</code>），仅在冷启动期回退至校准基准。
               </p>
@@ -186,13 +186,17 @@ export const MethodologyModal: React.FC<MethodologyModalProps> = ({ isOpen, onCl
                 <strong className="text-slate-900 dark:text-slate-200">
                   {scoreMethod === 'cross_sectional_percentile'
                     ? 'Cross-Sectional Percentile (average-rank tie-breaking)'
-                    : 'Empirical Rolling 52-Week Skew Rank (0–100)'}
+                    : '52W Min-Max Rank (0–100)'}
                 </strong>.
                 When sufficient trailing 365-day observations exist in SQLite, both 52W Skew Rank and 52W IV Rank use real empirical database min/max bounds (<code className="text-slate-800 dark:text-slate-200">db_rolling_52w</code>), falling back to calibrated baselines only during cold start.
               </p>
             )}
           </div>
 
+          <p className="pl-6 text-slate-500">{t(
+            '截面百分位比较同日其他标的，52 周极差排名衡量个股在高低值间的位置。市场恐慌广度用个股此前历史百分位，并列计半，历史不足者剔除。组合定价依次使用合约中间价、同期限对数远期价内度插值、总方差期限插值，最后才用低置信度 ATM IV。严格模式关闭代理。',
+            'Cross-Sectional Percentile ranks peers on a date. 52W Min-Max Rank locates a ticker within its range. Market Fear Breadth uses prior Historical Percentiles with half weight on ties and excludes short histories. Portfolio marks prefer quoted mids, then log-forward smile and total variance interpolation. Strict mode disables low-confidence ATM proxies.'
+          )}</p>
           <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/60 flex items-start gap-3 text-amber-900 dark:text-amber-300">
             <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
             <div>

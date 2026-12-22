@@ -34,6 +34,14 @@ class CdsSampleTrade(BaseModel):
 
 
 class CdsDailyObservation(BaseModel):
+    mode: Literal["causal"] = "causal"
+    method_version: Literal["cds-v2"] = "cds-v2"
+    direct_anchor_bps: Optional[float] = None
+    anchor_date: Optional[str] = None
+    anchor_age_days: Optional[int] = None
+    anchor_bps: Optional[float] = None
+    confidence: str = "high"
+    directions: List[dict] = Field(default_factory=list)
     symbol: str
     entity_name: str
     category: Literal["big_tech", "neocloud", "benchmark"]
@@ -156,6 +164,9 @@ class CdsDashboardSummary(BaseModel):
 
 
 class CdsMetadata(BaseModel):
+    mode: str = "causal"
+    method_version: str = "cds-v2"
+    anchor_max_age_days: Optional[int] = None
     primary_source: str = "DTCC SEC SBSDR Public Price Dissemination"
     benchmark_source: str = "DTCC CFTC Public Price Dissemination (CDX.NA.IG / CDX.NA.HY)"
     rate_source: str = "U.S. Department of the Treasury 5Y Par Yield"

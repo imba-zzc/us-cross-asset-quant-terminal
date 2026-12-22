@@ -18,6 +18,7 @@ interface PortfolioRiskPanelProps {
 
 export const PortfolioRiskPanel: React.FC<PortfolioRiskPanelProps> = ({ availableTickers }) => {
   const { locale, t } = useLanguage();
+  const [strict,setStrict] = useState<boolean | undefined>();
   const [benchmark, setBenchmark] = useState<'SPY' | 'QQQ'>('SPY');
   const [data, setData] = useState<PortfolioRiskResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -37,6 +38,11 @@ export const PortfolioRiskPanel: React.FC<PortfolioRiskPanelProps> = ({ availabl
   const money = (n?: number | null, decimals = 0) => n == null ? 'N/A' :
     '$' + n.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   const messages: Record<string, string> = {
+    market_quote:t('市场报价','Market Quote'), smile_interpolation:t('同期限微笑插值','Smile Interpolation'),
+    surface_interpolation:t('曲面插值','Surface Interpolation'), local_bsm_atm_proxy:t('ATM IV 代理','ATM IV Proxy'),
+    underlying_eod:t('标的收盘价','Underlying EOD'), unavailable:t('不可用','Unavailable'),
+    high:t('高','High'), medium:t('中','Medium'), low:t('低','Low'),
+    atm_proxy:t('仅用 ATM IV 代理，置信度低','Low confidence ATM proxy'),
     missing_spot: t('缺标的价格', 'Missing EOD price'),
     missing_rate: t('缺有效利率', 'Missing observed rate'),
     missing_iv: t('缺有效 IV', 'Missing IV'),
@@ -61,14 +67,14 @@ export const PortfolioRiskPanel: React.FC<PortfolioRiskPanelProps> = ({ availabl
     setError(null);
     setLoading(true);
     try {
-      const res = await fetchPortfolioRisk(bench);
+      const res = await fetchPortfolioRisk(bench,strict);
       if (current === request.current) setData(res);
     } catch (err: any) {
       if (current === request.current) setError(err?.message || 'Failed loading portfolio risk');
     } finally {
       if (current === request.current) setLoading(false);
     }
-  }, []);
+  }, [strict]);
 
   const { options, cds } = useMarketRefresh();
   useEffect(() => {
@@ -131,6 +137,8 @@ export const PortfolioRiskPanel: React.FC<PortfolioRiskPanelProps> = ({ availabl
             </p>
           </div>
           <div className="flex items-center gap-1.5 text-xs">
+            <label className="flex items-center gap-1"><input type="checkbox" checked={strict ?? data?.strict ?? false}
+              onChange={e=>setStrict(e.target.checked)}/>{t('严格估值','Strict marks')}</label>
             <span className="text-slate-500">{t('对冲基准:', 'Hedge Benchmark:')}</span>
             {(['SPY', 'QQQ'] as const).map((b) => (
               <button
@@ -244,10 +252,11 @@ export const PortfolioRiskPanel: React.FC<PortfolioRiskPanelProps> = ({ availabl
                 {data.valuation_date || 'N/A'} · {t('已估值', 'Priced')} {data.priced_count}/{data.position_count}
                 {' · '}Beta {data.beta_covered_count}/{data.position_count}
                 {' · '}CDS {data.cds_covered_count}/{data.position_count}
-                {' · '}{t('期权使用本地 BSM 与标的 ATM IV 估算', 'Option marks use local BSM and underlying ATM IV')}
+                {' · '}{data.feed} · {t('本地 BSM 估算 IV 与希腊字母。Delta-Normal VaR 忽略非线性和波动率冲击。','Local BSM IV and Greeks. Delta-normal VaR omits convexity and volatility shocks.')}
               </p>
               {data.position_count > 0 && data.priced_count < data.position_count &&
                 <p className="text-amber-500">{t('持仓估值不完整，受影响的组合总额显示 N/A。', 'Some positions cannot be priced. Affected totals are N/A.')}</p>}
+              <p>{t('组合市值','Market value')} {money(data.totals.market_value_usd)} · {t('未实现损益','Unrealized P&L')} {money(data.totals.unrealized_pnl_usd)}</p>
               {data.warnings.length > 0 && <p className="text-amber-500">{data.warnings.map(explain).join(' · ')}</p>}
               {(data.warnings.includes('beta_unavailable') || data.warnings.includes('correlation_unavailable')) &&
                 <p className="text-slate-500">{t('最低同步日收益样本数', 'Minimum paired daily returns')} {data.min_returns} · {t('相关性样本', 'Correlation samples')} {data.correlation_samples ?? 'N/A'}</p>}
@@ -409,6 +418,10 @@ export const PortfolioRiskPanel: React.FC<PortfolioRiskPanelProps> = ({ availabl
                     {data.positions.map((p) => (
                       <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-900/40">
                         <td className="p-2 font-bold text-slate-900 dark:text-white">{p.symbol}
+                          <div className="font-normal text-[11px] text-sky-500" title={[p.quote_source,p.quote_quality,...(p.source_expirations || [])].filter(Boolean).join(' · ')}>
+                            {explain(p.mark_method)} · {p.quote_date ?? 'N/A'} · {t('置信度','Confidence')} {explain(p.confidence)}
+                            {p.asset_type==='option' && <div>{t('本地 IV','Local IV')} {p.iv_used == null ? 'N/A' : (p.iv_used*100).toFixed(2)+'%'}</div>}
+                          </div>
                           {!!p.warnings.length && <div className="font-normal text-[11px] text-amber-500 max-w-[220px]">{p.warnings.map(explain).join(' · ')}</div>}
                         </td>
                         <td className="p-2 text-slate-500">
@@ -417,7 +430,8 @@ export const PortfolioRiskPanel: React.FC<PortfolioRiskPanelProps> = ({ availabl
                             : `${p.strike}${p.option_type?.[0].toUpperCase()} ${p.expiration || ''}`}
                         </td>
                         <td className="p-2 text-right">{p.quantity}</td>
-                        <td className="p-2 text-right">{p.mark_price != null ? `$${p.mark_price.toFixed(2)}` : 'N/A'}</td>
+                        <td className="p-2 text-right">{p.mark_price != null ? `$${p.mark_price.toFixed(2)}` : 'N/A'}
+                          <div className="text-[10px] text-slate-500">{t('市值','MV')} {money(p.market_value_usd)} · P&amp;L {money(p.unrealized_pnl_usd)}</div></td>
                         <td className="p-2 text-right font-semibold">
                           {p.delta_usd != null ? `$${Math.round(p.delta_usd).toLocaleString()}` : 'N/A'}
                         </td>

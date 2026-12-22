@@ -57,7 +57,7 @@ export const ValuationHeader: React.FC<ValuationHeaderProps> = ({
   const nav = NAV_LABELS[locale];
   const brand = APP_BRAND[locale];
   const isSyncing = refreshStatus.status === 'running';
-  const exportUrl = getValuationExportUrl(years, basis, 'ALL');
+  const exportUrl = getValuationExportUrl(years, basis, 'ALL', metadata?.mode);
 
   return (
     <header className="border-b border-terminal-border bg-terminal-bg/90 backdrop-blur sticky top-0 z-30 px-6 py-4 transition-colors duration-200">

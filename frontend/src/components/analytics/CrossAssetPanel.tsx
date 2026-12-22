@@ -46,7 +46,8 @@ export const CrossAssetPanel: React.FC<CrossAssetPanelProps> = ({ initialSymbol 
         }
       })
       .catch((err) => {
-        if (err?.name === 'AbortError') return;
+        if (controller.signal.aborted || err?.name === 'AbortError') return;
+        setData(null);
         setError(err?.message || '__CROSS_ASSET_ERR__');
       })
       .finally(() => {
@@ -217,6 +218,11 @@ export const CrossAssetPanel: React.FC<CrossAssetPanelProps> = ({ initialSymbol 
           </div>
         )}
 
+        {focus && <p className="mt-2 text-[11px] text-slate-500">
+          {t('仅统计同日有效观测，缺口不插值。','Exact same-day pairs only. Gaps are left open.')}
+          {' · '}CDS × Put IV n={focus.aligned_points} · CDS × ATM IV n={focus.atm_aligned_points}
+          {focus.cds_stale && <span className="ml-2 text-amber-500">{t('信用已过期','Stale credit')}</span>}
+        </p>}
         <div className="h-[360px] mt-2 rounded-lg bg-white dark:bg-[#070c17] border border-terminal-border p-3">
           {loading ? (
             <div className="w-full h-full flex items-center justify-center text-slate-500 text-xs">
@@ -265,12 +271,12 @@ export const CrossAssetPanel: React.FC<CrossAssetPanelProps> = ({ initialSymbol 
                 <Line
                   yAxisId="left"
                   type="monotone"
-                  dataKey="cds_aligned_bps"
+                  dataKey="cds_bps"
                   name={`${focus?.cds_symbol || '5Y'} CDS (bps)`}
                   stroke={isDark ? '#fb7185' : '#e11d48'}
                   strokeWidth={2.2}
-                  dot={false}
-                  connectNulls
+                  dot={{ r: 1.6 }}
+                  connectNulls={false}
                   isAnimationActive={false}
                 />
                 <Line
@@ -282,7 +288,7 @@ export const CrossAssetPanel: React.FC<CrossAssetPanelProps> = ({ initialSymbol 
                   strokeWidth={1.7}
                   strokeDasharray="5 3"
                   dot={false}
-                  connectNulls
+                  connectNulls={false}
                   isAnimationActive={false}
                 />
                 <Line
@@ -293,7 +299,7 @@ export const CrossAssetPanel: React.FC<CrossAssetPanelProps> = ({ initialSymbol 
                   stroke={isDark ? '#38bdf8' : '#0284c7'}
                   strokeWidth={2}
                   dot={false}
-                  connectNulls
+                  connectNulls={false}
                   isAnimationActive={false}
                 />
               </ComposedChart>
@@ -332,7 +338,7 @@ export const CrossAssetPanel: React.FC<CrossAssetPanelProps> = ({ initialSymbol 
                 <th className="py-2.5 px-3 text-right">{t('CDS 5日变动', 'CDS 5D Δ')}</th>
                 <th className="py-2.5 px-3 text-right">{t('25Δ 看跌 IV', '25Δ Put IV')}</th>
                 <th className="py-2.5 px-3 text-right">{t('IVR / 偏度分', 'IVR / Skew')}</th>
-                <th className="py-2.5 px-3 text-right">{t('相关性 (CDS, PutIV)', 'Corr (CDS, PutIV)')}</th>
+                <th className="py-2.5 px-3 text-right">{t('同日相关 · Put / ATM IV', 'Matched CDS · Put / ATM IV')}</th>
                 <th className="py-2.5 px-3 text-right">{t('背离 Z 值', 'Divergence Z')}</th>
                 <th className="py-2.5 px-3">{t('信号', 'Signal')}</th>
                 <th className="py-2.5 px-4 text-right">{t('跳转', 'Links')}</th>
@@ -405,7 +411,9 @@ export const CrossAssetPanel: React.FC<CrossAssetPanelProps> = ({ initialSymbol 
                     {p.skew_score != null ? Math.round(p.skew_score) : 'N/A'}
                   </td>
                   <td className="py-2.5 px-3 text-right">
-                    {p.corr_cds_put_iv != null ? p.corr_cds_put_iv.toFixed(2) : 'N/A'}
+                    {p.corr_cds_put_iv?.toFixed(2) ?? 'N/A'} · n={p.aligned_points}
+                    <div>{p.corr_cds_atm_iv?.toFixed(2) ?? 'N/A'} · n={p.atm_aligned_points}</div>
+                    {p.cds_stale && <span className="text-amber-500">{t('信用已过期','Stale credit')}</span>}
                   </td>
                   <td className="py-2.5 px-3 text-right font-bold">
                     {p.divergence_z != null ? (

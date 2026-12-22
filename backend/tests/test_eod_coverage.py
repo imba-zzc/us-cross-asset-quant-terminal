@@ -229,7 +229,8 @@ def test_cli_resume_preserves_progress_and_writes_an_independent_audit(tmp_path,
                 pytest.fail("Second writer was allowed")
     monkeypatch.setattr("sys.argv", ["repair_options", "--symbols", "NVDA,AMD", "--apply", "--resume"])
     journal = tmp_path / "option_repair.jsonl"
-    journal.write_text(json.dumps(dict(task=["NVDA", DAY, DAY], mode=False, counts={"targets": 2})) + "\n", encoding="utf-8")
+    journal.write_text(json.dumps(dict(task=["AMD", DAY, DAY], mode=False, counts={"targets": 99})) + "\n" +
+                       json.dumps(dict(task=["NVDA", DAY, DAY], version="surface-v2", mode=False, counts={"targets": 2})) + "\n", encoding="utf-8")
     stop = tmp_path / "option_repair.stop"
     stop.touch()
     cli.main()

@@ -109,10 +109,10 @@ export const ValuationMethodologyModal: React.FC<ValuationMethodologyModalProps>
                   <strong>PCF / FCF 剔除金融口径（默认推荐）：</strong>银行、券商与保险机构的 GAAP 经营现金流包含客户存款、信贷投放与交易性金融资产的巨幅变动（如大型银行单季 OCF 可达 −$80B），会严重扭曲指数级市现率与自由现金流估值。系统直接通过 SEC 银行/保险专属 XBRL 科目识别金融机构，在 <code>剔除金融</code> 口径下仅对 PCF 与 FCF 排除金融机构（PE / PS / PB 始终包含全成分），并支持一键切换 <code>全成分口径</code> 对比。
                 </li>
                 <li>
-                  <strong>ADR 与多类股股本校准：</strong>对于海外存托凭证（如 PDD 4:1 ADS、AZN 1:2 ADS）或 XBRL 顶层未披露合计股本的多类股发行人（如 V、BRK-B），系统利用最新官方 ETF 权重自动校准换算比例，并在下方审计表以 <code>ADR / CAL</code> 徽章透明标注。
+                  财报按美东收盘时已披露的版本计入。只有申报日期时延至下一交易日，TTM 取最晚组成项披露时间。股本异常值仅与此前样本比较，不用当前 ETF 权重推算历史 ADR 比例。固定当前成分股有幸存者偏差。
                 </li>
                 <li>
-                  <strong>固定当前成分回溯口径：</strong>历史 1–10 年曲线基于当前官方成分股篮子自下而上回溯重建（Constant-Basket Bottom-Up Reconstruction），反映当下指数核心资产群体的长期估值演变；与历史逐季更替的时点成分统计在远期年份可能存在温和的成分更替差异。
+                  <strong>固定当前成分回溯口径：</strong>历史 1–10 年曲线基于当前官方成分股篮子自下而上回溯重建（Constant-Basket Bottom-Up Reconstruction），反映当下指数核心资产群体的长期估值演变；历史成分变更可能造成显著偏差。
                 </li>
               </ul>
             </div>
@@ -169,7 +169,7 @@ export const ValuationMethodologyModal: React.FC<ValuationMethodologyModalProps>
                 </div>
               </div>
               <p className="mt-2 text-slate-600 dark:text-slate-400">
-                <strong>Cash-Flow Basis &amp; Historical Roster Disclosure:</strong> Under default <code>Ex-Financials</code> mode, GAAP financial institutions (banks, broker-dealers, insurers identified directly from SEC XBRL financial reporting concepts) are excluded from PCF and FCF aggregation while remaining included in PE, PS, and PB. Historical time series represent constant-current-constituent bottom-up reconstructions of today’s official index baskets.
+                <strong>Cash-Flow Basis &amp; Historical Roster Disclosure:</strong> Under default <code>Ex-Financials</code> mode, GAAP financial institutions (banks, broker-dealers, insurers identified directly from SEC XBRL financial reporting concepts) are excluded from PCF and FCF aggregation while remaining included in PE, PS, and PB. Current constituents introduce survivorship bias. Point-in-time uses the last release known at the Eastern close. Date-only filings enter next session. TTM waits for all inputs. No current ETF weight is used for historical ADR calibration. Restated history is retrospective only.
               </p>
             </div>
           </div>

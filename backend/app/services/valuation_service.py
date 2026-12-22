@@ -15,6 +15,7 @@ from ..analytics.market_calendar import us_eastern_today
 from ..config import settings
 from ..db.database import SessionLocal
 from ..db.valuation_repository import (
+    archive_bundle,
     get_index_constituent_snapshots,
     get_index_valuation_series_map,
     get_valuation_latest_updated_at,
@@ -120,17 +121,26 @@ class ValuationService:
             "Computing 10-year NDX / SPX / DJI historical PE / PS / PB / PCF / FCF valuation series...",
         )
 
+        return self.persist_bundle(db, bundle, years)
+
+    @staticmethod
+    def persist_bundle(db, bundle, years, archive=True):
         series_points, snapshots_by_index = compute_all_indices_from_bundle(
             bundle,
             max_years=min(max(1, int(years)), settings.VALUATION_MAX_YEARS),
         )
 
-        saved_points = upsert_index_valuation_series(db, series_points)
+        revised, _ = compute_all_indices_from_bundle(bundle, max_years=min(max(1, int(years)), settings.VALUATION_MAX_YEARS), restated=True)
+        series_points.extend(revised)
+        if archive and series_points:
+            archive_bundle(db,bundle,years)
+        saved_points = upsert_index_valuation_series(db, series_points, commit=False)
         saved_constituents = 0
         for idx_id in INDEX_ORDER:
             snaps = snapshots_by_index.get(idx_id, [])
             if snaps:
-                saved_constituents += replace_index_constituent_snapshots(db, idx_id, snaps)
+                saved_constituents += replace_index_constituent_snapshots(db, idx_id, snaps, commit=False)
+        db.commit()
 
         return {
             "series_points_saved": saved_points,
@@ -226,6 +236,7 @@ class ValuationService:
         db: Session,
         years: int = 5,
         basis: str = "ex_financials",
+        mode: str = "point_in_time",
     ) -> ValuationDashboardResponse:
         norm_basis = "all" if str(basis).lower() == "all" else "ex_financials"
         norm_years = max(0, min(int(years), settings.VALUATION_MAX_YEARS))
@@ -236,10 +247,10 @@ class ValuationService:
             query_days = int(norm_years * 366) + 400
             start_date = (us_eastern_today() - datetime.timedelta(days=query_days)).isoformat()
 
-        series_map = get_index_valuation_series_map(db, basis=norm_basis, start_date=start_date)
+        series_map = get_index_valuation_series_map(db, basis=("restated_" if mode == "restated" else "") + norm_basis, start_date=start_date)
         last_synced_at = get_valuation_latest_updated_at(db)
 
-        return build_valuation_dashboard(
+        response = build_valuation_dashboard(
             series_map=series_map,
             years=norm_years,
             basis=norm_basis,
@@ -247,6 +258,13 @@ class ValuationService:
             today=us_eastern_today(),
             stale_days=settings.VALUATION_STALE_DAYS,
         )
+
+        response.metadata.mode = mode
+        if mode == "restated":
+            response.metadata.methodology_summary_zh = "事后重述，按期末使用最新财务版本，禁止用于回测。固定当前成分股存在幸存者偏差。"
+            response.metadata.methodology_summary_en = "Restated by period end with latest revisions. Current constituents introduce survivorship bias. Exclude from backtests."
+            response.metadata.warnings.append("RESTATED • latest known revisions by period end. Exclude from backtests.")
+        return response
 
     def get_constituents(
         self,

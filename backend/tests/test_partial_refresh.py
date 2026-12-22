@@ -33,3 +33,18 @@ def test_partial_refresh_handles_failure(db_session):
     # Unavailable record must have None score and classification "unavailable"
     assert unavail_records[0].skew_score is None
     assert unavail_records[0].classification == "unavailable"
+
+    from app.db.models import OptionSkewRecordDB
+    assert db_session.query(OptionSkewRecordDB).count() == 0
+
+
+def test_future_rate_and_mismatched_underlying_rejected():
+    p = MockMarketDataProvider()
+    svc = RefreshService()
+    day = "2025-05-05"
+    rec = svc.process_symbol(p,"NVDA",day,p.get_risk_free_rate("2025-05-06"))
+    assert rec.status == "missing_rate" and not rec.chains
+    original = p.get_underlying_eod
+    p.get_underlying_eod = lambda sym,d: original(sym,"2025-05-06")
+    rec = svc.process_symbol(p,"NVDA",day,p.get_risk_free_rate(day))
+    assert rec.status == "missing_underlying" and not rec.chains

@@ -26,6 +26,7 @@ export default function IndexValuationPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [years, setYears] = useState<number>(5);
+  const [mode, setMode] = useState<'point_in_time'|'restated'>('point_in_time');
   const [basis, setBasis] = useState<ValuationBasis>('ex_financials');
   const [activeMetric, setActiveMetric] = useState<ActiveMetricTab>('pe');
   const [auditIndex, setAuditIndex] = useState<ValuationIndexId>('NDX');
@@ -42,7 +43,7 @@ export default function IndexValuationPage() {
   const loadDashboard = useCallback(async (yr: number, bs: ValuationBasis, signal: AbortSignal) => {
     try {
       setError(null);
-      const res = await fetchValuationDashboard(yr, bs, signal);
+      const res = await fetchValuationDashboard(yr, bs, signal, mode);
       if (!signal.aborted) setData(res);
     } catch (err: any) {
       if (signal.aborted) return;
@@ -51,7 +52,7 @@ export default function IndexValuationPage() {
     } finally {
       if (!signal.aborted) setLoading(false);
     }
-  }, []);
+  }, [mode]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -120,6 +121,16 @@ export default function IndexValuationPage() {
       />
 
       <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 md:px-6 mt-5">
+        <section className="terminal-panel rounded-xl p-3 mb-4 text-xs font-mono flex flex-wrap items-center gap-3">
+          {(['point_in_time','restated'] as const).map(m => <button key={m} type="button" aria-pressed={mode===m}
+            onClick={() => { if (mode !== m) {setLoading(true); setData(null); setMode(m);} }}
+            className={`rounded px-3 py-2 ${mode===m ? 'bg-sky-600 text-white' : 'text-slate-500'}`}>
+            {m==='point_in_time' ? t('按披露时点','Point-in-Time') : t('事后重述','Restated History')}
+          </button>)}
+          <span className="text-amber-500">{t('固定当前成分股，存在幸存者偏差。ADR 与多类股比例未经历史核实。','Current constituents introduce survivorship bias. Historical ADR and class ratios are unverified.')}</span>
+          <span>{mode==='restated' ? t('按期末回填最新修订，仅供事后分析，禁止用于回测。','Latest revisions at period end. Exclude from backtests.') :
+            t('仅纳入已披露版本。只有申报日期时，下一美股交易日生效。','Uses disclosed versions only. Date-only filings enter on the next US session.')}</span>
+        </section>
         {/* Sync Progress Banner */}
         {refreshStatus.status === 'running' && (
           <div className="mb-5 p-4 rounded-xl bg-indigo-50 dark:bg-indigo-950/35 border border-indigo-300 dark:border-indigo-700/60 font-mono text-xs">
@@ -231,12 +242,12 @@ export default function IndexValuationPage() {
               onSelectMetric={setActiveMetric}
             />
 
-            <ConstituentAuditTable
+            {mode === "point_in_time" && <ConstituentAuditTable
               activeIndex={auditIndex}
               onIndexChange={setAuditIndex}
               basis={basis}
               refreshToken={revision}
-            />
+            />}
 
             {/* Footer Valuation Legend & Provenance Disclosure */}
             <div className="mt-8 pt-6 border-t border-terminal-border flex flex-wrap items-center justify-center gap-6 font-mono text-xs text-slate-600 dark:text-slate-400">

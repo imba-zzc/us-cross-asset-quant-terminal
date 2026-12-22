@@ -39,7 +39,10 @@ class Window:
 
 
 def needs_surface(row, term=True):
-    return (row.status == "valid" and ((term and not valid_term(row))
+    from ..db.repository import decode_chains
+    expiries = {c.expiration for c in decode_chains(row.chains_v2) if c.quotes}
+    return (row.status == "valid" and (row.expiration not in expiries or (term and (
+            not valid_term(row) or row.term_expiration not in expiries))
             or smile_source(parse_smile(row.smile_points_json)) != "full_chain_smile"))
 
 
@@ -50,27 +53,37 @@ def patch_surface(row, provider, term=True):
         return {}
     sym, day = row.symbol, row.valuation_date
     patch = {}
+    from ..db.repository import encode_chains, decode_chains
+    from ..models.dashboard import Chain
+    chains = decode_chains(row.chains_v2)
     old_points = parse_smile(row.smile_points_json)
-    if smile_source(old_points) != "full_chain_smile":
+    if not any(c.expiration == row.expiration for c in chains) or smile_source(old_points) != "full_chain_smile":
         chain = provider.get_option_chain_eod(sym, row.expiration, day)
+        chain = [q for q in chain if q.valuation_date == day and q.expiration == row.expiration and q.underlying == sym]
         quotes = filter_valid_quotes(chain, settings.MIN_OPTION_MID, settings.MAX_RELATIVE_SPREAD)
         contracts = calculate_chain_iv_and_deltas(
             quotes, row.underlying_price, year_fraction(day, row.expiration), row.risk_free_rate,
             row.implied_carry, iv_min=settings.IV_MIN, iv_max=settings.IV_MAX)
+        if contracts:
+            chains.append(Chain(expiration=row.expiration,forward=row.implied_forward,rate=row.risk_free_rate,
+                                carry=row.implied_carry,quotes=contracts))
         pts = extract_iv_smile_points(contracts, row.implied_forward)
         if pts and (smile_source(pts) == "full_chain_smile" or len(pts) > len(old_points)):
             patch["smile_points_json"] = json.dumps([p.model_dump() for p in pts], allow_nan=False)
-    if term and not valid_term(row):
+    if term and (not valid_term(row) or not any(c.expiration == row.term_expiration for c in chains)):
         iv, expiry, dte = refresh_service._compute_term_iv90(
-            provider, sym, day, provider.get_expirations(sym, day),
-            row.underlying_price, row.risk_free_rate, row.implied_carry)
-        if positive(iv):
+            provider, sym, day, [row.term_expiration] if valid_term(row) else provider.get_expirations(sym, day),
+            row.underlying_price, row.risk_free_rate, row.implied_carry, chains=chains)
+        if positive(iv) and not valid_term(row):
             patch.update(iv_90d=round(iv, 6), term_expiration=expiry, term_dte=dte,
                          term_slope_30_90=round((row.atm_iv - iv) * 100, 2))
             if row.warnings:
                 warnings = json.loads(row.warnings)
                 if "term_90d_unavailable" in warnings:
                     patch["warnings"] = json.dumps([w for w in warnings if w != "term_90d_unavailable"])
+    encoded = encode_chains(list({c.expiration:c for c in chains}.values()))
+    if encoded and encoded != row.chains_v2:
+        patch["chains_v2"] = encoded
     return patch
 
 

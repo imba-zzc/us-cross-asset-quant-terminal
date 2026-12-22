@@ -17,6 +17,14 @@ export interface CdsSampleTrade {
 }
 
 export interface CdsDailyObservation {
+  mode: 'causal';
+  method_version: 'cds-v2';
+  confidence: string;
+  direct_anchor_bps: number|null;
+  anchor_date: string|null;
+  anchor_age_days: number|null;
+  anchor_bps: number|null;
+  directions: Array<{id:string|null; reason:string; positive_bps:number|null; negative_bps:number|null; chosen_bps:number|null}>;
   symbol: string;
   entity_name: string;
   category: CdsCategory;
@@ -157,6 +165,9 @@ export interface CdsDashboardSummary {
 }
 
 export interface CdsMetadata {
+  mode: 'causal';
+  method_version: 'cds-v2';
+  anchor_max_age_days: number | null;
   primary_source: string;
   benchmark_source: string;
   rate_source: string;

@@ -37,3 +37,15 @@ The demo runs the option analytics on synthetic inputs. Production refreshes pre
 | Browser and desktop views | [Pages](../frontend/src/app/), [components](../frontend/src/components/) and [desktop entry point](../desktop_app.py) |
 
 For development the Next.js server proxies requests to FastAPI. The desktop build exports static frontend assets and serves them alongside the local API. A static export alone does not run the analytics backend.
+
+## Versioned research data
+
+The [filings ledger](../backend/app/analytics/filings.py) processes normalized releases in event order. The provider downloads daily bars, retains completed weekly benchmark closes and uses a separate `pit2` cache. [Valuation storage](../backend/app/db/valuation_repository.py) saves the current normalized input bundle as compressed JSON chunks and writes the two basis namespaces plus constituent audits in one transaction. Only the most recent successful bundle is archived. A new sync may change the roster or supplier revisions. Retain database backups for older vintages.
+
+The [credit provider](../backend/app/providers/dtcc_cds.py) serializes matched daily tapes and resolves signs without future anchors. The repository stores direct medians, daily spreads and decision audits separately. A backfilled tape replays affected later stored trades. The offline replayer uses stored dates and rates, with checkpoints by issuer and valuation batch.
+
+The [breadth calculation](../backend/app/analytics/breadth.py) projects raw snapshot rows at read time, separately from ticker score projection. [Pillar assessment](../backend/app/analytics/pillars.py) supplies one decision and coverage model for the API, reports and AI prompt. Macro observations use the available database vintage.
+
+The [volatility surface](../backend/app/analytics/volatility_surface.py) consumes normalized slices. Refresh and repair reuse chains fetched for selection, including term candidates. Each non-demo symbol/date has one optional zlib-compressed JSON blob `chains_v2` in SQLite. The parent supplies date, symbol, spot and feed. Each slice stores expiry, risk-free rate, forward, carry, quality and solved contracts with strike, side, bid, ask, mid, local IV and Delta. Invalid unsolved contracts are excluded. The full blob stays out of frontend payloads. Portfolio valuation exposes the chosen inputs. Previously archived compatible slices survive partial updates.
+
+Unversioned `cds_spread_records`, `index_valuation_series` and `index_constituent_snapshots` are retained. Active tables use the suffix `_v2`. The application only creates new tables and adds nullable columns during startup. [Migration and replay](api.md#upgrading-a-local-database) explain the explicit backup step and recovery boundary.

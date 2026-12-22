@@ -771,7 +771,7 @@ INDICATOR_SPEC_MAP: Dict[str, IndicatorSpec] = {s.id: s for s in INDICATOR_SPECS
 def _to_date_map(points: Sequence[LiquidityRawPoint]) -> Dict[str, LiquidityRawPoint]:
     out: Dict[str, LiquidityRawPoint] = {}
     for p in points:
-        if p.value is not None:
+        if p.value is not None and math.isfinite(p.value):
             out[p.obs_date] = p
     return out
 
@@ -1277,7 +1277,7 @@ def classify_and_score(
     Classifies an indicator reading into `loose | normal | caution | stress | contextual | unavailable`
     and computes a deterministic 0–100 normalized stress score (0=loose, 100=severe stress).
     """
-    if value is None:
+    if value is None or not math.isfinite(value):
         return "unavailable", None, []
     if direction == "contextual":
         return "contextual", None, []
@@ -2238,9 +2238,10 @@ def compute_daily_liquidity_stress_history(
     Computes a chronological daily composite liquidity stress score (0-100) and macro
     liquidity regime ('loose' | 'normal' | 'caution' | 'stress') strictly from real
     persisted macro series, carrying weekly/monthly series forward only within their
-    official publication cadence (max 10d weekly / 45d monthly).
+    configured freshness limits.
     Powers Three-Pillar Cross-Asset Synthesis and Macro-Conditional Backtesting.
     """
+    from ..config import settings
     derived_map = compute_derived_series_map(raw_map)
     scored_specs = [s for s in INDICATOR_SPECS if s.direction in ("higher_is_worse", "lower_is_worse")]
 
@@ -2266,7 +2267,8 @@ def compute_daily_liquidity_stress_history(
     for d in daily_dates:
         pillar_pairs: Dict[str, List[Tuple[float, float]]] = {}
         for spec in scored_specs:
-            gap = 45 if spec.frequency == "monthly" else (12 if spec.frequency == "weekly" else 4)
+            gap = _staleness_limit(spec.frequency, settings.LIQUIDITY_STALE_DAILY_DAYS,
+                                   settings.LIQUIDITY_STALE_WEEKLY_DAYS, settings.LIQUIDITY_STALE_MONTHLY_DAYS)
             pt = _find_nearest_prior(d, sorted_dates[spec.id], date_maps[spec.id], max_gap_days=gap)
             if pt is None or pt.value is None:
                 continue
@@ -2292,6 +2294,7 @@ def compute_daily_liquidity_stress_history(
         history.append(
             {
                 "date": d,
+                "coverage": len(pillar_pairs) / len(PILLAR_META),
                 "composite_stress": comp,
                 "regime": reg,
                 "fed_net_liquidity_t": nl_pt.value if nl_pt else None,

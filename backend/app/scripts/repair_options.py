@@ -110,7 +110,7 @@ def run_plan(parser, args):
             try:
                 item = json.loads(line)
                 task = tuple(item["task"])
-                if item.get("mode") == args.surfaces_only and task in planned:
+                if item.get("version") == "surface-v2" and item.get("mode") == args.surfaces_only and task in planned:
                     if item.get("error"):
                         finished.pop(task, None)
                     else:
@@ -150,7 +150,7 @@ def run_plan(parser, args):
             done, _ = wait(active, timeout=15, return_when=FIRST_COMPLETED)
             for future in done:
                 task = active.pop(future)
-                entry = dict(task=task, mode=args.surfaces_only)
+                entry = dict(task=task, mode=args.surfaces_only, version="surface-v2")
                 try:
                     entry["counts"] = future.result()
                     totals.update(entry["counts"])

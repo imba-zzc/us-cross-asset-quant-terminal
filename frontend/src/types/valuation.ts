@@ -94,6 +94,9 @@ export interface IndexValuationCharts {
 }
 
 export interface ValuationMetadata {
+  mode: 'point_in_time'|'restated';
+  method_version: string;
+  survivorship_bias: boolean;
   sources: string[];
   methodology_summary_zh: string;
   methodology_summary_en: string;
@@ -144,6 +147,7 @@ export interface ConstituentSnapshot {
 
   latest_period_end: string | null;
   latest_filed: string | null;
+  filing_audit: Record<string, unknown>;
   reporting_currency: string;
   share_calibration: string;
   holdings_source: string;

@@ -101,7 +101,7 @@ def build_daily_eod_brief(db: Session, persist_alert_hits: bool = False) -> Dict
         }
         for e in cds_dash.entities
         if e.category != "benchmark"
-        and e.status != "unavailable"
+        and not e.is_stale and e.status != "unavailable"
         and (
             (e.change_5d_bps is not None and e.change_5d_bps >= settings.ALERT_CDS_WIDENING_BPS)
             or (e.change_30d_bps is not None and e.change_30d_bps >= 25.0)
@@ -293,6 +293,11 @@ def build_daily_eod_brief(db: Session, persist_alert_hits: bool = False) -> Dict
         top_hits_zh = ", ".join(f"{h['rule_name']}[{h['target']}]" for h in custom_rule_hits[:5])
         lines_zh.append(f"自定义规则命中 ({len(custom_rule_hits)}): {top_hits_zh}")
 
+    from .analytics_service import get_tri_pillar_overview
+    tri = get_tri_pillar_overview(db)
+    clock = tri["regime_clock"]
+    lines_zh.insert(1, clock["label_zh"] + " · " + clock["summary_zh"])
+    summary_text += "\n" + clock["label_en"] + " · " + clock["summary_en"]
     summary_text_zh = "\n".join(lines_zh)
 
     return {
@@ -317,6 +322,7 @@ def build_daily_eod_brief(db: Session, persist_alert_hits: bool = False) -> Dict
         "liquidity_alerts": liquidity_alerts,
         "watchlist_alerts": watchlist_alerts[:10],
         "custom_rule_hits": custom_rule_hits[:20],
+        "tri_pillar": {k:v for k,v in tri.items() if k not in {"series","lead_lag"}},
         "summary_text": summary_text,
         "summary_text_zh": summary_text_zh,
     }
@@ -447,6 +453,14 @@ def dispatch_post_sync_notifications(db: Session, force: bool = False) -> Dict[s
     return {"brief": brief, "deliveries": results}
 
 
+def _pillar_line(brief, zh):
+    tri = brief["tri_pillar"]
+    clock = tri["regime_clock"]
+    label = clock["label_zh" if zh else "label_en"]
+    subtitle = clock["summary_zh" if zh else "summary_en"]
+    return f"{label} · {subtitle} · {tri['overall_coverage']:.0%} · {tri['confidence']}"
+
+
 def build_quant_tearsheet_markdown(db: Session, lang: str = "zh") -> str:
     """Builds an auditable institutional Daily Cross-Asset Quant Tearsheet in Markdown."""
     brief = build_daily_eod_brief(db, persist_alert_hits=False)
@@ -528,6 +542,7 @@ def build_quant_tearsheet_markdown(db: Session, lang: str = "zh") -> str:
     if not brief["liquidity_alerts"] and not brief["custom_rule_hits"]:
         md.append("_None / 暂无_")
 
+    md.insert(2, _pillar_line(brief, is_zh))
     return "\n".join(md)
 
 
@@ -608,6 +623,7 @@ def build_quant_tearsheet_html(db: Session, lang: str = "zh") -> str:
 <div class="wrap">
   <div class="header">
     <div>
+      <p>{html_lib.escape(_pillar_line(brief, is_zh))}</p>
       <h1 style="margin:0 0 6px 0;font-size:20px;">{html_lib.escape(title)}</h1>
       <div>
         <span class="badge">THETADATA FREE EOD · 1-DAY DELAYED · LOCAL BSM</span>
@@ -646,7 +662,7 @@ def generate_grounded_ai_brief(db: Session, lang: str = "zh") -> Dict[str, Any]:
     liq = brief.get("liquidity_snapshot") or {}
 
     # Deterministic grounded synthesis always works 100% offline
-    bullet_lines = []
+    bullet_lines = [_pillar_line(brief, is_zh)]
     cs = liq.get("composite_stress_score")
     if cs is not None:
         if is_zh:
@@ -702,6 +718,7 @@ def generate_grounded_ai_brief(db: Session, lang: str = "zh") -> Dict[str, Any]:
     system_prompt = (
         "You are an institutional cross-asset quant analyst. Summarize ONLY the provided real EOD market metrics "
         "(Options ThetaData Free EOD 1-day delayed local BSM IV/Skew, DTCC 5Y CDS, and FRED/NY Fed/OFR Macro Liquidity). "
+        "Follow tri_pillar.regime_clock. Missing, stale and insufficient inputs imply unknown risk. Only risk_on_abundant permits risk-on language. "
         "NEVER invent numbers, tickers, or claims not present in the JSON. Keep output concise, structured in 4 bullet points."
         + (" Respond in Simplified Chinese." if is_zh else " Respond in English.")
     )

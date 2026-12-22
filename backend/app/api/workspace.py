@@ -150,9 +150,10 @@ def remove_portfolio_position(position_id: int, db: Session = Depends(get_db)):
 @router.get("/portfolio/risk")
 def get_portfolio_risk(
     hedge_benchmark: Literal["SPY", "QQQ"] = Query("SPY", description="SPY | QQQ"),
+    strict: Optional[bool] = Query(None),
     db: Session = Depends(get_db),
 ):
-    return compute_portfolio_risk_summary(db, hedge_benchmark=hedge_benchmark)
+    return compute_portfolio_risk_summary(db, hedge_benchmark=hedge_benchmark, strict=strict)
 
 
 # --- Macro & Earnings Event Calendar ---

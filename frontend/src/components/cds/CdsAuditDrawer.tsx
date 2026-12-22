@@ -591,6 +591,14 @@ export const CdsAuditDrawer: React.FC<CdsAuditDrawerProps> = ({
               </div>
 
               {/* Sample Raw DTCC Trade Prints */}
+              <div className="my-3 text-xs font-mono text-slate-500">
+                {t('因果估计 · 置信度','Causal estimate · confidence')} {latestObs.confidence} ·
+                {t(' 最近直报锚点',' Last direct anchor')} {latestObs.anchor_date || 'N/A'} ({latestObs.anchor_age_days ?? 'N/A'}d)
+                · {latestObs.anchor_bps?.toFixed(2) ?? 'N/A'} bp
+                {latestObs.directions.map((x,i) => <div key={i}>
+                  + {x.positive_bps?.toFixed(2) ?? 'N/A'} / − {x.negative_bps?.toFixed(2) ?? 'N/A'} → {x.chosen_bps?.toFixed(2) ?? 'N/A'} bp · {x.reason}
+                </div>)}
+              </div>
               {latestObs.sample_trades && latestObs.sample_trades.length > 0 && (
                 <div className="space-y-2">
                   <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider">

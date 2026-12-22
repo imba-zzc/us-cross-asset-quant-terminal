@@ -219,15 +219,32 @@ class CdsService:
             self.progress.status_message = (
                 f"Solving ISDA par CDS spreads across {len(all_raw_trades)} real trade prints..."
             )
+        # Replay affected later tapes after a backfill, including dates previously unresolved.
+        from ..db.models import CdsSpreadRecordDB
+        saved_rates = {}
+        tapes = prov.encode_tapes(all_raw_trades)
+        if tapes:
+            touched = {(t.symbol, t.trade_date) for t in all_raw_trades}
+            last = max(d for _, d in touched) + datetime.timedelta(days=settings.CDS_ANCHOR_MAX_AGE_DAYS)
+            cached = db.query(CdsSpreadRecordDB).filter(
+                CdsSpreadRecordDB.trade_date.between(min(d for _, d in touched).isoformat(), last.isoformat()),
+                CdsSpreadRecordDB.tape_json.isnot(None))
+            for saved in cached:
+                key = saved.symbol, saved.trade_date
+                if key not in tapes and any(sym == saved.symbol and 0 < (datetime.date.fromisoformat(saved.trade_date) - d).days
+                                            <= settings.CDS_ANCHOR_MAX_AGE_DAYS for sym, d in touched):
+                    all_raw_trades.extend(prov.decode_tape(saved.tape_json))
+                    tapes[key] = saved.tape_json
+                    saved_rates[saved.trade_date] = saved.risk_free_rate, saved.rate_source
         observations = prov.resolve_daily_observations(
             all_raw_trades,
-            historical_anchors=historical_anchors,
+            historical_anchors=historical_anchors, saved_rates=saved_rates,
         )
 
         if observations:
             with self._lock:
                 self.progress.status_message = f"Saving {len(observations)} daily CDS observations to database..."
-            upsert_cds_observations(db, observations)
+            upsert_cds_observations(db, observations, tapes)
 
         with self._lock:
             self.progress.observations_saved = len(observations)
@@ -527,7 +544,7 @@ class CdsService:
             e.par_spread_bps for e in big_tech_items if e.par_spread_bps is not None and not e.is_stale
         ]
         big_tech_all = [e.par_spread_bps for e in big_tech_items if e.par_spread_bps is not None]
-        big_tech_spreads_for_median = big_tech_fresh or big_tech_all
+        big_tech_spreads_for_median = big_tech_fresh
 
         neocloud_items = [e for e in overviews if e.category == "neocloud"]
         neocloud_active = [e for e in neocloud_items if e.par_spread_bps is not None]
@@ -578,7 +595,7 @@ class CdsService:
             )
 
         return CdsDashboardResponse(
-            metadata=CdsMetadata(recovery_rate=settings.CDS_RECOVERY_RATE),
+            metadata=CdsMetadata(recovery_rate=settings.CDS_RECOVERY_RATE,anchor_max_age_days=settings.CDS_ANCHOR_MAX_AGE_DAYS),
             as_of_date=as_of_date,
             date_range_start=sorted_dates[0] if sorted_dates else None,
             date_range_end=as_of_date,

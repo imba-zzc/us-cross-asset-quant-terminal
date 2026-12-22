@@ -98,3 +98,9 @@ A **baseline rank** uses a configured reference range during cold start. A **rol
 - [Windows desktop build](docs/installation.md#windows-desktop) · [Data settings](docs/installation.md#data-configuration) · [Local API](http://127.0.0.1:8000/docs)
 - [Data flow and source map](docs/architecture.md) · [Offline tests](CONTRIBUTING.md) · [Privacy and reporting](SECURITY.md)
 - [MIT license](LICENSE) covers the project code. Obtain data through your own accounts and follow each provider’s terms. No market history or account credentials are bundled.
+
+## Research integrity changes in this checkout
+
+Before using a v0.1.0 database, review the [upgrade and replay steps](docs/api.md#upgrading-a-local-database). Old aggregate valuations and spreads remain isolated. Rebuild them from filings and trade tapes. Existing raw option snapshots can supply empirical breadth. Complete contract coverage may require a Free EOD repair.
+
+Share counts outside the accepted range need independent confirmation in a later period before the new scale takes effect. The valuation page defaults to filings known by the close and offers a separate restated view. Both have current-constituent survivorship bias. CDS direction uses expiring prior or same-day anchors. The macro clock needs three fresh, normal pillars for risk-on. Market Fear Breadth compares each ticker with its own prior history, independently of ticker ranking. Portfolio marks prefer EOD midpoints, then smile and total variance interpolation. Strict mode disables the low-confidence ATM proxy. Read [methods and limitations](docs/methodology.md).

@@ -5,6 +5,7 @@ import datetime
 import io
 import json
 import logging
+import math
 import re
 import threading
 import time
@@ -15,6 +16,8 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import httpx
 
 from .. import __version__
+from ..analytics.filings import duration_ttm, combined_revenue
+from ..analytics.market_calendar import us_eastern_today, add_us_business_days
 from ..models.valuation import (
     CompanyFundamentals,
     FundamentalObservation,
@@ -145,7 +148,7 @@ def _safe_float(val: Any) -> Optional[float]:
         return None
     try:
         num = float(s)
-        if num != num:  # NaN
+        if not math.isfinite(num):
             return None
         return num
     except (TypeError, ValueError):
@@ -477,254 +480,51 @@ class IndexValuationProvider:
         return holdings, unmatched
 
     @staticmethod
-    def _extract_duration_ttm(
-        facts: Dict[str, Any],
-        tag_list: Sequence[Tuple[str, str]],
-    ) -> List[FundamentalObservation]:
-        """
-        Extracts quarterly Trailing 12-Month (TTM) flow series from SEC XBRL companyfacts:
-          1. Stitches tag transitions seamlessly per (start, end) period using tag priority.
-          2. Exact 12-month spans (330–385d) map directly to TTM.
-          3. Exact YTD-to-TTM accounting identity for Q1/Q2/Q3:
-                 TTM(Q_k, FY_y) = YTD(Q_k, FY_y) + Annual(FY_{y-1}) - YTD(Q_k, FY_{y-1})
-          4. 4-consecutive-quarter sum fallback when prior-year YTD is unavailable.
-        """
-        obs_by_span: Dict[Tuple[str, str], Tuple[int, str, float, str]] = {}
-        for prio, (tax, tag) in enumerate(tag_list):
+    def _versions(facts, tags, shares=False):
+        for priority, (tax, tag) in enumerate(tags):
             units = facts.get(tax, {}).get(tag, {}).get("units", {})
-            if not units:
-                continue
-            ccy = "USD" if "USD" in units else next((c for c in SUPPORTED_CURRENCIES if c in units), None)
-            if not ccy:
-                continue
-            for item in units[ccy]:
-                if item.get("form", "") not in VALID_SEC_FORMS:
-                    continue
-                s = item.get("start")
-                e = item.get("end")
-                v = item.get("val")
-                filed = str(item.get("filed") or "")
-                if not s or not e or v is None:
-                    continue
-                val_f = _safe_float(v)
-                if val_f is None:
-                    continue
-                key = (str(s), str(e))
-                prev = obs_by_span.get(key)
-                # Prefer higher-priority tag; within same tag, latest amended/comparative filing wins
-                if prev is None or prio < prev[0] or (prio == prev[0] and filed > prev[1]):
-                    obs_by_span[key] = (prio, filed, val_f, ccy)
-
-        if not obs_by_span:
-            return []
-
-        annuals: List[Tuple[datetime.date, datetime.date, float, str, str]] = []
-        ytds: List[Tuple[datetime.date, datetime.date, int, float, str, str]] = []
-        quarters: List[Tuple[datetime.date, datetime.date, float, str, str]] = []
-
-        for (s, e), (_prio, filed, val, ccy) in obs_by_span.items():
-            try:
-                ds = datetime.date.fromisoformat(s)
-                de = datetime.date.fromisoformat(e)
-            except ValueError:
-                continue
-            days = (de - ds).days
-            if 330 <= days <= 385:
-                annuals.append((de, ds, val, filed, ccy))
-            elif 70 <= days <= 105:
-                quarters.append((de, ds, val, filed, ccy))
-                ytds.append((de, ds, days, val, filed, ccy))
-            elif 160 <= days <= 295:
-                ytds.append((de, ds, days, val, filed, ccy))
-
-        annuals.sort(key=lambda x: x[0])
-        ytds.sort(key=lambda x: x[0])
-        quarters.sort(key=lambda x: x[0])
-
-        ttm_by_end: Dict[str, Tuple[float, str, str]] = {}
-
-        # 1. Exact 12-month spans (10-K FY or direct TTM disclosures like AMZN 10-Q)
-        for de, _ds, val, filed, ccy in annuals:
-            end_str = de.isoformat()
-            prev = ttm_by_end.get(end_str)
-            if prev is None or filed > prev[1]:
-                ttm_by_end[end_str] = (val, filed, ccy)
-
-        # 2. Exact YTD-to-TTM identity
-        for de, ds, days, val, filed, ccy in ytds:
-            end_str = de.isoformat()
-            if end_str in ttm_by_end:
-                continue
-            prior_fy = None
-            for a_de, a_ds, a_val, a_filed, a_ccy in annuals:
-                if a_ccy != ccy:
-                    continue
-                gap = (ds - a_de).days
-                if -5 <= gap <= 15:
-                    prior_fy = (a_de, a_ds, a_val, a_filed, a_ccy)
-                    break
-            if prior_fy is None:
-                continue
-            prior_ytd = None
-            for p_de, p_ds, p_days, p_val, p_filed, p_ccy in ytds:
-                if p_ccy != ccy:
-                    continue
-                if (
-                    abs((p_ds - prior_fy[1]).days) <= 10
-                    and abs(p_days - days) <= 15
-                    and abs((de - p_de).days - 365) <= 20
-                ):
-                    prior_ytd = (p_de, p_ds, p_days, p_val, p_filed, p_ccy)
-                    break
-            if prior_ytd is not None:
-                ttm_val = val + prior_fy[2] - prior_ytd[3]
-                ttm_by_end[end_str] = (ttm_val, filed, ccy)
-
-        # 3. 4-consecutive-quarter sum fallback
-        q_unique: Dict[datetime.date, Tuple[datetime.date, datetime.date, float, str, str]] = {}
-        for item in quarters:
-            q_unique[item[0]] = item
-        q_list = sorted(q_unique.values(), key=lambda x: x[0])
-        for i in range(3, len(q_list)):
-            window = q_list[i - 3 : i + 1]
-            end_str = window[-1][0].isoformat()
-            if end_str in ttm_by_end:
-                continue
-            span = (window[-1][0] - window[0][1]).days
-            ccys = {w[4] for w in window}
-            # Ensure consecutive quarters with no multi-quarter gaps
-            gaps_ok = all(
-                -5 <= (window[j + 1][1] - window[j][0]).days <= 15
-                for j in range(3)
-            )
-            if 330 <= span <= 385 and len(ccys) == 1 and gaps_ok:
-                ttm_by_end[end_str] = (sum(w[2] for w in window), window[-1][3], window[-1][4])
-
-        return [
-            FundamentalObservation(
-                end_date=end_str,
-                value=vals[0],
-                filed_date=vals[1] or None,
-                currency=vals[2],
-            )
-            for end_str, vals in sorted(ttm_by_end.items())
-        ]
-
-    @staticmethod
-    def _extract_instant_series(
-        facts: Dict[str, Any],
-        tag_list: Sequence[Tuple[str, str]],
-    ) -> List[FundamentalObservation]:
-        """Extracts point-in-time balance sheet series (e.g., Stockholders' Equity)."""
-        obs: Dict[str, Tuple[int, str, float, str]] = {}
-        for prio, (tax, tag) in enumerate(tag_list):
-            units = facts.get(tax, {}).get(tag, {}).get("units", {})
-            if not units:
-                continue
-            ccy = "USD" if "USD" in units else next((c for c in SUPPORTED_CURRENCIES if c in units), None)
-            if not ccy:
-                continue
-            for item in units[ccy]:
-                if item.get("form", "") not in VALID_SEC_FORMS:
-                    continue
-                e = item.get("end")
-                v = _safe_float(item.get("val"))
-                filed = str(item.get("filed") or "")
-                if not e or v is None:
-                    continue
-                end_str = str(e)
-                prev = obs.get(end_str)
-                if prev is None or prio < prev[0] or (prio == prev[0] and filed > prev[1]):
-                    obs[end_str] = (prio, filed, v, ccy)
-        return [
-            FundamentalObservation(
-                end_date=end_str,
-                value=vals[2],
-                filed_date=vals[1] or None,
-                currency=vals[3],
-            )
-            for end_str, vals in sorted(obs.items())
-        ]
-
-    @staticmethod
-    def _extract_as_filed_shares(facts: Dict[str, Any]) -> List[ShareObservation]:
-        """
-        Extracts contemporaneous point-in-time (earliest filing within 180d of period end)
-        share counts so shares match the ACTUAL unadjusted nominal stock price basis at that
-        date before any later stock splits restate comparative years.
-        """
-        obs: Dict[str, Tuple[int, str, float]] = {}
-        for prio, (tax, tag) in enumerate(SHARES_TAGS):
-            units = facts.get(tax, {}).get(tag, {}).get("units", {}).get("shares", [])
-            if not units:
-                continue
-            for item in units:
-                if item.get("form", "") not in VALID_SEC_FORMS:
-                    continue
-                e = item.get("end")
-                v = _safe_float(item.get("val"))
-                filed = str(item.get("filed") or "")
-                if not e or v is None or v <= 0:
-                    continue
-                try:
-                    de = datetime.date.fromisoformat(str(e))
-                    df = datetime.date.fromisoformat(filed) if filed else de
-                    # Keep contemporaneous filings only (avoid 2-3yr later split-restated comparatives)
-                    if (df - de).days > 210 or (df - de).days < -20:
+            for currency in (("shares",) if shares else SUPPORTED_CURRENCIES):
+                for item in units.get(currency, []):
+                    value = _safe_float(item.get("val"))
+                    if item.get("form") not in VALID_SEC_FORMS or not item.get("end") or value is None:
                         continue
-                except ValueError:
-                    continue
-                end_str = str(e)
-                prev = obs.get(end_str)
-                if prev is None or prio < prev[0] or (prio == prev[0] and filed < prev[1]):
-                    obs[end_str] = (prio, filed, v)
-        return [
-            ShareObservation(end_date=end_str, shares=vals[2], filed_date=vals[1] or None)
-            for end_str, vals in sorted(obs.items())
-        ]
+                    yield FundamentalObservation(
+                        end_date=item["end"], period_start=item.get("start"), filed_date=item.get("filed"),
+                        available_at=item.get("accepted") or item.get("acceptanceDateTime"),
+                        statement_type=item["form"], accession_number=item.get("accn"),
+                        source=f"SEC CompanyFacts/{tax}/{tag}", priority=priority, currency=currency, value=value,
+                    )
 
-    @staticmethod
-    def _detect_financial_institution(facts: Dict[str, Any]) -> bool:
-        """Detects banks, broker-dealers, and insurers directly from recent SEC XBRL concepts."""
-        usg = facts.get("us-gaap", {})
-        for tag in FINANCIAL_INSTITUTION_XBRL_TAGS:
-            units = usg.get(tag, {}).get("units", {}).get("USD", [])
-            if any(str(x.get("end", "")) >= "2020-01-01" for x in units):
-                return True
-        return False
+    @classmethod
+    def _extract_duration_ttm(cls, facts, tag_list):
+        return duration_ttm(cls._versions(facts, tag_list))
+
+    @classmethod
+    def _extract_instant_series(cls, facts, tag_list):
+        return [o for o in cls._versions(facts, tag_list) if o.available_date]
+
+    @classmethod
+    def _extract_as_filed_shares(cls, facts):
+        return [ShareObservation(**o.model_dump(), shares=o.value)
+                for o in cls._versions(facts, SHARES_TAGS, True) if o.value > 0 and o.available_date]
 
     @classmethod
     def parse_sec_companyfacts(cls, payload: Dict[str, Any], cik: str) -> CompanyFundamentals:
-        facts = payload.get("facts", {}) if isinstance(payload, dict) else {}
-        entity_name = str(payload.get("entityName") or "") if isinstance(payload, dict) else ""
-
-        rev_ttm = cls._extract_duration_ttm(facts, REVENUE_TAGS)
-        # Bank fallback: if Revenues / RevenuesNetOfInterestExpense missing for a period, sum NetInterestIncome + NoninterestIncome
-        if not rev_ttm:
-            nii = {o.end_date: o for o in cls._extract_duration_ttm(facts, [("us-gaap", "InterestIncomeExpenseNet")])}
-            nonint = {o.end_date: o for o in cls._extract_duration_ttm(facts, [("us-gaap", "NoninterestIncome")])}
-            combined: List[FundamentalObservation] = []
-            for d in sorted(set(nii.keys()) & set(nonint.keys())):
-                if nii[d].currency == nonint[d].currency:
-                    combined.append(
-                        FundamentalObservation(
-                            end_date=d,
-                            value=nii[d].value + nonint[d].value,
-                            filed_date=nii[d].filed_date or nonint[d].filed_date,
-                            currency=nii[d].currency,
-                        )
-                    )
-            rev_ttm = combined
-
+        facts = payload.get("facts", {})
+        tags = dict(revenue=REVENUE_TAGS, ni=NET_INCOME_TAGS, ocf=OCF_TAGS, capex=CAPEX_TAGS,
+                    equity=BOOK_EQUITY_TAGS, nii=[("us-gaap", "InterestIncomeExpenseNet")],
+                    fees=[("us-gaap", "NoninterestIncome")])
+        raw = {k: list(cls._versions(facts, v)) for k, v in tags.items()}
+        raw["shares"] = list(cls._versions(facts, SHARES_TAGS, True))
+        financial_since = min((o.available_date for o in cls._versions(
+            facts, [("us-gaap", t) for t in FINANCIAL_INSTITUTION_XBRL_TAGS]) if o.available_date), default=None)
         return CompanyFundamentals(
-            cik=str(cik).zfill(10),
-            entity_name=entity_name,
-            is_financial_xbrl=cls._detect_financial_institution(facts),
-            revenue_ttm=rev_ttm,
-            net_income_ttm=cls._extract_duration_ttm(facts, NET_INCOME_TAGS),
-            book_equity=cls._extract_instant_series(facts, BOOK_EQUITY_TAGS),
-            ocf_ttm=cls._extract_duration_ttm(facts, OCF_TAGS),
-            capex_ttm=cls._extract_duration_ttm(facts, CAPEX_TAGS),
+            cik=str(cik).zfill(10), entity_name=payload.get("entityName") or "",
+            is_financial_xbrl=bool(financial_since), financial_since=financial_since,
+            raw_facts=raw, rejected_undated=sum(not o.available_date for rows in raw.values() for o in rows),
+            revenue_ttm=duration_ttm(raw["revenue"]) + combined_revenue(duration_ttm(raw["nii"]), duration_ttm(raw["fees"])),
+            net_income_ttm=duration_ttm(raw["ni"]), book_equity=[o for o in raw["equity"] if o.available_date],
+            ocf_ttm=duration_ttm(raw["ocf"]), capex_ttm=duration_ttm(raw["capex"]),
             shares=cls._extract_as_filed_shares(facts),
         )
 
@@ -740,6 +540,7 @@ class IndexValuationProvider:
         quotes = (data.get("indicators") or {}).get("quote") or []
         closes = quotes[0].get("close") if quotes else []
 
+        cutoff = us_eastern_today().isoformat()
         by_date: Dict[str, float] = {}
         for ts, c in zip(timestamps, closes):
             if ts is None or c is None:
@@ -748,18 +549,8 @@ class IndexValuationProvider:
             if cf is None or cf <= 0:
                 continue
             d_str = datetime.datetime.fromtimestamp(int(ts), tz=datetime.timezone.utc).strftime("%Y-%m-%d")
-            by_date[d_str] = cf
-
-        # Also incorporate meta.regularMarketPrice on regularMarketTime if newer
-        meta = data.get("meta") or {}
-        rmp = _safe_float(meta.get("regularMarketPrice"))
-        rmt = meta.get("regularMarketTime")
-        if rmp is not None and rmp > 0 and rmt:
-            try:
-                rm_date = datetime.datetime.fromtimestamp(int(rmt), tz=datetime.timezone.utc).strftime("%Y-%m-%d")
-                by_date[rm_date] = rmp
-            except Exception:
-                pass
+            if d_str < cutoff:
+                by_date[d_str] = cf
 
         splits_raw = (data.get("events") or {}).get("splits") or {}
         splits: List[Tuple[str, float]] = []
@@ -775,7 +566,7 @@ class IndexValuationProvider:
         splits.sort(key=lambda x: x[0])
 
         prices = [PricePoint(date=d, close=v) for d, v in sorted(by_date.items())]
-        return StockPriceHistory(ticker=ticker, prices=prices, splits=splits)
+        return StockPriceHistory(ticker=ticker, prices=prices, splits=splits, split_adjusted=True)
 
     # ------------------------------------------------------------------
     # Disk Cache Helpers
@@ -948,11 +739,10 @@ class IndexValuationProvider:
         force_refresh: bool = False,
     ) -> Tuple[Optional[CompanyFundamentals], Optional[str]]:
         """
-        Fetches SEC EDGAR CompanyFacts and caches ONLY the compact parsed CompanyFundamentals JSON
-        (~5-10 KB per issuer instead of 2-10 MB raw XBRL JSON).
+        Cache the normalized ledger of all supported disclosures, including amendments.
         """
         cik_pad = str(cik).zfill(10)
-        cache_rel = f"sec/CIK{cik_pad}.parsed.json"
+        cache_rel = f"sec/CIK{cik_pad}.pit2.parsed.json"
 
         cached = self._read_cache_bytes(cache_rel, self.sec_ttl_s, force_refresh=force_refresh)
         if cached is not None:
@@ -992,11 +782,11 @@ class IndexValuationProvider:
         client: httpx.Client,
         ticker: str,
         range_str: str = "10y",
-        interval: str = "1wk",
+        interval: str = "1d",
         force_refresh: bool = False,
     ) -> Tuple[StockPriceHistory, Optional[str]]:
         safe_key = re.sub(r"[^A-Za-z0-9_\-]", "_", ticker)
-        cache_rel = f"prices/{safe_key}_{range_str}_{interval}.json"
+        cache_rel = f"prices/pit2_{safe_key}_{range_str}_{interval}.json"
 
         cached = self._read_cache_bytes(cache_rel, self.price_ttl_s, force_refresh=force_refresh)
         if cached is not None:
@@ -1101,16 +891,22 @@ class IndexValuationProvider:
             benchmarks: Dict[str, StockPriceHistory] = {}
             for idx_id, ysym in INDEX_BENCHMARK_TICKERS.items():
                 hist, b_err = self.fetch_price_history_cached(
-                    client, ysym, range_str=range_str, interval="1wk", force_refresh=force_prices
+                    client, ysym, range_str=range_str, interval="1d", force_refresh=force_prices
                 )
-                benchmarks[idx_id] = hist
+                # Retain the actual date of each week's last daily close.
+                weekly = []
+                for p in hist.prices:
+                    day = datetime.date.fromisoformat(p.date)
+                    if add_us_business_days(day,1).isocalendar()[:2] != day.isocalendar()[:2]:
+                        weekly.append(p)
+                benchmarks[idx_id] = hist.model_copy(update={"prices": weekly})
                 if b_err:
                     warnings.append(f"Benchmark {idx_id}: {b_err}")
 
             fx_rates: Dict[str, StockPriceHistory] = {}
             for ccy, fx_sym in FX_YAHOO_SYMBOLS.items():
                 hist, f_err = self.fetch_price_history_cached(
-                    client, fx_sym, range_str=range_str, interval="1wk", force_refresh=force_prices
+                    client, fx_sym, range_str=range_str, interval="1d", force_refresh=force_prices
                 )
                 fx_rates[ccy] = hist
                 if f_err:
@@ -1154,7 +950,7 @@ class IndexValuationProvider:
             def _do_price(ticker: str) -> None:
                 nonlocal price_fail_count
                 hist, p_err = self.fetch_price_history_cached(
-                    client, ticker, range_str=range_str, interval="1wk", force_refresh=force_prices
+                    client, ticker, range_str=range_str, interval="1d", force_refresh=force_prices
                 )
                 if hist.prices:
                     prices_by_ticker[ticker] = hist
@@ -1178,6 +974,9 @@ class IndexValuationProvider:
             if price_fail_count > 0:
                 warnings.append(f"{price_fail_count} tickers had unavailable market prices")
 
+            rejected = sum(c.rejected_undated for c in fundamentals_by_cik.values())
+            if rejected:
+                warnings.append(f"{rejected} undated or invalid filings excluded")
             return {
                 "holdings_by_index": holdings_by_index,
                 "benchmarks": benchmarks,

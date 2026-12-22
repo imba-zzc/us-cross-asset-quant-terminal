@@ -70,7 +70,7 @@ def _easter_sunday(year: int) -> datetime.date:
 def us_equity_holidays(year: int) -> Set[datetime.date]:
     """
     Returns standard NYSE / US equity options full market holidays for a given year.
-    Note: Does not include ad-hoc national days of mourning (e.g. presidential funerals).
+    Note: Includes the 2018 and 2025 mourning closures.
     """
     holidays: Set[datetime.date] = set()
 
@@ -103,7 +103,14 @@ def us_equity_holidays(year: int) -> Set[datetime.date]:
     # Christmas Day (December 25)
     holidays.add(_observed_fixed_holiday(year, 12, 25))
 
+    holidays.update(d for d in (datetime.date(2018, 12, 5), datetime.date(2025, 1, 9)) if d.year == year)
     return holidays
+
+
+def equity_close(day: datetime.date) -> datetime.time:
+    early = ((day.month, day.day) in {(7, 3), (12, 24)}
+             or day == _nth_weekday(day.year, 11, 3, 4) + datetime.timedelta(days=1))
+    return datetime.time(13 if early else 16)
 
 
 @lru_cache(maxsize=64)

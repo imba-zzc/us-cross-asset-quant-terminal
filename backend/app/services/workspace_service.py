@@ -267,7 +267,7 @@ def evaluate_alert_rules(
 
     valid_opt_items = [r for r in (dash_obj.items or []) if r.status == "valid"]
     opt_by_sym = {r.symbol.upper(): r for r in valid_opt_items}
-    cds_by_sym = {e.symbol.upper(): e for e in (cds_obj.entities or []) if e.par_spread_bps is not None}
+    cds_by_sym = {e.symbol.upper(): e for e in (cds_obj.entities or []) if e.par_spread_bps is not None and not e.is_stale}
     liq_by_id = {c.id: c for c in (liq_obj.indicators or []) if c.latest_value is not None}
 
     hits: List[Dict[str, Any]] = []
@@ -437,7 +437,7 @@ def _empirical_beta_and_corr(sym_prices, spy_prices):
     return beta_and_corr(changes(sym_prices), changes(spy_prices))
 
 
-def compute_portfolio_risk_summary(db: Session, hedge_benchmark: str = "SPY") -> Dict[str, Any]:
+def compute_portfolio_risk_summary(db: Session, hedge_benchmark: str = "SPY", strict=None) -> Dict[str, Any]:
     """No external fetches or demo prices. Publish only complete per-metric totals."""
     from .dashboard_service import _enrich_records_from_history
     from ..db.repository import get_records_for_date
@@ -452,6 +452,11 @@ def compute_portfolio_risk_summary(db: Session, hedge_benchmark: str = "SPY") ->
         current = [r for r in get_records_for_date(db, day) if r.symbol in symbols]
         _enrich_records_from_history(db, current, day)
         records = {r.symbol: r for r in current}
+        from ..db.repository import decode_chains
+        for sym,blob in db.query(OptionSkewRecordDB.symbol,OptionSkewRecordDB.chains_v2).filter(
+                OptionSkewRecordDB.valuation_date == day, OptionSkewRecordDB.symbol.in_(records.keys()),
+                ~OptionSkewRecordDB.provider.startswith(MOCK_PROVIDER_PREFIX)):
+            records[sym].chains = decode_chains(blob)
         start = (as_of - datetime.timedelta(days=settings.PORTFOLIO_LOOKBACK_DAYS)).isoformat()
         row = OptionSkewRecordDB
         for sym, d, px in db.query(row.symbol, row.valuation_date, row.underlying_price).filter(
@@ -467,13 +472,14 @@ def compute_portfolio_risk_summary(db: Session, hedge_benchmark: str = "SPY") ->
     for pos in positions:
         sym = pos.symbol
         rec = records.get(sym)
-        fields, issues = mark_position(pos, rec, as_of)
+        fields, issues = mark_position(pos, rec, as_of, strict)
         delta = fields["delta_usd"]
         beta, n = empirical_beta(sym, benchmark, returns)
         fields["beta_delta_usd"] = delta * beta if delta is not None and beta is not None else None
         if beta is None:
             issues.append("beta_unavailable")
-        iv = rec.atm_iv if rec and rec.status == "valid" and positive(rec.atm_iv) else None
+        atm = rec.atm_iv if rec and rec.status == "valid" and positive(rec.atm_iv) else None
+        iv = fields["iv_used"] if pos.asset_type == "option" else atm
         if iv is None and "missing_iv" not in issues:
             issues.append("missing_iv")
         if delta is not None:
@@ -495,14 +501,12 @@ def compute_portfolio_risk_summary(db: Session, hedge_benchmark: str = "SPY") ->
         raw.append(fields)
         items.append({
             **_serialize_position(pos),
-            **{k: round(v, 4 if k == "mark_price" else 2) if v is not None else None for k, v in fields.items()},
+            **{k: round(v, 2) if k.endswith("_usd") and v is not None else v for k, v in fields.items()},
             "spot": rec.underlying_price if rec and positive(rec.underlying_price) else None,
             "beta": round(beta, 4) if beta is not None else None, "beta_samples": n,
             "warnings": issues, "pricing_status": "available" if delta is not None else "unavailable",
-            "mark_method": ("local_bsm_atm_proxy" if pos.asset_type == "option" else "underlying_eod")
-                           if delta is not None else None,
             "regime_key": rec.regime_key if rec else None, "skew_score": rec.skew_score if rec else None,
-            "iv_rank": rec.iv_rank if rec else None, "atm_iv_pct": round(iv * 100, 1) if iv else None,
+            "iv_rank": rec.iv_rank if rec else None, "atm_iv_pct": round(atm * 100, 1) if atm else None,
             "cds_5y_bps": rec.cds_5y_bps if rec else None,
             "next_earnings_date": rec.next_earnings_date if rec else None,
             "days_to_earnings": rec.days_to_earnings if rec else None,
@@ -521,13 +525,16 @@ def compute_portfolio_risk_summary(db: Session, hedge_benchmark: str = "SPY") ->
         if sigma is None:
             warnings.add("correlation_unavailable")
     var = sigma * 1.6449 if sigma is not None else None
-    totals = dict(gross_exposure_usd=gross, net_delta_usd=total("delta_usd"),
+    totals = dict(market_value_usd=total("market_value_usd"), unrealized_pnl_usd=total("unrealized_pnl_usd"),
+                  gross_exposure_usd=gross, net_delta_usd=total("delta_usd"),
                   beta_weighted_delta_usd=weighted, gamma_1pct_usd=total("gamma_1pct_usd"),
                   vega_usd=total("vega_usd"), theta_daily_usd=total("theta_daily_usd"),
                   implied_30d_1sigma_usd=sigma, implied_30d_var95_usd=var,
                   implied_30d_var95_pct=100 * var / gross if var is not None and gross else None)
     hedge, reason = tail_hedge(records.get(benchmark), weighted, gross, as_of)
-    return dict(valuation_date=day, position_count=len(items), positions=items, benchmark=benchmark,
+    return dict(strict=settings.PORTFOLIO_STRICT if strict is None else strict, method_version="surface-v2",
+                var_method="delta_normal_30d_linear_only", iv_method="local_bsm",
+                feed="THETADATA FREE EOD · 1-DAY DELAYED", valuation_date=day, position_count=len(items), positions=items, benchmark=benchmark,
                 totals={k: round(v, 2) if v is not None else None for k, v in totals.items()},
                 warnings=sorted(warnings), priced_count=priced, cds_covered_count=cds_covered,
                 beta_covered_count=sum(p["beta"] is not None for p in items),

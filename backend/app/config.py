@@ -75,6 +75,9 @@ def _resolve_runtime_paths() -> Tuple[Path, Path, Path, Path, Optional[Path]]:
 ROOT_DIR, BUNDLE_DIR, CONFIG_DIR, DATA_DIR, FRONTEND_DIST_DIR = _resolve_runtime_paths()
 
 
+VALUATION_METHOD_VERSION = "filings-v2.1"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=(str(ROOT_DIR / ".env"), str(ROOT_DIR / "backend" / ".env")),
@@ -112,6 +115,10 @@ class Settings(BaseSettings):
     COVERAGE_RECENT_SESSIONS: int = Field(default=30, ge=1, le=252)
     COVERAGE_MIN_SMILE_STRIKES: int = Field(default=3, ge=3, le=11)
     EOD_REPAIR_WINDOW_DAYS: int = Field(default=14, ge=1, le=31)
+    PORTFOLIO_STRICT: bool = False
+    SURFACE_MIN_STRIKES: int = Field(3, ge=2)
+    SURFACE_REPRICE_TOLERANCE: float = Field(0.00001, gt=0)
+    SURFACE_SLOPE_TOLERANCE: float = Field(0.000001, ge=0)
     PORTFOLIO_LOOKBACK_DAYS: int = Field(default=120, ge=1)
     PORTFOLIO_MIN_RETURNS: int = Field(default=11, ge=2)
     PORTFOLIO_CDS_STRESS_BPS: float = Field(default=150.0, gt=0)
@@ -200,6 +207,26 @@ class Settings(BaseSettings):
     CDS_FALLBACK_RISK_FREE_RATE: float = Field(default=0.041)
     CDS_CACHE_DIR: str = Field(default=str(DATA_DIR / "dtcc_cache"))
     CDS_FETCH_MAX_WORKERS: int = Field(default=8)
+    BREADTH_WINDOW_DAYS: int = Field(365, ge=1)
+    BREADTH_MIN_HISTORY: int = Field(60, ge=2)
+    BREADTH_MIN_COVERAGE: float = Field(.5, gt=0, le=1)
+    BREADTH_SKEW_HIGH: float = Field(80, ge=0, le=100)
+    BREADTH_SKEW_LOW: float = Field(25, ge=0, le=100)
+    BREADTH_IV_HIGH: float = Field(80, ge=0, le=100)
+    BREADTH_IV_LOW: float = Field(20, ge=0, le=100)
+    BREADTH_Z_HIGH: float = Field(2, gt=0)
+    OPTIONS_MAX_SESSIONS: int = Field(2, ge=1)
+    CREDIT_MAX_SESSIONS: int = Field(5, ge=0)
+    LIQUIDITY_MAX_SESSIONS: int = Field(5, ge=0)
+    PILLAR_CREDIT_MIN_COVERAGE: float = Field(.25, gt=0, le=1)
+    PILLAR_LIQUIDITY_MIN_COVERAGE: float = Field(.6, gt=0, le=1)
+    PILLAR_HIGH_COVERAGE: float = Field(.8, gt=0, le=1)
+    PILLAR_LIQUIDITY_HIGH: float = Field(50, ge=0, le=100)
+    PILLAR_SKEW_HIGH: float = Field(30, ge=0, le=100)
+    PILLAR_IV_HIGH: float = Field(35, ge=0, le=100)
+    PILLAR_CDS_HIGH: float = Field(100, gt=0)
+    PILLAR_IG_HIGH: float = Field(70, gt=0)
+    CDS_ANCHOR_MAX_AGE_DAYS: int = Field(default=14, ge=0)
     CDS_STALE_THRESHOLD_DAYS: int = Field(default=7)
 
     # Macro Market Liquidity Monitor settings (FRED / NY Fed / OFR / Fed Board / MOVE)
@@ -223,6 +250,8 @@ class Settings(BaseSettings):
     VALUATION_DEFAULT_YEARS: int = Field(default=5)
     VALUATION_MAX_YEARS: int = Field(default=10)
     VALUATION_STALE_DAYS: int = Field(default=10)
+    VALUATION_SHARE_MAX_FACTOR: float = Field(default=12.0, gt=1.0)
+    VALUATION_SHARE_CONFIRM_FACTOR: float = Field(default=2.0, gt=1.0)
 
     # Market Positioning Monitor settings (CFTC Official TFF/Disagg + Live Futures Systematic CTA + Simplify CTA Book)
     POSITIONING_CACHE_DIR: str = Field(default=str(DATA_DIR / "positioning_cache"))

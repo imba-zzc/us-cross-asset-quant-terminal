@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Correct a persistent share-unit rejection after early filing anomalies. The `filings-v2.1` calculation can replay the same `filings-v2` archive. Existing previews require a fresh valuation replay.
+
+- Replay filings by disclosure time. Isolate restated accounting and disclose constant-constituent bias.
+- Use expiring past-only CDS anchors, retain unresolved candidates and report exact paired samples.
+- Require complete, fresh evidence for risk-on in the macro clock, reports and AI inputs.
+- Use prior empirical distributions for market and sector breadth independently of ticker scores.
+- Price options from contract mids, smiles or total variance, with strict mode and explicit proxy risk.
+- Add versioned SQLite inputs, aggregate isolation, backup, dry-run migration and offline replay. See [upgrade steps](docs/api.md#upgrading-a-local-database).
+
 ## v0.1.0
 
 Initial public source distribution of the US Cross-Asset Quant Terminal.

@@ -2,8 +2,11 @@ from __future__ import annotations
 import bisect
 import datetime
 import math
+from itertools import groupby
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
+from .filings import events
+from ..config import settings
 
 from ..models.valuation import (
     CompanyFundamentals,
@@ -56,15 +59,6 @@ INDEX_SPECS: Dict[str, Dict[str, str]] = {
 
 INDEX_ORDER: Tuple[str, ...] = ("NDX", "SPX", "DJI")
 
-# Standard clean single-class US megacaps used to infer ETF float total market cap for ADR/multi-class calibration
-CALIBRATION_ANCHOR_TICKERS = {
-    "AAPL", "MSFT", "NVDA", "AMZN", "AVGO", "JPM", "LLY", "XOM", "UNH", "HD",
-    "PG", "JNJ", "COST", "ABBV", "CVX", "KO", "PEP", "MRK", "CRM", "ORCL",
-}
-
-STANDARD_ADR_RATIOS = (0.1, 0.2, 0.25, 0.5, 2.0, 3.0, 4.0, 5.0, 8.0, 10.0)
-
-
 def _date_diff_days(d_later: str, d_earlier: str) -> int:
     try:
         return (datetime.date.fromisoformat(d_later) - datetime.date.fromisoformat(d_earlier)).days
@@ -97,7 +91,9 @@ def align_as_filed_shares(
     Aligns an as-filed SEC share count (whose split basis corresponds to `ref_date`)
     to `target_date` across any stock splits occurring between `ref_date` and `target_date`.
     """
-    ref_date = share_obs.filed_date or share_obs.end_date
+    ref_date = share_obs.filed_date
+    if not ref_date:
+        raise ValueError("missing share disclosure date")
     shares = share_obs.shares
     for sp_date, ratio in splits:
         if ref_date < sp_date <= target_date:
@@ -111,34 +107,67 @@ def clean_share_series(
     shares: Sequence[ShareObservation],
     splits: Sequence[Tuple[str, float]],
     reference_date: str,
-    max_deviation_factor: float = 12.0,
+    max_deviation_factor: Optional[float] = None,
 ) -> List[ShareObservation]:
-    """
-    Filters out well-known SEC EDGAR XBRL `scale="3"` / `scale="6"` (1,000x / 1,000,000x)
-    share-count filing typos by comparing each observation's split-adjusted share count
-    against the issuer's own historical median split-adjusted share count.
-    """
-    valid = [s for s in shares if s.shares is not None and s.shares > 0 and math.isfinite(s.shares)]
-    if len(valid) < 4:
-        return valid
-
-    adj_vals = [align_as_filed_shares(s, reference_date, splits) for s in valid]
-    med = float(np.median(adj_vals))
-    if med <= 0 or not math.isfinite(med):
-        return valid
-
-    lo = med / max_deviation_factor
-    hi = med * max_deviation_factor
-    cleaned = [s for s, adj in zip(valid, adj_vals) if lo <= adj <= hi]
-    return cleaned if cleaned else valid
+    """Screen share units causally. Two independent filings can establish a new scale."""
+    limit = max_deviation_factor if max_deviation_factor is not None else settings.VALUATION_SHARE_MAX_FACTOR
+    confirm = settings.VALUATION_SHARE_CONFIRM_FACTOR
+    accepted = []
+    baseline = {}
+    pending = None
+    newest = ""
+    for day, batch in groupby(events(shares), key=lambda o: o.available_date):
+        if day > reference_date:
+            break
+        # A single filing can repeat comparative periods, multiple tags and share classes.
+        candidates = sorted(
+            (o for o in batch if math.isfinite(o.shares) and o.shares > 0 and o.end_date >= newest),
+            key=lambda o: (o.end_date, o.sequence()), reverse=True,
+        )
+        if not candidates:
+            continue
+        row = candidates[0]
+        if baseline:
+            # Compare counts on the filing's split basis, not the next session's basis.
+            prior = [align_as_filed_shares(o, row.filed_date, splits) for o in baseline.values()]
+            median = float(np.median(prior))
+            # A repeated bad cover-page unit can coexist with a correctly scaled balance
+            # sheet. Only corroborate from the same filing, without adjusting any value.
+            if not median / confirm <= row.shares <= median * confirm:
+                row = next((o for o in candidates if o.accession_number == row.accession_number
+                            and o.filed_date == row.filed_date and o.priority != row.priority
+                            and median / confirm <= o.shares <= median * confirm), row)
+            if not median / limit <= row.shares <= median * limit:
+                if pending is None:
+                    pending = row
+                    continue
+                candidate = align_as_filed_shares(pending, row.filed_date, splits)
+                if not candidate / confirm <= row.shares <= candidate * confirm:
+                    pending = row
+                    continue
+                if (row.end_date <= pending.end_date or row.filed_date <= pending.filed_date
+                        or (row.accession_number and row.accession_number == pending.accession_number)):
+                    continue
+                # Two interim weighted averages can repeat the same reporting-scale error.
+                if all(o.period_start and o.statement_type in ("10-Q", "10-Q/A", "6-K")
+                       for o in (pending, row)):
+                    continue
+                # Start the new scale today. Never emit the earlier rejected count retroactively.
+                baseline = {pending.end_date: pending}
+        pending = None
+        newest = row.end_date
+        baseline[row.end_date] = row
+        accepted.append(row)
+    return accepted
 
 
 class _IndexedSeries:
     """Fast bisect-backed lookup for date-ascending series."""
 
     def __init__(self, dates: List[str], items: List[Any]) -> None:
-        self.dates = dates
-        self.items = items
+        pairs = sorted(zip(dates,items),key=lambda pair:pair[0])
+        self.dates = [d for d,_ in pairs]
+        self.items = [v for _,v in pairs]
 
     def latest_on_or_before(self, target_date: str, max_age_days: int) -> Optional[Any]:
         if not self.dates:
@@ -146,7 +175,9 @@ class _IndexedSeries:
         idx = bisect.bisect_right(self.dates, target_date) - 1
         if idx < 0:
             return None
-        if _date_diff_days(target_date, self.dates[idx]) > max_age_days:
+        item = self.items[idx]
+        period = item[1] if isinstance(item, tuple) else getattr(item, "end_date", self.dates[idx])
+        if _date_diff_days(target_date, period) > max_age_days:
             return None
         return self.items[idx]
 
@@ -178,102 +209,16 @@ def _convert_to_usd(
     return obs.value * float(rate)
 
 
-def _calibrate_constituent_shares(
-    holdings_by_index: Dict[str, List[IndexConstituentHolding]],
-    fundamentals_by_cik: Dict[str, CompanyFundamentals],
-    prices_by_ticker: Dict[str, StockPriceHistory],
-    latest_date: str,
-) -> Dict[str, Tuple[str, float, Optional[float]]]:
-    """
-    Calibrates ADR share multipliers (e.g., PDD 4:1 ADS, AZN 1:2 ADS) and provides
-    ETF-weight-anchored split-adjusted shares for rare multi-class issuers whose XBRL
-    companyfacts omit top-level share counts (e.g., Visa V, Berkshire Hathaway BRK-B).
-
-    Returns per-CIK tuple:
-        (calibration_label, sec_share_multiplier, anchored_split_adj_shares_if_no_sec)
-    """
-    # Estimate total market cap implied by SPY (primary) and XQQ (fallback for NDX-only issuers)
-    etf_weight_by_cik: Dict[str, Tuple[str, float, str]] = {}
-    for idx_id in ("SPX", "NDX"):
-        for h in holdings_by_index.get(idx_id, []):
-            if h.cik not in etf_weight_by_cik and h.etf_weight_pct > 0:
-                etf_weight_by_cik[h.cik] = (idx_id, h.etf_weight_pct, h.ticker)
-
-    # Compute raw SEC market cap on latest_date for every CIK
-    raw_latest_mcap: Dict[str, float] = {}
-    latest_split_adj_price: Dict[str, float] = {}
-    for idx_id in ("SPX", "NDX", "DJI"):
-        for h in holdings_by_index.get(idx_id, []):
-            if h.cik in raw_latest_mcap:
-                continue
-            ph = prices_by_ticker.get(h.ticker)
-            if not ph or not ph.prices:
-                continue
-            p_idx = _IndexedSeries([p.date for p in ph.prices], ph.prices)
-            p_pt = p_idx.latest_on_or_before(latest_date, max_age_days=25)
-            if p_pt is None:
-                continue
-            latest_split_adj_price[h.cik] = p_pt.close
-            comp = fundamentals_by_cik.get(h.cik)
-            if comp and comp.shares:
-                cleaned_shares = clean_share_series(comp.shares, ph.splits, latest_date)
-                sh_idx = _IndexedSeries([s.end_date for s in cleaned_shares], cleaned_shares)
-                sh_pt = sh_idx.latest_on_or_before(latest_date, max_age_days=520)
-                if sh_pt is not None:
-                    p_act = unadjust_split_price(p_pt.date, p_pt.close, ph.splits)
-                    sh_aligned = align_as_filed_shares(sh_pt, p_pt.date, ph.splits)
-                    if p_act > 0 and sh_aligned > 0:
-                        raw_latest_mcap[h.cik] = p_act * sh_aligned
-
-    # Infer each ETF's total market cap from median of clean single-class US megacap anchors
-    implied_index_mcap: Dict[str, float] = {}
-    for idx_id in ("SPX", "NDX"):
-        estimates: List[float] = []
-        for h in holdings_by_index.get(idx_id, []):
-            if h.ticker in CALIBRATION_ANCHOR_TICKERS and h.cik in raw_latest_mcap and h.etf_weight_pct > 0.2:
-                estimates.append(raw_latest_mcap[h.cik] / (h.etf_weight_pct / 100.0))
-        if estimates:
-            implied_index_mcap[idx_id] = float(np.median(estimates))
-
-    calibration: Dict[str, Tuple[str, float, Optional[float]]] = {}
-    all_ciks = {h.cik for hs in holdings_by_index.values() for h in hs}
-    for cik in all_ciks:
-        raw_mc = raw_latest_mcap.get(cik)
-        etf_info = etf_weight_by_cik.get(cik)
-        implied_mc: Optional[float] = None
-        if etf_info is not None:
-            src_idx, wt_pct, _ticker = etf_info
-            if src_idx in implied_index_mcap and wt_pct > 0:
-                implied_mc = implied_index_mcap[src_idx] * (wt_pct / 100.0)
-
-        if raw_mc is not None and raw_mc > 0:
-            if implied_mc is None or implied_mc <= 0:
-                calibration[cik] = ("sec_as_filed", 1.0, None)
-                continue
-            ratio = raw_mc / implied_mc
-            # Normal US equities (including modest float vs total shares differences) stay 100% unmodified
-            if 0.40 <= ratio <= 2.25:
-                calibration[cik] = ("sec_as_filed", 1.0, None)
-            else:
-                # Check if raw_mc / implied_mc matches a standard ADR share ratio (e.g., PDD 4:1, AZN 0.5:1)
-                snapped = None
-                for adr_r in STANDARD_ADR_RATIOS:
-                    if abs(ratio - adr_r) / adr_r <= 0.18:
-                        snapped = adr_r
-                        break
-                if snapped is not None:
-                    calibration[cik] = (f"adr_ratio_{snapped:g}x", 1.0 / snapped, None)
-                else:
-                    calibration[cik] = ("etf_weight_calibrated", implied_mc / raw_mc, None)
-        else:
-            # Missing SEC share count (e.g. multi-class V / BRK-B): anchor split-adjusted shares to official ETF weight
-            p_adj = latest_split_adj_price.get(cik)
-            if implied_mc is not None and implied_mc > 0 and p_adj is not None and p_adj > 0:
-                calibration[cik] = ("etf_weight_anchored", 1.0, implied_mc / p_adj)
-            else:
-                calibration[cik] = ("shares_unavailable", 1.0, None)
-
-    return calibration
+def _released(rows, restated=False):
+    # A late amendment to an older period must never roll the newest report back.
+    ordered = events(rows)
+    if restated:
+        ordered = sorted({o.end_date: o for o in ordered}.values(), key=lambda o: o.end_date)
+    newest = ""
+    for o in ordered:
+        if o.end_date >= newest:
+            newest = o.end_date
+            yield (o.end_date if restated else o.available_date), o
 
 
 def _prepare_constituent_lookups(
@@ -281,8 +226,8 @@ def _prepare_constituent_lookups(
     fundamentals_by_cik: Dict[str, CompanyFundamentals],
     prices_by_ticker: Dict[str, StockPriceHistory],
     fx_lookup: Dict[str, _IndexedSeries],
-    share_calibration: Dict[str, Tuple[str, float, Optional[float]]],
     latest_date: str,
+    restated: bool,
 ) -> List[Dict[str, Any]]:
     prepared: List[Dict[str, Any]] = []
     for h in holdings:
@@ -291,19 +236,21 @@ def _prepare_constituent_lookups(
         if comp is None or ph is None or not ph.prices:
             continue
 
-        cal_label, sh_mult, anchored_adj_shares = share_calibration.get(h.cik, ("sec_as_filed", 1.0, None))
-        cleaned_shares = clean_share_series(comp.shares, ph.splits, latest_date) if comp.shares else []
-        if not cleaned_shares and anchored_adj_shares is None:
-            continue
+        # No present-day ETF or inferred ADR multiplier in the filing ledger.
+        cleaned_shares = clean_share_series(comp.shares, ph.splits, latest_date)
+        sh = list(_released(cleaned_shares))
+        cal_label = "sec_as_filed" if sh else "shares_unavailable"
+        if len(h.all_tickers) > 1 or any(o.statement_type in {"20-F", "40-F"} for o in cleaned_shares):
+            cal_label = "unverified_share_class"
 
         def _usd_series(obs_list: List[FundamentalObservation]) -> _IndexedSeries:
             dates: List[str] = []
-            vals: List[Tuple[float, str, Optional[str], str]] = []
-            for o in obs_list:
+            vals: List[tuple] = []
+            for released, o in _released(obs_list, restated):
                 usd_v = _convert_to_usd(o, fx_lookup)
                 if usd_v is not None and math.isfinite(usd_v):
-                    dates.append(o.end_date)
-                    vals.append((usd_v, o.end_date, o.filed_date, o.currency))
+                    dates.append(released)
+                    vals.append((usd_v, o.end_date, o.filed_date, o.currency, o))
             return _IndexedSeries(dates, vals)
 
         sector_norm = (h.sector or "").strip().lower()
@@ -318,15 +265,14 @@ def _prepare_constituent_lookups(
                 "is_financial": is_fin,
                 "prices": _IndexedSeries([p.date for p in ph.prices], ph.prices),
                 "splits": ph.splits,
-                "shares": _IndexedSeries([s.end_date for s in cleaned_shares], cleaned_shares),
+                "shares": _IndexedSeries([d for d, _ in sh], [o for _, o in sh]),
                 "rev": _usd_series(comp.revenue_ttm),
                 "ni": _usd_series(comp.net_income_ttm),
                 "eq": _usd_series(comp.book_equity),
                 "ocf": _usd_series(comp.ocf_ttm),
                 "capex": _usd_series(comp.capex_ttm),
                 "cal_label": cal_label,
-                "sh_mult": sh_mult,
-                "anchored_adj_shares": anchored_adj_shares,
+                "adjusted": ph.split_adjusted,
             }
         )
     return prepared
@@ -343,20 +289,15 @@ def _constituent_market_cap_and_price(
     if p_pt is None or p_pt.close <= 0:
         return None, None, None
 
-    p_actual = unadjust_split_price(p_pt.date, p_pt.close, rec["splits"])
+    p_actual = unadjust_split_price(p_pt.date, p_pt.close, rec["splits"]) if rec["adjusted"] else p_pt.close
     if p_actual <= 0:
         return None, None, None
-
-    anchored = rec["anchored_adj_shares"]
-    if anchored is not None:
-        mcap = p_pt.close * anchored
-        return (mcap if mcap > 0 else None), p_actual, p_pt.date
 
     sh_obs = rec["shares"].latest_on_or_before(target_date, max_age_days=520)
     if sh_obs is None:
         return None, None, None
 
-    sh_aligned = align_as_filed_shares(sh_obs, p_pt.date, rec["splits"]) * rec["sh_mult"]
+    sh_aligned = align_as_filed_shares(sh_obs, p_pt.date, rec["splits"])
     if sh_aligned <= 0:
         return None, None, None
 
@@ -382,11 +323,13 @@ def compute_index_valuation_history(
     fx_rates: Dict[str, StockPriceHistory],
     share_calibration: Dict[str, Tuple[str, float, Optional[float]]],
     max_years: int = 10,
+    restated: bool = False,
 ) -> Tuple[List[IndexValuationPoint], List[ConstituentSnapshot]]:
     """
     Computes weekly historical valuation series (PE, PS, PB, PCF, P/FCF, FCF Yield, Aggregate FCF $B)
     for BOTH cash-flow bases (`ex_financials` and `all`) plus latest auditable constituent snapshots.
     """
+    # The legacy share_calibration argument is accepted for callers but never projected backwards.
     idx_upper = index_id.upper()
     spec = INDEX_SPECS[idx_upper]
     weighting_method = spec["weighting_method"]  # market_cap (NDX/SPX) | price_weighted (DJI)
@@ -394,21 +337,19 @@ def compute_index_valuation_history(
     if not holdings or not benchmark_prices.prices:
         return [], []
 
-    bench_prices = benchmark_prices.prices
+    bench_prices = sorted(benchmark_prices.prices, key=lambda p:p.date)
     latest_date = bench_prices[-1].date
 
     fx_lookup = _build_fx_lookup(fx_rates)
     prepared = _prepare_constituent_lookups(
-        holdings, fundamentals_by_cik, prices_by_ticker, fx_lookup, share_calibration, latest_date
+        holdings, fundamentals_by_cik, prices_by_ticker, fx_lookup, latest_date, restated
     )
-    if not prepared:
-        return [], []
     cutoff_date = (datetime.date.fromisoformat(latest_date) - datetime.timedelta(days=int(max_years * 366))).isoformat()
     eval_points = [p for p in bench_prices if p.date >= cutoff_date]
     if not eval_points:
         eval_points = bench_prices[-52:]
 
-    min_required = max(10, int(len(holdings) * 0.50))
+    min_required = max(10, math.ceil(len(holdings) * 0.50))
     all_series_points: List[IndexValuationPoint] = []
 
     for basis in ("ex_financials", "all"):
@@ -470,7 +411,7 @@ def compute_index_valuation_history(
                     cov_pb += 1
 
                 # 4 & 5. PCF (TTM Operating Cash Flow) & FCF (TTM OCF - TTM CapEx)
-                if basis == "ex_financials" and rec["is_financial"]:
+                if basis == "ex_financials" and rec["is_financial"] and (rec["comp"].financial_since or "") <= d:
                     continue
 
                 ocf_tup = rec["ocf"].latest_on_or_before(d, max_age_days=460)
@@ -482,11 +423,8 @@ def compute_index_valuation_history(
 
                     cap_tup = rec["capex"].latest_on_or_before(d, max_age_days=460)
                     cap_val: Optional[float] = None
-                    if cap_tup is not None and _is_plausible_fundamental(cap_tup[0], mcap, 5.0):
+                    if cap_tup is not None and cap_tup[1] == ocf_tup[1] and _is_plausible_fundamental(cap_tup[0], mcap, 5.0):
                         cap_val = abs(cap_tup[0])
-                    elif rec["is_financial"]:
-                        # Banks/insurers in `all` mode typically do not break out industrial PP&E CapEx
-                        cap_val = 0.0
 
                     if cap_val is not None:
                         fcf_val = ocf_tup[0] - cap_val
@@ -496,8 +434,6 @@ def compute_index_valuation_history(
                         agg_fcf += fcf_val
                         cov_fcf += 1
 
-            if cov_total < min_required:
-                continue
 
             pe_val = (num_pe / den_pe) if (cov_pe >= min_required and den_pe > 0) else None
             ps_val = (num_ps / den_ps) if (cov_ps >= min_required and den_ps > 0) else None
@@ -511,7 +447,7 @@ def compute_index_valuation_history(
             all_series_points.append(
                 IndexValuationPoint(
                     index_id=idx_upper,
-                    basis=basis,
+                    basis=("restated_" if restated else "") + basis,
                     obs_date=d,
                     index_price=round(bp.close, 2),
                     pe=round(pe_val, 3) if pe_val is not None else None,
@@ -520,7 +456,7 @@ def compute_index_valuation_history(
                     pcf=round(pcf_val, 3) if pcf_val is not None else None,
                     p_fcf=round(p_fcf_val, 3) if p_fcf_val is not None else None,
                     fcf_yield_pct=round(fcf_yield_val, 3) if fcf_yield_val is not None else None,
-                    total_market_cap_t=round(agg_mcap / 1e12, 4) if agg_mcap > 0 else None,
+                    total_market_cap_t=round(agg_mcap / 1e12, 4) if cov_total >= min_required else None,
                     ttm_net_income_b=round(agg_ni / 1e9, 3) if cov_pe >= min_required else None,
                     ttm_revenue_b=round(agg_rev / 1e9, 3) if cov_ps >= min_required else None,
                     book_equity_b=round(agg_eq / 1e9, 3) if cov_pb >= min_required else None,
@@ -553,7 +489,13 @@ def compute_index_valuation_history(
         eq_v = eq_tup[0] if (eq_tup and mcap and _is_plausible_fundamental(eq_tup[0], mcap, 15.0)) else None
         ocf_v = ocf_tup[0] if (ocf_tup and mcap and _is_plausible_fundamental(ocf_tup[0], mcap, 5.0)) else None
         cap_v = abs(cap_tup[0]) if (cap_tup and mcap and _is_plausible_fundamental(cap_tup[0], mcap, 5.0)) else None
-        fcf_v = (ocf_v - cap_v) if (ocf_v is not None and cap_v is not None) else (ocf_v if (ocf_v is not None and rec["is_financial"]) else None)
+        fcf_v = ocf_v - cap_v if (ocf_v is not None and cap_v is not None and ocf_tup[1] == cap_tup[1]) else None
+        audit = {k: t[4].model_dump() for k, t in zip(("income", "revenue", "equity", "ocf", "capex"),
+                 (ni_tup, rev_tup, eq_tup, ocf_tup, cap_tup)) if t}
+        shares = rec["shares"].latest_on_or_before(latest_date, 520)
+        if shares:
+            audit["shares"] = shares.model_dump()
+        audit["rejected_undated"] = rec["comp"].rejected_undated
 
         period_dates = [t[1] for t in (rev_tup, ni_tup, eq_tup, ocf_tup) if t is not None]
         filed_dates = [t[2] for t in (rev_tup, ni_tup, eq_tup, ocf_tup) if t is not None and t[2]]
@@ -583,6 +525,7 @@ def compute_index_valuation_history(
                 pcf=round(mcap / ocf_v, 2) if (mcap and ocf_v and ocf_v > 0) else None,
                 p_fcf=round(mcap / fcf_v, 2) if (mcap and fcf_v and fcf_v > 0) else None,
                 fcf_yield_pct=round((fcf_v / mcap) * 100.0, 2) if (mcap and fcf_v is not None) else None,
+                filing_audit=audit,
                 latest_period_end=max(period_dates) if period_dates else None,
                 latest_filed=max(filed_dates) if filed_dates else None,
                 reporting_currency=ccy,
@@ -597,6 +540,7 @@ def compute_index_valuation_history(
 def compute_all_indices_from_bundle(
     bundle: Dict[str, Any],
     max_years: int = 10,
+    restated: bool = False,
 ) -> Tuple[List[IndexValuationPoint], Dict[str, List[ConstituentSnapshot]]]:
     """Computes full historical valuation series and constituent audit snapshots for NDX, SPX, and DJI."""
     holdings_by_index: Dict[str, List[IndexConstituentHolding]] = bundle["holdings_by_index"]
@@ -605,16 +549,8 @@ def compute_all_indices_from_bundle(
     fundamentals_by_cik: Dict[str, CompanyFundamentals] = bundle["fundamentals_by_cik"]
     prices_by_ticker: Dict[str, StockPriceHistory] = bundle["prices_by_ticker"]
 
-    latest_dates = [
-        b.prices[-1].date for b in benchmarks.values() if b and b.prices
-    ]
-    if not latest_dates:
+    if not any(b and b.prices for b in benchmarks.values()):
         return [], {}
-    latest_date = max(latest_dates)
-
-    calibration = _calibrate_constituent_shares(
-        holdings_by_index, fundamentals_by_cik, prices_by_ticker, latest_date
-    )
 
     all_points: List[IndexValuationPoint] = []
     snapshots_by_index: Dict[str, List[ConstituentSnapshot]] = {}
@@ -626,7 +562,7 @@ def compute_all_indices_from_bundle(
             fundamentals_by_cik=fundamentals_by_cik,
             prices_by_ticker=prices_by_ticker,
             fx_rates=fx_rates,
-            share_calibration=calibration,
+            share_calibration={}, restated=restated,
             max_years=max_years,
         )
         all_points.extend(pts)
@@ -670,9 +606,10 @@ def compute_metric_summary_stats(
 
     vals = np.array([v for _, v in valid], dtype=float)
     latest_date, latest = valid[-1]
+    current = latest_date == series[-1].obs_date
     mean_v = float(np.mean(vals))
     median_v = float(np.median(vals))
-    std_v = float(np.std(vals, ddof=1)) if len(vals) >= 2 else 0.0
+    std_v = float(np.std(vals, ddof=1)) if len(vals) >= 2 else None
     min_v = float(np.min(vals))
     max_v = float(np.max(vals))
 
@@ -691,25 +628,25 @@ def compute_metric_summary_stats(
                 break
         return best
 
-    v_1w = valid[-2][1] if len(valid) >= 2 else None
+    v_1w = getattr(series[-2], attr_name, None) if len(series) >= 2 else None
     v_1m = _val_days_ago(30)
     v_1y = _val_days_ago(365)
 
     return MetricSummaryStats(
         metric=metric_label,
-        latest=round(latest, 3),
-        change_1w=round(latest - v_1w, 3) if v_1w is not None else None,
-        change_1m=round(latest - v_1m, 3) if v_1m is not None else None,
-        change_1y=round(latest - v_1y, 3) if v_1y is not None else None,
+        latest=round(latest, 3) if current else None,
+        change_1w=round(latest - v_1w, 3) if current and v_1w is not None else None,
+        change_1m=round(latest - v_1m, 3) if current and v_1m is not None else None,
+        change_1y=round(latest - v_1y, 3) if current and v_1y is not None else None,
         mean=round(mean_v, 3),
         median=round(median_v, 3),
-        std=round(std_v, 3),
-        plus_1sd=round(mean_v + std_v, 3),
-        minus_1sd=round(mean_v - std_v, 3),
+        std=round(std_v, 3) if std_v is not None else None,
+        plus_1sd=round(mean_v + std_v, 3) if std_v is not None else None,
+        minus_1sd=round(mean_v - std_v, 3) if std_v is not None else None,
         min_val=round(min_v, 3),
         max_val=round(max_v, 3),
-        percentile=round(pct, 1) if pct is not None else None,
-        regime=_classify_valuation_regime(pct, higher_is_cheaper=higher_is_cheaper),
+        percentile=round(pct, 1) if current and pct is not None else None,
+        regime=_classify_valuation_regime(pct if current else None, higher_is_cheaper=higher_is_cheaper),
         sample_count=len(valid),
     )
 
@@ -895,7 +832,7 @@ def build_valuation_dashboard(
     )
 
     is_stale = False
-    warnings: List[str] = []
+    warnings = ["Current constituents • survivorship bias. ADR/class ratios and vendor price/FX vintages unverified."]
     if as_of_date:
         age = (ref_today - datetime.date.fromisoformat(as_of_date)).days
         if age > stale_days:

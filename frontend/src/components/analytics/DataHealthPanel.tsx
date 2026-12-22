@@ -180,6 +180,14 @@ export const DataHealthPanel: React.FC = () => {
         </div>
       )}
 
+      {health && <div className="terminal-panel rounded-lg p-3 font-mono text-[11px] text-slate-500">
+        {Object.values(health.storage.methods).join(' · ')}
+        <div>{t('缺少完整期权链的有效记录','Valid rows without archived chains')} {health.storage.option_rows_without_chain}</div>
+        {health.storage.legacy_quality && <p className="text-amber-500">
+          {t('旧版聚合结果已隔离。请重新同步财报和 DTCC 成交。','Legacy aggregates excluded. Refresh filings and DTCC tapes.')}
+          {' '}{Object.entries(health.storage.legacy_excluded).map(([k,v])=>k+' '+v).join(' · ')}
+        </p>}
+      </div>}
       {health && <OptionCoverage stats={health.options} detailed />}
 
       {/* Daily EOD Brief Card */}

@@ -88,8 +88,8 @@ export async function fetchAlertHistory(limit: number = 50): Promise<AlertHistor
 }
 
 // --- Portfolio Risk & Tail Hedge ---
-export async function fetchPortfolioRisk(hedgeBenchmark: 'SPY' | 'QQQ' = 'SPY'): Promise<PortfolioRiskResponse> {
-  const res = await fetch(`${BASE_URL}/api/portfolio/risk?hedge_benchmark=${hedgeBenchmark}`, {
+export async function fetchPortfolioRisk(hedgeBenchmark: 'SPY' | 'QQQ' = 'SPY', strict?: boolean): Promise<PortfolioRiskResponse> {
+  const res = await fetch(`${BASE_URL}/api/portfolio/risk?hedge_benchmark=${hedgeBenchmark}${strict == null ? '' : '&strict='+strict}`, {
     cache: 'no-store',
   });
   if (!res.ok) throw new Error(`Failed to fetch portfolio risk: ${res.status}`);

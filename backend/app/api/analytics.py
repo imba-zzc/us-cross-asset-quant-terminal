@@ -38,9 +38,13 @@ DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
 def cross_asset_divergence(
     lookback_days: int = Query(180, ge=0, le=730),
     symbol: Optional[str] = Query(None, max_length=16),
+    as_of_date: Optional[datetime.date] = None,
     db: Session = Depends(get_db),
 ):
-    return get_cross_asset_divergence(db, lookback_days=lookback_days, focus_symbol=symbol)
+    return get_cross_asset_divergence(
+        db, lookback_days=lookback_days, focus_symbol=symbol,
+        as_of_date=as_of_date.isoformat() if as_of_date else None,
+    )
 
 
 @router.get("/analytics/trajectories")
@@ -57,9 +61,10 @@ def matrix_trajectories(
 @router.get("/analytics/breadth")
 def market_breadth(
     lookback_days: int = Query(365, ge=0, le=730),
+    as_of_date: Optional[datetime.date] = None,
     db: Session = Depends(get_db),
 ):
-    return get_market_breadth_and_sectors(db, lookback_days=lookback_days)
+    return get_market_breadth_and_sectors(db, lookback_days=lookback_days, as_of_date=as_of_date.isoformat() if as_of_date else None)
 
 
 @router.get("/analytics/compare")
@@ -148,9 +153,10 @@ def custom_signal_backtest(
 @router.get("/analytics/tri-pillar")
 def tri_pillar_overview(
     lookback_days: int = Query(365, ge=0, le=730),
+    as_of_date: Optional[datetime.date] = None,
     db: Session = Depends(get_db),
 ):
-    return get_tri_pillar_overview(db, lookback_days=lookback_days)
+    return get_tri_pillar_overview(db, lookback_days=lookback_days, as_of_date=as_of_date.isoformat() if as_of_date else None)
 
 
 @router.get("/analytics/dispersion")

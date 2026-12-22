@@ -52,17 +52,23 @@ def portfolio_sigma(risk, returns):
     return statistics.stdev([math.fsum(row) for row in zip(*standardized)]), len(days)
 
 
-def mark_position(pos, rec, as_of):
+def mark_position(pos, rec, as_of, strict=None):
     fields = dict.fromkeys(("mark_price", "market_value_usd", "unrealized_pnl_usd", "delta_usd",
                             "gamma_1pct_usd", "vega_usd", "theta_daily_usd"))
+    fields.update(mark_method="unavailable", confidence="unavailable", iv_used=None,
+                  quote_date=rec.valuation_date if rec else None, quote_source=rec.provider if rec else None)
+    strict = settings.PORTFOLIO_STRICT if strict is None else strict
     errors = []
+    if rec and (rec.symbol != pos.symbol or not as_of or rec.valuation_date != as_of.isoformat()):
+        rec = None
+        errors.append("snapshot_mismatch")
     spot = rec.underlying_price if rec and positive(rec.underlying_price) else None
     if spot is None:
         errors.append("missing_spot")
     if pos.asset_type == "stock":
         fields.update(gamma_1pct_usd=0.0, vega_usd=0.0, theta_daily_usd=0.0)
         if spot is not None:
-            fields.update(mark_price=spot, market_value_usd=pos.quantity * spot, delta_usd=pos.quantity * spot)
+            fields.update(mark_method="underlying_eod", confidence="high", mark_price=spot, market_value_usd=pos.quantity * spot, delta_usd=pos.quantity * spot)
         multiplier = 1
     else:
         multiplier = 100
@@ -76,17 +82,27 @@ def mark_position(pos, rec, as_of):
                 errors.append("expired")
         except (TypeError, ValueError):
             errors.append("invalid_expiration")
-        if not rec or rec.status != "valid" or not positive(rec.atm_iv):
-            errors.append("missing_iv")
-        if not rate_available(rec):
-            errors.append("missing_rate")
-        if not carry_available(rec):
-            errors.append("missing_carry")
-        if not errors:
+        from .volatility_surface import resolve
+        mark = resolve(rec,pos.strike,expiration,pos.option_type,as_of) if rec and not errors else None
+        if not mark:
+            if strict or not rec or rec.status != "valid" or not positive(rec.atm_iv):
+                errors.append("missing_iv")
+            if not rate_available(rec):
+                errors.append("missing_rate")
+            if not carry_available(rec):
+                errors.append("missing_carry")
+            if not errors:
+                mark = dict(mark_method="local_bsm_atm_proxy", confidence="low", iv_used=rec.atm_iv,
+                            rate_used=rec.risk_free_rate, carry_used=rec.implied_carry,
+                            source_expirations=[rec.expiration] if rec.expiration else [],quote_quality="proxy")
+                errors.append("atm_proxy")
+        if mark:
             t = year_fraction(as_of, expiration)
-            g = bsm_greeks(spot, pos.strike, t, rec.risk_free_rate, rec.implied_carry, rec.atm_iv, pos.option_type)
+            fields.update(mark)
+            g = bsm_greeks(spot,pos.strike,t,mark["rate_used"],mark["carry_used"],mark["iv_used"],pos.option_type)
+            price = mark.get("mark_price",g["price"])
             units = pos.quantity * multiplier
-            fields.update(mark_price=g["price"], market_value_usd=units * g["price"],
+            fields.update(mark_price=price, market_value_usd=units * price,
                           delta_usd=units * g["delta"] * spot, gamma_1pct_usd=.5 * units * g["gamma"] * (.01 * spot)**2,
                           vega_usd=units * g["vega"], theta_daily_usd=units * g["theta"])
     if fields["mark_price"] is not None and pos.avg_cost is not None:
@@ -117,18 +133,24 @@ def tail_hedge(rec, beta_delta, gross, as_of):
         return None, "missing_put_quote"
     p = min(puts, key=lambda c: abs(c.delta - settings.TARGET_PUT_DELTA))
     spot, rate, q = rec.underlying_price, rec.risk_free_rate, rec.implied_carry
-    g = bsm_greeks(spot, p.strike, year_fraction(as_of, expiry), rate, q, p.iv, "put")
+    from .volatility_surface import resolve
+    observed = resolve(rec,p.strike,expiry,"put",as_of)
+    if not observed or observed["mark_method"] != "market_quote":
+        return None, "missing_put_quote"
+    iv, premium = observed["iv_used"], observed["mark_price"]
+    rate, q = observed["rate_used"], observed["carry_used"]
+    g = bsm_greeks(spot,p.strike,year_fraction(as_of,expiry),rate,q,iv,"put")
     size = -g["delta"] * 100 * spot
     if size <= 0 or not positive(g["price"]):
         return None, "missing_put_quote"
     full, tail = math.ceil(beta_delta / size), math.ceil(beta_delta * .35 / size)
-    cost = tail * 100 * g["price"]
+    cost = tail * 100 * premium
     gain = None
     if rec.dte > 5:
-        shocked = bsm_greeks(.90 * spot, p.strike, (rec.dte - 5) / 365, rate, q, p.iv + .06, "put")
-        gain = round(tail * 100 * (shocked["price"] - g["price"]), 2)
+        shocked = bsm_greeks(.90 * spot, p.strike, (rec.dte - 5) / 365, rate, q, iv + .06, "put")
+        gain = round(tail * 100 * (shocked["price"] - premium), 2)
     return dict(benchmark=rec.symbol, benchmark_spot=round(spot, 2), expiration=rec.expiration,
-                dte=rec.dte, put_25d_strike=p.strike, put_25d_iv_pct=round(p.iv * 100, 2),
-                est_put_price=round(g["price"], 2), put_delta=g["delta"], contracts_tail_35pct=tail,
+                dte=rec.dte, put_25d_strike=p.strike, put_25d_iv_pct=round(iv * 100, 2),
+                est_put_price=round(premium, 2), put_delta=g["delta"], contracts_tail_35pct=tail,
                 cost_tail_35pct_usd=round(cost, 2), cost_pct_of_exposure=round(cost / gross * 100, 2) if gross else None,
-                contracts_full_delta=full, est_gain_on_10pct_crash_usd=gain, method="local_bsm"), None
+                contracts_full_delta=full, est_gain_on_10pct_crash_usd=gain, method="market_quote"), None

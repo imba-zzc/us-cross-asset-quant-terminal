@@ -252,7 +252,7 @@ export const ConstituentAuditTable: React.FC<ConstituentAuditTableProps> = ({
                             title={row.share_calibration}
                             className="px-1 py-0.2 rounded text-[9px] bg-sky-100 dark:bg-sky-950/70 text-sky-800 dark:text-sky-300 border border-sky-300 dark:border-sky-800"
                           >
-                            {row.share_calibration.startsWith('adr_') ? 'ADR' : 'CAL'}
+                            {t('待核实','UNVERIFIED')}
                           </span>
                         )}
                       </div>
@@ -299,6 +299,9 @@ export const ConstituentAuditTable: React.FC<ConstituentAuditTableProps> = ({
                     <td className="py-2 px-2.5 text-right whitespace-nowrap">
                       <div className="text-[10px] text-slate-600 dark:text-slate-400">
                         {row.latest_period_end || 'N/A'}
+                        <div title={JSON.stringify(row.filing_audit,null,2)} className="text-sky-500 text-[10px] cursor-help">
+                          {t('申报','Filed')} {row.latest_filed || 'N/A'}
+                        </div>
                       </div>
                       <a
                         href={`https://www.sec.gov/edgar/browse/?CIK=${row.cik}`}

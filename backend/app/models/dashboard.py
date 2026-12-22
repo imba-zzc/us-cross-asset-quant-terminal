@@ -31,7 +31,17 @@ class OptionContractSummary(BaseModel):
     selection_method: Literal["interpolated", "nearest", "none"] = "none"
     source_contracts: List[ContractDetail] = Field(default_factory=list)
 
+class Chain(BaseModel):
+    expiration: str
+    forward: float
+    rate: float
+    carry: float
+    quality: str = "filtered_nbbo_local_bsm"
+    quotes: List[ContractDetail]
+
+
 class TickerSkewRecord(BaseModel):
+    chains: List[Chain] = Field(default_factory=list, exclude=True)
     symbol: str
     valuation_date: str
 

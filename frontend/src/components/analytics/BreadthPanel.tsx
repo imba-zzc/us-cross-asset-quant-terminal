@@ -38,13 +38,14 @@ export const BreadthPanel: React.FC = () => {
       .then((res) => {
         if (!controller.signal.aborted) setData(res);
       })
-      .catch(() => {})
+      .catch(() => { if (!controller.signal.aborted) setData(null); })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
   }, [lookback, options.revision]);
 
+  const last = data?.breadth_series[data.breadth_series.length-1];
   const heatColor = (val?: number | null) => {
     if (val == null) return 'border-terminal-border bg-slate-50 dark:bg-[#0b111e]';
     if (val >= 75) return 'border-rose-400/70 bg-rose-50/70 dark:bg-rose-950/25';
@@ -55,6 +56,22 @@ export const BreadthPanel: React.FC = () => {
 
   return (
     <div className="space-y-5 font-mono">
+      <section className="terminal-panel rounded-xl p-4 text-xs space-y-2">
+        <h2 className="font-bold text-sky-500" title={t('历史百分位计算低于当前值的比例，并列计一半。个股评分切换不影响广度。','Historical Percentile counts lower prior values and half of ties. Ticker scoring does not affect breadth.')}>
+          {t('市场恐慌广度 · 历史百分位','Market Fear Breadth · Historical Percentile')}
+        </h2>
+        {data && <p className="text-slate-500">{t('仅使用此前有效交易日','Prior valid sessions only')} · {data.window_days}d · n ≥ {data.min_history}
+          {' · '}{t('高偏度门槛','High skew')} ≥ {data.high_threshold} · {t('最低覆盖率','Min coverage')} {100*data.min_coverage}%</p>}
+        {last && <>
+          <div>{t('股票池 / 有效 / 合格 / 排除','Universe / valid / eligible / excluded')} {last.universe_size} / {last.valid_count} / {last.eligible_count} / {last.excluded_count}
+            {' · '}{t('覆盖率','Coverage')} {last.coverage_ratio == null ? 'N/A' : (last.coverage_ratio*100).toFixed(1)+'%'}
+            {' · '}{t('IV 合格','IV eligible')} {last.metrics.iv.eligible_count} · {t('期限合格','Term eligible')} {last.metrics.term.eligible_count}</div>
+          <div className="text-amber-500">{Object.entries(last.exclusion_reasons).map(([key,n]) =>
+            (isZh ? ({missing:'缺失',invalid_or_missing_metric:'指标缺失或无效',insufficient_history:'历史不足'} as Record<string,string>)[key] : key.replaceAll('_',' '))+' '+n).join(' · ')}</div>
+          <div>{t('原始偏度中位数','Median raw skew')} {last.median_skew_vol ?? 'N/A'} · {t('历史百分位中位数','Median percentile')} {last.median_historical_skew_percentile ?? 'N/A'}
+            {' · '}{t('低偏度 %','Low skew %')} {last.low_skew_pct ?? 'N/A'} · Z % {last.skew_z_pct ?? 'N/A'} · MAD Z % {last.robust_z_pct ?? 'N/A'}</div>
+        </>}
+      </section>
       {/* Sector Aggregation Heatmap */}
       <section className="rounded-xl terminal-panel p-5">
         <div className="flex items-center justify-between pb-3 mb-4 border-b border-terminal-border">
@@ -77,7 +94,7 @@ export const BreadthPanel: React.FC = () => {
             <div
               key={sec.sector_id}
               className={`p-3.5 rounded-lg border transition-all flex flex-col justify-between ${heatColor(
-                sec.median_skew_score
+                sec.high_skew_pct == null ? null : sec.median_skew_score
               )}`}
             >
               <div>
@@ -86,19 +103,19 @@ export const BreadthPanel: React.FC = () => {
                     {localizeSector(sec.sector_id, locale, sec.label)}
                   </span>
                   <span className="text-[11px] px-1.5 py-0.5 rounded bg-white/80 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-terminal-border">
-                    {sec.valid_count}/{sec.total_count}
+                    {sec.eligible_count}/{sec.total_count}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 text-center py-2 rounded bg-white/75 dark:bg-[#070c17]/80 border border-slate-200/70 dark:border-slate-800/70">
                   <div>
-                    <div className="text-[10px] text-slate-500">{t('中位偏度', 'MED SKEW')}</div>
+                    <div className="text-[10px] text-slate-500">{t('偏度历史分位', 'SKEW PCTL')}</div>
                     <div className="text-base font-bold text-slate-900 dark:text-white">
                       {sec.median_skew_score != null ? Math.round(sec.median_skew_score) : 'N/A'}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-slate-500">{t('中位 IVR', 'MED IVR')}</div>
+                    <div className="text-[10px] text-slate-500">{t('IV 历史分位', 'IV PCTL')}</div>
                     <div className="text-base font-bold text-amber-600 dark:text-amber-400">
                       {sec.median_iv_rank != null ? Math.round(sec.median_iv_rank) : 'N/A'}
                     </div>
@@ -107,7 +124,7 @@ export const BreadthPanel: React.FC = () => {
                     <div className="text-[10px] text-slate-500">{t('中位 VRP', 'MED VRP')}</div>
                     <div
                       className={`text-base font-bold ${
-                        (sec.median_vrp_vol ?? 0) >= 0
+                        sec.median_vrp_vol == null ? 'text-slate-500' : sec.median_vrp_vol >= 0
                           ? 'text-emerald-600 dark:text-emerald-400'
                           : 'text-rose-600 dark:text-rose-400'
                       }`}
@@ -120,9 +137,9 @@ export const BreadthPanel: React.FC = () => {
                 </div>
 
                 <div className="mt-2 flex flex-wrap justify-between text-[11px] text-slate-600 dark:text-slate-400">
-                  <span>{t('高偏度:', 'High Skew:')} {sec.high_skew_pct != null ? `${sec.high_skew_pct}%` : 'N/A'}</span>
-                  <span>{t('倒挂:', 'BWD:')} {sec.backwardation_pct != null ? `${sec.backwardation_pct}%` : 'N/A'}</span>
-                  <span>{t('跃迁:', 'Shifts:')} {sec.regime_shift_count}</span>
+                  <span>{t('高偏度', 'High Skew')} {sec.high_skew_pct != null ? `${sec.high_skew_pct}%` : 'N/A'}</span>
+                  <span>{t('倒挂', 'BWD')} {sec.backwardation_pct != null ? `${sec.backwardation_pct}%` : 'N/A'}</span>
+                  <span>{t('高偏度切换', 'High skew shifts')} {sec.regime_shift_count ?? 'N/A'} · n={sec.shift_samples}</span>
                 </div>
               </div>
 
@@ -158,7 +175,7 @@ export const BreadthPanel: React.FC = () => {
             <p className="text-xs text-slate-500 mt-1">
               {t(
                 '追踪股票池中处于高看跌偏度、高 IV 分位或期限结构倒挂的标的占比，并与 SPY 价格叠加对照。',
-                'Tracks % of universe tickers in High Put Skew, High IV Rank, or Term Backwardation against SPY price.'
+                'Tracks % of universe tickers in High Put Skew, High historical IV percentile, or Term Backwardation against SPY price.'
               )}
             </p>
           </div>
@@ -277,7 +294,7 @@ export const BreadthPanel: React.FC = () => {
                     fill="#ec4899"
                     fillOpacity={0.18}
                     strokeWidth={2}
-                    connectNulls
+                    connectNulls={false}
                     isAnimationActive={false}
                   />
                 )}
@@ -291,7 +308,7 @@ export const BreadthPanel: React.FC = () => {
                     fill="#f59e0b"
                     fillOpacity={0.16}
                     strokeWidth={2}
-                    connectNulls
+                    connectNulls={false}
                     isAnimationActive={false}
                   />
                 )}
@@ -303,7 +320,7 @@ export const BreadthPanel: React.FC = () => {
                   stroke={isDark ? '#38bdf8' : '#0284c7'}
                   strokeWidth={2}
                   dot={false}
-                  connectNulls
+                  connectNulls={false}
                   isAnimationActive={false}
                 />
               </ComposedChart>

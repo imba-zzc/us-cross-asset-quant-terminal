@@ -136,7 +136,7 @@ export const CdsMethodologyModal: React.FC<CdsMethodologyModalProps> = ({
                     <strong className="text-slate-900 dark:text-slate-200">直接利差报价</strong>：当交易商直接披露运行利差（<code>Spread-Leg 1</code>）时直接采信并作为方向校准锚。
                   </li>
                   <li>
-                    <strong className="text-slate-900 dark:text-slate-200">UFRO 反推平价利差</strong>：针对仅报前期费用的成交（含 DTCC 对 <code>$5,000,000+</code> 大宗封顶按同比例缩放的记录），采用 ISDA 恒定违约强度模型（季度 IMM 日历、ACT/360 应计、T+1 生效、T+3 结算、40% 高级回收率）反演平价利差；经 900+ 笔双重披露成交校准，中位误差 &lt; 0.3 bps。
+                    <strong className="text-slate-900 dark:text-slate-200">UFRO 反推平价利差</strong>：针对仅报前期费用的成交（含 DTCC 对 <code>$5,000,000+</code> 大宗封顶按同比例缩放的记录），采用 ISDA 恒定违约强度模型（季度 IMM 日历、ACT/360 应计、T+1 生效、T+3 结算、40% 高级回收率）反演平价利差。方向不明时只用当日或此前未过期的直接利差锚点。缺少可用锚点且双向均可行时保留候选，结果为 N/A。
                   </li>
                   <li>
                     <strong className="text-slate-900 dark:text-slate-200">5 年期隐含违约概率</strong>：{' '}
@@ -165,8 +165,7 @@ export const CdsMethodologyModal: React.FC<CdsMethodologyModalProps> = ({
                     upfront-only prints, dirty upfront (scaled consistently by DTCC even on{' '}
                     <code>$5,000,000+</code> capped blocks) is inverted using the ISDA flat-hazard-rate
                     model (quarterly IMM schedule, ACT/360 accrued from previous IMM date, T+1 step-in,
-                    T+3 cash settlement, 40% senior recovery). Calibrated against 900+ dual-reported
-                    DTCC trades to &lt; 0.3 bps median error.
+                    T+3 cash settlement, 40% senior recovery). Unsigned amounts use only same-day or earlier unexpired direct anchors. Ambiguous pairs without an anchor remain N/A.
                   </li>
                   <li>
                     <strong className="text-slate-900 dark:text-slate-200">5Y Implied Default Probability</strong>:{' '}

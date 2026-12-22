@@ -1,5 +1,6 @@
 from __future__ import annotations
 import datetime
+import json
 from typing import Dict, List, Optional, Sequence
 from sqlalchemy import func
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -9,7 +10,14 @@ from .models import IndexConstituentSnapshotDB, IndexValuationSeriesDB
 from ..models.valuation import ConstituentSnapshot, IndexValuationPoint
 
 
-def upsert_index_valuation_series(db: Session, points: Sequence[IndexValuationPoint]) -> int:
+def _finish(db, commit):
+    if commit:
+        db.commit()
+    else:
+        db.flush()
+
+
+def upsert_index_valuation_series(db: Session, points: Sequence[IndexValuationPoint], *, commit=True) -> int:
     """
     Bulk-upserts weekly historical index valuation points into `index_valuation_series`.
     Strictly preserves None for unavailable metrics (never coerces N/A to 0).
@@ -92,7 +100,7 @@ def upsert_index_valuation_series(db: Session, points: Sequence[IndexValuationPo
                 },
             )
             db.execute(stmt)
-        db.commit()
+        _finish(db, commit)
         return len(rows)
 
     for r in rows:
@@ -110,7 +118,7 @@ def upsert_index_valuation_series(db: Session, points: Sequence[IndexValuationPo
                 setattr(existing, k, v)
         else:
             db.add(IndexValuationSeriesDB(**r))
-    db.commit()
+    _finish(db, commit)
     return len(rows)
 
 
@@ -118,6 +126,7 @@ def replace_index_constituent_snapshots(
     db: Session,
     index_id: str,
     snapshots: Sequence[ConstituentSnapshot],
+    *, commit=True,
 ) -> int:
     """Replaces the latest constituent roster snapshots for an index cleanly."""
     idx = index_id.upper()
@@ -126,7 +135,7 @@ def replace_index_constituent_snapshots(
     ).delete(synchronize_session=False)
 
     if not snapshots:
-        db.commit()
+        _finish(db, commit)
         return 0
 
     now = datetime.datetime.now(datetime.timezone.utc)
@@ -161,6 +170,7 @@ def replace_index_constituent_snapshots(
                 p_fcf=snap.p_fcf,
                 fcf_yield_pct=snap.fcf_yield_pct,
                 latest_period_end=snap.latest_period_end,
+                filing_audit_json=json.dumps(snap.filing_audit),
                 latest_filed=snap.latest_filed,
                 reporting_currency=snap.reporting_currency,
                 share_calibration=snap.share_calibration,
@@ -170,7 +180,7 @@ def replace_index_constituent_snapshots(
         )
 
     db.bulk_save_objects(objs)
-    db.commit()
+    _finish(db, commit)
     return len(objs)
 
 
@@ -258,6 +268,7 @@ def get_index_constituent_snapshots(
             p_fcf=r.p_fcf,
             fcf_yield_pct=r.fcf_yield_pct,
             latest_period_end=r.latest_period_end,
+            filing_audit=json.loads(r.filing_audit_json or "{}"),
             latest_filed=r.latest_filed,
             reporting_currency=r.reporting_currency or "USD",
             share_calibration=r.share_calibration or "sec_as_filed",
@@ -280,3 +291,34 @@ def get_valuation_latest_updated_at(db: Session) -> Optional[str]:
 
 def get_valuation_latest_obs_date(db: Session) -> Optional[str]:
     return db.query(func.max(IndexValuationSeriesDB.obs_date)).scalar()
+
+def archive_bundle(db, bundle, years):
+    import zlib
+    from .models import ResearchInputDB
+    # Store small independent chunks to avoid materializing the whole universe in JSON.
+    manifest = {"years": years, "keys": {}}
+    for group in ("holdings_by_index","benchmarks","prices_by_ticker","fundamentals_by_cik","fx_rates"):
+        manifest["keys"][group] = sorted(bundle[group])
+        for key, item in bundle[group].items():
+            raw = json.dumps(item,default=lambda o:o.model_dump(),allow_nan=False,separators=(",",":"))
+            db.merge(ResearchInputDB(name=f"{group}/{key}",payload=zlib.compress(raw.encode())))
+    db.merge(ResearchInputDB(name="filings-v2",payload=json.dumps(manifest,sort_keys=True).encode()))
+
+
+def restore_bundle(db, manifest):
+    import zlib
+    from .models import ResearchInputDB
+    from ..models.valuation import CompanyFundamentals, StockPriceHistory, IndexConstituentHolding
+    restored = {}
+    for group, keys in manifest["keys"].items():
+        restored[group] = {}
+        for key in keys:
+            raw = zlib.decompress(db.get(ResearchInputDB,f"{group}/{key}").payload)
+            if group == "holdings_by_index":
+                item = [IndexConstituentHolding.model_validate(h) for h in json.loads(raw)]
+            elif group == "fundamentals_by_cik":
+                item = CompanyFundamentals.model_validate_json(raw)
+            else:
+                item = StockPriceHistory.model_validate_json(raw)
+            restored[group][key] = item
+    return restored

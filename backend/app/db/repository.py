@@ -24,6 +24,22 @@ def _is_not_mock_filter():
     return ~OptionSkewRecordDB.provider.startswith(MOCK_PROVIDER_PREFIX)
 
 
+def encode_chains(chains):
+    import zlib
+    return zlib.compress(json.dumps([c.model_dump() for c in chains], allow_nan=False,
+                                    separators=(",", ":")).encode()) if chains else None
+
+
+def decode_chains(blob):
+    import zlib
+    from ..models.dashboard import Chain
+    try:
+        return [Chain.model_validate(c) for c in json.loads(zlib.decompress(blob))] if blob else []
+    except (ValueError, TypeError, zlib.error):
+        logger.warning("Unreadable option chain cache, repair needed")
+        return []
+
+
 def record_to_db(r: TickerSkewRecord) -> OptionSkewRecordDB:
     return OptionSkewRecordDB(
         symbol=r.symbol,
@@ -63,6 +79,7 @@ def record_to_db(r: TickerSkewRecord) -> OptionSkewRecordDB:
         put_volume=r.put_volume,
         call_volume=r.call_volume,
         put_call_volume_ratio=r.put_call_volume_ratio,
+        chains_v2=encode_chains(r.chains) if not r.provider.startswith(MOCK_PROVIDER_PREFIX) else None,
         smile_points_json=json.dumps([p.model_dump() for p in r.smile_points]) if r.smile_points and r.smile_source != "3pt_anchor" else None,
         iv_method=r.iv_method,
         delta_method=r.delta_method,
@@ -202,6 +219,10 @@ def upsert_records(db: Session, records: List[TickerSkewRecord], *, only_missing
             if (existing.status == db_item.status == "valid"
                     and all(getattr(existing, k) == getattr(db_item, k) for k in (
                         "expiration", "underlying_price", "risk_free_rate", "implied_carry", "atm_iv"))):
+                if existing.provider == db_item.provider and existing.chains_v2:
+                    merged = {c.expiration:c for c in decode_chains(existing.chains_v2)}
+                    merged.update({c.expiration:c for c in rec.chains})
+                    db_item.chains_v2 = encode_chains(list(merged.values()))
                 if valid_term(existing) and not valid_term(db_item):
                     for k in ("iv_90d", "term_slope_30_90", "term_expiration", "term_dte"):
                         setattr(db_item, k, getattr(existing, k))
@@ -243,6 +264,7 @@ def upsert_records(db: Session, records: List[TickerSkewRecord], *, only_missing
             existing.put_volume = db_item.put_volume
             existing.call_volume = db_item.call_volume
             existing.put_call_volume_ratio = db_item.put_call_volume_ratio
+            existing.chains_v2 = db_item.chains_v2
             existing.smile_points_json = db_item.smile_points_json
             existing.status = db_item.status
             existing.warnings = db_item.warnings
@@ -305,7 +327,11 @@ def get_record_for_symbol_date(
     if exclude_mock:
         q = q.filter(_is_not_mock_filter())
     row = q.first()
-    return score_book(db).apply(db_to_record(row)) if row else None
+    if not row:
+        return None
+    record = score_book(db).apply(db_to_record(row))
+    record.chains = decode_chains(row.chains_v2)
+    return record
 
 
 def get_symbol_history(

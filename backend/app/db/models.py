@@ -1,7 +1,7 @@
 from __future__ import annotations
 import datetime
 from sqlalchemy import (
-    Column,
+    Column, LargeBinary,
     Integer,
     String,
     Float,
@@ -68,6 +68,7 @@ class OptionSkewRecordDB(Base):
     put_volume = Column(Integer, nullable=True)
     call_volume = Column(Integer, nullable=True)
     put_call_volume_ratio = Column(Float, nullable=True)
+    chains_v2 = Column(LargeBinary, nullable=True)
     smile_points_json = Column(Text, nullable=True)
 
     iv_method = Column(String(32), nullable=False, default="local_bsm")
@@ -93,7 +94,10 @@ class OptionSkewRecordDB(Base):
 
 
 class CdsSpreadRecordDB(Base):
-    __tablename__ = "cds_spread_records"
+    __tablename__ = "cds_spread_records_v2"
+    direct_anchor_bps = Column(Float)
+    resolution_json = Column(Text)
+    tape_json = Column(Text)
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     symbol = Column(String(24), nullable=False, index=True)
@@ -138,7 +142,7 @@ class CdsSpreadRecordDB(Base):
 
     __table_args__ = (
         UniqueConstraint("symbol", "trade_date", name="uq_cds_symbol_trade_date"),
-        Index("idx_cds_date_symbol", "trade_date", "symbol"),
+        Index("idx_cds_v2_date_symbol", "trade_date", "symbol"),
     )
 
 
@@ -261,13 +265,20 @@ class CalendarEventDB(Base):
     )
 
 
+class ResearchInputDB(Base):
+    """Compressed normalized inputs for the latest valuation refresh and replay checkpoints."""
+    __tablename__ = "research_inputs_v2"
+    name = Column(String, primary_key=True)
+    payload = Column(LargeBinary, nullable=False)
+
+
 class IndexValuationSeriesDB(Base):
     """
     Persisted weekly historical valuation multiples and aggregate fundamentals for
     Nasdaq 100 (NDX), S&P 500 (SPX), and Dow Jones 30 (DJI), derived strictly from
     real U.S. SEC EDGAR XBRL filings + official ETF constituents + historical market prices.
     """
-    __tablename__ = "index_valuation_series"
+    __tablename__ = "index_valuation_series_v2"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     index_id = Column(String(12), nullable=False, index=True)  # NDX | SPX | DJI
@@ -306,7 +317,7 @@ class IndexValuationSeriesDB(Base):
 
     __table_args__ = (
         UniqueConstraint("index_id", "basis", "obs_date", name="uq_index_val_series_key"),
-        Index("idx_index_val_lookup", "index_id", "basis", "obs_date"),
+        Index("idx_index_val_lookup_v2", "index_id", "basis", "obs_date"),
     )
 
 
@@ -314,7 +325,7 @@ class IndexConstituentSnapshotDB(Base):
     """
     Latest auditable per-constituent SEC EDGAR XBRL & valuation snapshot for NDX, SPX, and DJI.
     """
-    __tablename__ = "index_constituent_snapshots"
+    __tablename__ = "index_constituent_snapshots_v2"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     index_id = Column(String(12), nullable=False, index=True)  # NDX | SPX | DJI
@@ -344,6 +355,7 @@ class IndexConstituentSnapshotDB(Base):
     fcf_yield_pct = Column(Float, nullable=True)
 
     latest_period_end = Column(String(10), nullable=True)
+    filing_audit_json = Column(Text, nullable=True)
     latest_filed = Column(String(10), nullable=True)
     reporting_currency = Column(String(8), nullable=False, default="USD")
     share_calibration = Column(String(64), nullable=False, default="sec_as_filed")
@@ -352,7 +364,7 @@ class IndexConstituentSnapshotDB(Base):
 
     __table_args__ = (
         UniqueConstraint("index_id", "cik", name="uq_index_constituent_key"),
-        Index("idx_index_constituent_weight", "index_id", "etf_weight_pct"),
+        Index("idx_index_constituent_weight_v2", "index_id", "etf_weight_pct"),
     )
 
 

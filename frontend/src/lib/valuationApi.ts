@@ -11,10 +11,11 @@ const BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 export async function fetchValuationDashboard(
   years: number = 5,
   basis: ValuationBasis = 'ex_financials',
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  mode: 'point_in_time'|'restated' = 'point_in_time'
 ): Promise<ValuationDashboardResponse> {
   const params = new URLSearchParams({
-    years: String(years),
+    years: String(years), mode,
     basis,
   });
   const res = await fetch(`${BASE_URL}/api/valuation/dashboard?${params.toString()}`, {
@@ -78,10 +79,11 @@ export async function fetchValuationRefreshStatus(): Promise<ValuationRefreshSta
 export function getValuationExportUrl(
   years: number = 5,
   basis: ValuationBasis = 'ex_financials',
-  indexId: string = 'ALL'
+  indexId: string = 'ALL',
+  mode = 'point_in_time'
 ): string {
   const params = new URLSearchParams({
-    years: String(years),
+    years: String(years), mode,
     basis,
     index_id: indexId,
   });

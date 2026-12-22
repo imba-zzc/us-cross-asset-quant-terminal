@@ -3,12 +3,15 @@ import csv
 import datetime
 import io
 import logging
+import math
 import statistics
 import urllib.error
 import urllib.request
 import zipfile
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
+import json
+from ..config import settings
 from pathlib import Path
 from typing import Dict, Iterable, Iterator, List, Optional, Tuple
 
@@ -44,6 +47,16 @@ class _RawCdsTrade:
     platform: Optional[str]
     cleared: Optional[str]
     data_source: str
+
+
+def resolve_causal_anchor(anchors, target_date, max_age_days):
+    eligible = [(d, v) for d, v in anchors if d <= target_date and 5 <= v <= 10000]
+    if not eligible:
+        return None, None, None
+    day = max(d for d, _ in eligible)
+    age = (target_date - day).days
+    value = statistics.median(v for d, v in eligible if d == day)
+    return day.isoformat(), age, value if age <= max_age_days else None
 
 
 class DtccCdsProvider:
@@ -177,14 +190,15 @@ class DtccCdsProvider:
         if not cleaned:
             return None
         try:
-            return float(cleaned)
+            value = float(cleaned)
+            return value if math.isfinite(value) else None
         except ValueError:
             return None
 
     def _get_risk_free_rate(self, trade_date_str: str) -> Tuple[float, str]:
         try:
             obs = self.treasury_provider.get_rate(trade_date_str, tenor="5Y")
-            if obs and obs.rate > 0:
+            if obs and obs.valuation_date <= trade_date_str and math.isfinite(obs.rate):
                 return obs.rate, obs.source
         except Exception as e:
             logger.debug("Treasury 5Y lookup failed for %s: %s", trade_date_str, e)
@@ -195,6 +209,10 @@ class DtccCdsProvider:
     ) -> List[_RawCdsTrade]:
         trades: List[_RawCdsTrade] = []
         for row in rows:
+            # Treat the public tape date as the earliest possible disclosure day.
+            published = row.get("Dissemination Timestamp") or row.get("Dissemination timestamp")
+            if published and published[:10] > trade_date.isoformat():
+                continue
             if (row.get("Action type") or "").strip() != "NEWT":
                 continue
             if (row.get("Event type") or "").strip() != "TRAD":
@@ -300,6 +318,10 @@ class DtccCdsProvider:
         """Parses 5Y on-the-run CDX.NA.IG and CDX.NA.HY benchmark trades from DTCC CFTC Credits."""
         trades: List[_RawCdsTrade] = []
         for row in rows:
+            # Treat the public tape date as the earliest possible disclosure day.
+            published = row.get("Dissemination Timestamp") or row.get("Dissemination timestamp")
+            if published and published[:10] > trade_date.isoformat():
+                continue
             if (row.get("Action type") or "").strip() != "NEWT":
                 continue
             if (row.get("Event type") or "").strip() != "TRAD":
@@ -415,47 +437,38 @@ class DtccCdsProvider:
         return all_trades
 
     @staticmethod
-    def _interpolate_anchor(
-        anchors: List[Tuple[datetime.date, float]], target_date: datetime.date
-    ) -> Optional[float]:
-        """Linearly interpolates nearest direct-spread anchor (in bps) around target_date."""
-        if not anchors:
-            return None
-        if len(anchors) == 1:
-            return anchors[0][1]
-        if target_date <= anchors[0][0]:
-            return anchors[0][1]
-        if target_date >= anchors[-1][0]:
-            return anchors[-1][1]
-        for i in range(len(anchors) - 1):
-            d0, v0 = anchors[i]
-            d1, v1 = anchors[i + 1]
-            if d0 <= target_date <= d1:
-                span = (d1 - d0).days
-                if span <= 0:
-                    return v0
-                w = (target_date - d0).days / span
-                return v0 + w * (v1 - v0)
-        return anchors[-1][1]
+    def encode_tapes(trades):
+        tapes = defaultdict(list)
+        for t in sorted(trades, key=repr):
+            tapes[t.symbol, t.trade_date.isoformat()].append(asdict(t))
+        return {k: json.dumps(v, default=str) for k, v in tapes.items()}
+
+    @staticmethod
+    def decode_tape(payload):
+        for row in json.loads(payload):
+            for key in ("trade_date", "maturity_date"):
+                row[key] = datetime.date.fromisoformat(row[key])
+            yield _RawCdsTrade(**row)
 
     def resolve_daily_observations(
         self,
         raw_trades: List[_RawCdsTrade],
         historical_anchors: Optional[Dict[str, List[Tuple[datetime.date, float]]]] = None,
+        saved_rates=None,
     ) -> List[CdsDailyObservation]:
         """
         Aggregates raw DTCC trades across a window of dates into auditable daily 5Y CDS observations.
         Uses temporal direct-spread anchors (combining current batch + historical DB anchors)
-        to disambiguate unsigned DTCC UFRO payments with sub-basis-point accuracy under the ISDA CDS Standard Model.
+        to disambiguate unsigned DTCC UFRO payments without later dates or regime priors.
         """
         by_symbol_date: Dict[str, Dict[datetime.date, List[_RawCdsTrade]]] = defaultdict(
             lambda: defaultdict(list)
         )
-        for tr in raw_trades:
+        for tr in sorted(raw_trades, key=repr):
             by_symbol_date[tr.symbol][tr.trade_date].append(tr)
 
         # Cache risk-free rate per date
-        rf_cache: Dict[str, Tuple[float, str]] = {}
+        rf_cache: Dict[str, Tuple[float, str]] = dict(saved_rates or {})
 
         def get_rf(dt: datetime.date) -> Tuple[float, str]:
             ds = dt.isoformat()
@@ -465,7 +478,7 @@ class DtccCdsProvider:
 
         observations: List[CdsDailyObservation] = []
 
-        for symbol, date_buckets in by_symbol_date.items():
+        for symbol, date_buckets in sorted(by_symbol_date.items()):
             ent = self.entity_map.get(symbol)
             if not ent:
                 continue
@@ -476,12 +489,13 @@ class DtccCdsProvider:
                 direct_anchors_raw: Dict[datetime.date, List[float]] = defaultdict(list)
                 if historical_anchors and symbol in historical_anchors:
                     for h_dt, h_bps in historical_anchors[symbol]:
-                        direct_anchors_raw[h_dt].append(h_bps)
+                        if h_dt not in date_buckets:
+                            direct_anchors_raw[h_dt].append(h_bps)
                 for dt, trades in date_buckets.items():
                     for tr in trades:
                         if not (self.tenor_min_years <= tr.tenor_years <= self.tenor_max_years):
                             continue
-                        if tr.direct_spread_dec is not None:
+                        if tr.direct_spread_dec is not None and 5 <= tr.direct_spread_dec * 10000 <= 10000:
                             direct_anchors_raw[dt].append(tr.direct_spread_dec * 10000.0)
 
                 anchors = sorted(
@@ -494,7 +508,10 @@ class DtccCdsProvider:
             for dt in sorted(date_buckets.keys()):
                 day_trades = date_buckets[dt]
                 r_val, r_src = get_rf(dt)
-                anchor_bps = self._interpolate_anchor(anchors, dt)
+                anchor_date, anchor_age, anchor_bps = resolve_causal_anchor(anchors, dt, settings.CDS_ANCHOR_MAX_AGE_DAYS)
+                directions = []
+                audit = dict(anchor_date=anchor_date, anchor_age_days=anchor_age, anchor_bps=anchor_bps,
+                             direct_anchor_bps=anchor_bps if anchor_age == 0 else None)
 
                 # Primary benchmark bucket must remain 5Y [3.75, 5.75] (or 2.5Y-5.85Y fallback)
                 primary_pool = [t for t in day_trades if 2.5 <= t.tenor_years <= 5.85]
@@ -531,7 +548,7 @@ class DtccCdsProvider:
                 if tenor_label != "5Y":
                     warnings.append(f"fallback_tenor_{tenor_label}_no_5y_prints")
 
-                # Cache per-day inversion results for identical (maturity, coupon, rounded ratio)
+                # Cache per-day inversion results by exact maturity, coupon and upfront.
                 inv_cache: Dict[Tuple[datetime.date, float, float, str], Optional[float]] = {}
 
                 for tr in active_trades:
@@ -544,7 +561,7 @@ class DtccCdsProvider:
                         method = "direct_spread"
                         direct_cnt += 1
                     elif tr.clean_upfront_from_quote is not None:
-                        cu_key = (tr.maturity_date, tr.coupon_dec, round(tr.clean_upfront_from_quote, 5), "cu")
+                        cu_key = (tr.maturity_date, tr.coupon_dec, tr.clean_upfront_from_quote, "cu")
                         if cu_key not in inv_cache:
                             inv_cache[cu_key] = clean_upfront_to_par_spread(
                                 tr.clean_upfront_from_quote,
@@ -561,7 +578,7 @@ class DtccCdsProvider:
                             method = "isda_clean_upfront"
                             ufro_cnt += 1
                     elif tr.ufro_abs_ratio is not None:
-                        ratio_r = round(tr.ufro_abs_ratio, 5)
+                        ratio_r = tr.ufro_abs_ratio
                         k_pos = (tr.maturity_date, tr.coupon_dec, ratio_r, "pos")
                         k_neg = (tr.maturity_date, tr.coupon_dec, ratio_r, "neg")
                         if k_pos not in inv_cache:
@@ -591,14 +608,20 @@ class DtccCdsProvider:
                         elif sp_neg is not None and sp_pos is None:
                             chosen_dec = sp_neg
                         elif sp_pos is not None and sp_neg is not None:
-                            if ent.is_points_upfront:
-                                chosen_dec = sp_pos if ent.default_regime == "above_coupon" else sp_neg
-                            elif anchor_bps is not None:
+                            if anchor_bps is not None:
                                 d_pos = abs(sp_pos * 10000.0 - anchor_bps)
                                 d_neg = abs(sp_neg * 10000.0 - anchor_bps)
-                                chosen_dec = sp_pos if d_pos <= d_neg else sp_neg
-                            else:
-                                chosen_dec = sp_pos if ent.default_regime == "above_coupon" else sp_neg
+                                if d_pos != d_neg:
+                                    chosen_dec = sp_pos if d_pos < d_neg else sp_neg
+                        reason = ("single_feasible" if sp_pos is None or sp_neg is None else "nearest_direct")
+                        if chosen_dec is None:
+                            reason = ("no_anchor" if anchor_age is None else "expired_anchor" if anchor_bps is None
+                                      else "ambiguous_or_invalid")
+                            warnings.append(reason)
+                        directions.append(dict(id=tr.dissemination_id, reason=reason,
+                            positive_bps=sp_pos * 10000 if sp_pos is not None else None,
+                            negative_bps=sp_neg * 10000 if sp_neg is not None else None,
+                            chosen_bps=chosen_dec * 10000 if chosen_dec is not None else None))
 
                         if chosen_dec is not None:
                             sp_bps = chosen_dec * 10000.0
@@ -629,6 +652,12 @@ class DtccCdsProvider:
                             )
 
                 if not derived_spreads:
+                    observations.append(CdsDailyObservation(
+                        **audit, symbol=symbol, entity_name=ent.name, category=ent.category,
+                        trade_date=dt.isoformat(), status="unavailable", confidence="unavailable",
+                        directions=directions, warnings=warnings or ["no_valid_spread"],
+                        risk_free_rate=r_val, rate_source=r_src, recovery_rate=self.recovery_rate,
+                        data_source=active_trades[0].data_source))
                     continue
 
                 # Outlier robustness: if >= 4 prints, trim extreme prints > 35% away from median
@@ -645,7 +674,7 @@ class DtccCdsProvider:
                 # Representative maturity date & coupon
                 rep_mat = max(
                     {t.maturity_date for t in active_trades},
-                    key=lambda m: sum(1 for t in active_trades if t.maturity_date == m),
+                    key=lambda m: (sum(1 for t in active_trades if t.maturity_date == m), m),
                 )
                 rep_tenor = round((rep_mat - dt).days / 365.25, 2)
                 rep_coupon = round(statistics.median(t.coupon_dec * 10000.0 for t in active_trades), 1)
@@ -667,9 +696,6 @@ class DtccCdsProvider:
                     pricing_method = "direct_spread"
                 else:
                     pricing_method = "isda_upfront_implied"
-
-                if anchor_bps is None and direct_cnt == 0 and not ent.is_points_upfront:
-                    warnings.append("no_direct_spread_anchor_used_regime_prior")
 
                 pd_5y = implied_cumulative_default_prob(final_spread, 5.0, self.recovery_rate)
 
@@ -744,6 +770,9 @@ class DtccCdsProvider:
 
                 observations.append(
                     CdsDailyObservation(
+                        **audit, directions=directions,
+                        confidence=("low" if tenor_label != "5Y" or (ufro_cnt and "FALLBACK" in r_src)
+                                    else "medium" if ufro_cnt else "high"),
                         symbol=ent.symbol,
                         entity_name=ent.name,
                         category=ent.category,
@@ -766,7 +795,7 @@ class DtccCdsProvider:
                         direct_spread_count=direct_cnt,
                         upfront_implied_count=ufro_cnt,
                         pricing_method=pricing_method,
-                        risk_free_rate=round(r_val, 5),
+                        risk_free_rate=r_val,
                         rate_source=r_src,
                         recovery_rate=self.recovery_rate,
                         red_code=ent.red_code,

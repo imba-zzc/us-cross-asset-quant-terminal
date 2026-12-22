@@ -26,9 +26,10 @@ class ValuationRefreshRequest(BaseModel):
 def get_valuation_dashboard(
     years: int = Query(5, ge=0, le=10, description="Lookback window in years (0 = all cached up to 10Y)"),
     basis: str = Query("ex_financials", pattern="^(ex_financials|all)$", description="Cash-flow basis for PCF/FCF"),
+    mode: str = Query("point_in_time", pattern="^(point_in_time|restated)$"),
     db: Session = Depends(get_db),
 ):
-    return valuation_service.get_dashboard(db, years=years, basis=basis)
+    return valuation_service.get_dashboard(db, years=years, basis=basis, mode=mode)
 
 
 @router.get("/index/{index_id}/constituents", response_model=ValuationConstituentsResponse)
@@ -76,6 +77,7 @@ def get_valuation_refresh_status():
 def export_valuation_csv(
     years: int = Query(5, ge=0, le=10),
     basis: str = Query("ex_financials", pattern="^(ex_financials|all)$"),
+    mode: str = Query("point_in_time", pattern="^(point_in_time|restated)$"),
     index_id: str = Query("ALL", description="ALL | NDX | SPX | DJI"),
     db: Session = Depends(get_db),
 ):
@@ -84,13 +86,13 @@ def export_valuation_csv(
     if filter_ids and idx_norm not in ("NDX", "SPX", "DJI"):
         raise HTTPException(status_code=400, detail="index_id must be ALL, NDX, SPX, or DJI.")
 
-    dash = valuation_service.get_dashboard(db, years=years, basis=basis)
+    dash = valuation_service.get_dashboard(db, years=years, basis=basis, mode=mode)
     cutoff = None
     if years > 0 and dash.as_of_date:
         import datetime
         cutoff = (datetime.date.fromisoformat(dash.as_of_date) - datetime.timedelta(days=int(years * 365.25))).isoformat()
 
-    series_map = get_index_valuation_series_map(db, basis=basis, start_date=cutoff, index_ids=filter_ids)
+    series_map = get_index_valuation_series_map(db, basis=("restated_" if mode == "restated" else "")+basis, start_date=cutoff, index_ids=filter_ids)
 
     buf = io.StringIO()
     buf.write("\ufeff")
@@ -119,7 +121,7 @@ def export_valuation_csv(
         "covered_pb",
         "covered_pcf",
         "covered_fcf",
-        "weighting_method",
+        "weighting_method", "mode", "method_version", "survivorship_bias",
     ])
     for idx_key in ("NDX", "SPX", "DJI"):
         for pt in series_map.get(idx_key, []):
@@ -147,10 +149,10 @@ def export_valuation_csv(
                 pt.covered_pb,
                 pt.covered_pcf,
                 pt.covered_fcf,
-                pt.weighting_method,
+                pt.weighting_method, mode, dash.metadata.method_version, True,
             ])
 
-    filename = f"us_index_valuation_{idx_norm.lower()}_{basis}_{dash.as_of_date or 'latest'}.csv"
+    filename = f"us_index_valuation_{idx_norm.lower()}_{basis}_{mode}_{dash.as_of_date or 'latest'}.csv"
     return StreamingResponse(
         iter([buf.getvalue()]),
         media_type="text/csv; charset=utf-8",

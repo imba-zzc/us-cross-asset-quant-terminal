@@ -14,6 +14,8 @@ logger = logging.getLogger(__name__)
 
 def cds_obs_to_db(obs: CdsDailyObservation) -> CdsSpreadRecordDB:
     return CdsSpreadRecordDB(
+        direct_anchor_bps=obs.direct_anchor_bps,
+        resolution_json=obs.model_dump_json(include={"anchor_date", "anchor_age_days", "anchor_bps", "confidence", "directions"}),
         symbol=obs.symbol,
         entity_name=obs.entity_name,
         category=obs.category,
@@ -64,6 +66,8 @@ def db_to_cds_obs(row: CdsSpreadRecordDB, include_sample_trades: bool = True) ->
             logger.debug("Could not parse CDS sample_trades for %s %s: %s", row.symbol, row.trade_date, e)
 
     return CdsDailyObservation(
+        **json.loads(row.resolution_json or "{}"),
+        direct_anchor_bps=row.direct_anchor_bps,
         symbol=row.symbol,
         entity_name=row.entity_name,
         category=row.category,  # type: ignore[arg-type]
@@ -97,7 +101,7 @@ def db_to_cds_obs(row: CdsSpreadRecordDB, include_sample_trades: bool = True) ->
     )
 
 
-def upsert_cds_observations(db: Session, observations: List[CdsDailyObservation]) -> None:
+def upsert_cds_observations(db: Session, observations: List[CdsDailyObservation], tapes=None) -> None:
     if not observations:
         return
     for obs in observations:
@@ -107,7 +111,11 @@ def upsert_cds_observations(db: Session, observations: List[CdsDailyObservation]
             .first()
         )
         db_item = cds_obs_to_db(obs)
+        if tapes:
+            (existing or db_item).tape_json = tapes.get((obs.symbol, obs.trade_date))
         if existing:
+            existing.direct_anchor_bps = db_item.direct_anchor_bps
+            existing.resolution_json = db_item.resolution_json
             existing.entity_name = db_item.entity_name
             existing.category = db_item.category
             existing.par_spread_bps = db_item.par_spread_bps
@@ -192,12 +200,11 @@ def get_historical_direct_spread_anchors(
         db.query(
             CdsSpreadRecordDB.symbol,
             CdsSpreadRecordDB.trade_date,
-            CdsSpreadRecordDB.par_spread_bps,
+            CdsSpreadRecordDB.direct_anchor_bps,
         )
         .filter(
             CdsSpreadRecordDB.status == "valid",
-            CdsSpreadRecordDB.direct_spread_count > 0,
-            CdsSpreadRecordDB.par_spread_bps.isnot(None),
+            CdsSpreadRecordDB.direct_anchor_bps.isnot(None),
         )
         .order_by(CdsSpreadRecordDB.trade_date.asc())
         .all()

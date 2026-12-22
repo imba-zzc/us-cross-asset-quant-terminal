@@ -55,3 +55,44 @@ Run commands in the activated Python environment from `backend/`. Make a backup 
 | `python -m app.scripts.backfill_positioning --years 5` | Update CFTC, futures and fund data |
 
 Read the [recovery guide](methodology.md#eod-coverage-and-recovery) before using `--apply`. The database, download caches and repair journals stay under the local data directory.
+
+## Research response fields
+
+| Request | Interpretation |
+|---|---|
+| `GET /api/valuation/dashboard?mode=point_in_time` | Default. The alternative `mode=restated` uses the separate retrospective basis. Both include `metadata.mode`, `method_version` and `survivorship_bias`. CSV export accepts the same mode. The latest constituent audit is point-in-time only and includes `filing_audit`. |
+| `GET /api/cds/entity/ORCL/history` | Each day includes `mode=causal`, `direct_anchor_bps`, `anchor_date`, `anchor_age_days`, `anchor_bps`, `directions`, confidence, status and warnings. An expired anchor has a date but no usable value. |
+| `GET /api/analytics/cross-asset?symbol=ORCL&as_of_date=2025-05-02` | Optional evaluation date in Eastern time. Options stop at the prior session. `aligned_points` counts exact CDS/put pairs. `atm_aligned_points` counts separate CDS/ATM pairs. `cds_filled` labels display carry. |
+| `GET /api/analytics/breadth?as_of_date=2025-05-02` | Inclusive observation cutoff. Each daily row and sector has coverage counts and exclusion reasons. `metrics` splits denominators for skew, IV, term, Z and robust Z. Percentages can be null. Legacy sector median field names refer to historical percentiles in this endpoint. |
+| `GET /api/analytics/tri-pillar?as_of_date=2025-05-02` | Evaluation date in Eastern time. Delayed options stop at the prior session. Inspect `pillars`, indicator ages, `overall_coverage` (fraction), `valid_pillar_count`, `missing_pillars`, `stale_pillars`, `confidence` and `regime_clock`. Lag rows include `samples`. |
+| `GET /api/portfolio/risk?strict=true` | Disables ATM proxy. Each position includes `mark_method`, `iv_used` (decimal), date, confidence, warnings and available rate, carry, forward, quote and expiry inputs. Null dependent totals indicate incomplete coverage. |
+| `GET /api/analytics/data-health` | `storage.methods`, `legacy_excluded`, `legacy_quality` and `option_rows_without_chain` describe migration and refetch needs. |
+
+## Upgrading a local database
+
+Close other writers. From `backend` with the intended app root and SQLite URL configured, run the following before first launch for a verified timestamped backup. Both commands also accept an explicit `--db PATH`.
+
+```powershell
+python -m app.scripts.upgrade_integrity --dry-run
+python -m app.scripts.upgrade_integrity --apply
+```
+
+The default plan opens an existing file read-only. Apply uses the SQLite backup API before upgrading an old schema and verifies integrity. It keeps the original unversioned tables. The application also supports additive startup migration without the CLI backup. No routine reads use legacy aggregate spreads or valuation multiples. Restore a backup to a separate path with writers stopped and point the application at that path to inspect it.
+
+For old aggregate-only databases, repopulate from source. Match the desired historical window. Include extra early CDS days for the anchor horizon. Valid raw DTCC archives may be reused. SEC caches that discarded old revisions cannot be used. The following source refreshes may contact their respective providers.
+
+```powershell
+python -m app.scripts.backfill_valuation --years 10 --no-force-prices
+python -m app.scripts.backfill_cds --days 379 --force
+python -m app.scripts.repair_options --surfaces-only
+python -m app.scripts.repair_options --surfaces-only --apply --resume
+```
+
+For archived v2 inputs use offline replay after schema upgrade. The share filter in `filings-v2.1` requires rerunning valuation on any earlier `filings-v2` preview database. The underlying disclosure archive format is unchanged. The CLI uses the configured SQLite path. Dry run reports available inputs. Apply processes the most recent archived valuation bundle and each stored issuer tape with its recorded rate. Resume skips completed batches matching the input and settings signature. Omit resume to force the replay. A failed unit can be run again. Old option repair journals lacking the surface version are ignored. Portfolio and breadth are projections and need no stored score rewrite.
+
+```powershell
+python -m app.scripts.rebuild_integrity --dry-run
+python -m app.scripts.rebuild_integrity --apply --resume
+```
+
+Keep an independent backup before replay or a source refresh. Legacy aggregate-only inputs cannot be recovered by this offline command. Missing source disclosures, absent trade files, rejected quotes and unobserved IV wings remain unavailable.

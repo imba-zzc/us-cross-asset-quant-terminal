@@ -260,11 +260,11 @@ def test_index_valuation_cap_weighted_vs_dji_price_weighted_and_ex_financials():
             cik=cik,
             entity_name=ticker,
             is_financial_xbrl=False,
-            revenue_ttm=[FundamentalObservation(end_date="2025-09-30", value=20e9), FundamentalObservation(end_date="2026-09-30", value=20e9)],
-            net_income_ttm=[FundamentalObservation(end_date="2025-09-30", value=5e9), FundamentalObservation(end_date="2026-09-30", value=5e9)],
-            book_equity=[FundamentalObservation(end_date="2025-09-30", value=25e9), FundamentalObservation(end_date="2026-09-30", value=25e9)],
-            ocf_ttm=[FundamentalObservation(end_date="2025-09-30", value=8e9), FundamentalObservation(end_date="2026-09-30", value=8e9)],
-            capex_ttm=[FundamentalObservation(end_date="2025-09-30", value=3e9), FundamentalObservation(end_date="2026-09-30", value=3e9)],
+            revenue_ttm=[FundamentalObservation(end_date="2025-09-30", filed_date="2025-10-30", value=20e9), FundamentalObservation(end_date="2026-09-30", filed_date="2026-10-30", value=20e9)],
+            net_income_ttm=[FundamentalObservation(end_date="2025-09-30", filed_date="2025-10-30", value=5e9), FundamentalObservation(end_date="2026-09-30", filed_date="2026-10-30", value=5e9)],
+            book_equity=[FundamentalObservation(end_date="2025-09-30", filed_date="2025-10-30", value=25e9), FundamentalObservation(end_date="2026-09-30", filed_date="2026-10-30", value=25e9)],
+            ocf_ttm=[FundamentalObservation(end_date="2025-09-30", filed_date="2025-10-30", value=8e9), FundamentalObservation(end_date="2026-09-30", filed_date="2026-10-30", value=8e9)],
+            capex_ttm=[FundamentalObservation(end_date="2025-09-30", filed_date="2025-10-30", value=3e9), FundamentalObservation(end_date="2026-09-30", filed_date="2026-10-30", value=3e9)],
             shares=[ShareObservation(end_date="2025-09-30", shares=1e9, filed_date="2025-10-30"), ShareObservation(end_date="2026-09-30", shares=1e9, filed_date="2026-10-30")],
         )
         prices[ticker] = StockPriceHistory(ticker=ticker, prices=[PricePoint(date=d, close=100.0) for d in dates])
@@ -280,11 +280,11 @@ def test_index_valuation_cap_weighted_vs_dji_price_weighted_and_ex_financials():
             cik=cik,
             entity_name=ticker,
             is_financial_xbrl=True,
-            revenue_ttm=[FundamentalObservation(end_date="2025-09-30", value=50e9), FundamentalObservation(end_date="2026-09-30", value=50e9)],
-            net_income_ttm=[FundamentalObservation(end_date="2025-09-30", value=10e9), FundamentalObservation(end_date="2026-09-30", value=10e9)],
-            book_equity=[FundamentalObservation(end_date="2025-09-30", value=50e9), FundamentalObservation(end_date="2026-09-30", value=50e9)],
-            ocf_ttm=[FundamentalObservation(end_date="2025-09-30", value=-15e9), FundamentalObservation(end_date="2026-09-30", value=-15e9)],
-            capex_ttm=[],
+            revenue_ttm=[FundamentalObservation(end_date="2025-09-30", filed_date="2025-10-30", value=50e9), FundamentalObservation(end_date="2026-09-30", filed_date="2026-10-30", value=50e9)],
+            net_income_ttm=[FundamentalObservation(end_date="2025-09-30", filed_date="2025-10-30", value=10e9), FundamentalObservation(end_date="2026-09-30", filed_date="2026-10-30", value=10e9)],
+            book_equity=[FundamentalObservation(end_date="2025-09-30", filed_date="2025-10-30", value=50e9), FundamentalObservation(end_date="2026-09-30", filed_date="2026-10-30", value=50e9)],
+            ocf_ttm=[FundamentalObservation(end_date="2025-09-30", filed_date="2025-10-30", value=-15e9), FundamentalObservation(end_date="2026-09-30", filed_date="2026-10-30", value=-15e9)],
+            capex_ttm=[FundamentalObservation(end_date="2026-09-30", filed_date="2026-10-30", value=0)],
             shares=[ShareObservation(end_date="2025-09-30", shares=0.5e9, filed_date="2025-10-30"), ShareObservation(end_date="2026-09-30", shares=0.5e9, filed_date="2026-10-30")],
         )
         prices[ticker] = StockPriceHistory(ticker=ticker, prices=[PricePoint(date=d, close=200.0) for d in dates])

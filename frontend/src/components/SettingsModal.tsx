@@ -366,7 +366,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         : 'bg-white dark:bg-[#070b14] border-terminal-border text-slate-600 dark:text-slate-400'
                     }`}
                   >
-                    <div className="font-bold">{t('52 周滚动排名 (52W Rank)', '52W Rolling Rank')}</div>
+                    <div className="font-bold">{t('52 周极差排名', '52W Min-Max Rank')}</div>
                     <div className="text-[11px] opacity-80 mt-0.5">
                       {t('按个股近 365 日高低值计算，冷启动使用校准基准', 'Trailing 365D range per ticker with cold-start baselines')}
                     </div>
@@ -382,7 +382,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   >
                     <div className="font-bold">{t('全池截面百分位', 'Cross-Sectional Percentile')}</div>
                     <div className="text-[11px] opacity-80 mt-0.5">
-                      {t('同日有效标的按原始偏度排序，并列取平均名次', 'Average-rank universe percentile')}
+                      {t('同日有效标的并列取平均名次，市场广度独立计算', 'Average ranks on the same day. Market breadth is independent.')}
                     </div>
                   </button>
                 </div>

@@ -23,20 +23,24 @@ export interface CrossAssetPair {
   corr_cds_put_iv?: number | null;
   corr_cds_atm_iv?: number | null;
   aligned_points: number;
+  atm_aligned_points: number;
+  cds_stale: boolean;
   divergence_signal: 'credit_leading_stress' | 'options_leading_stress' | 'aligned' | 'unavailable';
   merton_implied_leverage?: number | null;
   merton_fair_cds_bps?: number | null;
   merton_residual_bps?: number | null;
   forward_hazard_curve?: {
     points: Array<{ tenor_years: number; tenor_label: string; par_spread_bps: number; avg_hazard_bps: number; cumulative_pd_pct: number }>;
-    segments: Array<{ segment: string; forward_hazard_bps: number; forward_spread_bps: number; conditional_pd_pct: number | null; is_inverted: boolean }>;
+    segments: Array<{ segment: string; start_year: number; end_year: number; forward_hazard_bps: number; forward_spread_bps: number; conditional_pd_pct: number | null; is_inverted: boolean }>;
     has_negative_forward_hazard: boolean;
+    recovery_rate: number;
   } | null;
 }
 
 export interface CrossAssetSeriesPoint {
   date: string;
   cds_bps?: number | null;
+  cds_filled: boolean;
   cds_aligned_bps?: number | null;
   merton_fair_cds_bps?: number | null;
   merton_residual_bps?: number | null;
@@ -71,7 +75,16 @@ export interface TrajectoryResponse {
   trajectories: Record<string, TrajectoryPoint[]>;
 }
 
-export interface SectorBreadthItem {
+export interface CoverageCounts {
+  universe_size: number;
+  valid_count: number;
+  eligible_count: number;
+  excluded_count: number;
+  coverage_ratio: number | null;
+  exclusion_reasons: Record<string,number>;
+}
+
+export interface SectorBreadthItem extends BreadthSeriesPoint {
   sector_id: string;
   label: string;
   total_count: number;
@@ -79,22 +92,26 @@ export interface SectorBreadthItem {
   median_skew_score?: number | null;
   median_iv_rank?: number | null;
   median_raw_skew_vol?: number | null;
-  median_atm_iv_pct?: number | null;
   median_vrp_vol?: number | null;
-  high_skew_pct?: number | null;
-  high_iv_pct?: number | null;
-  backwardation_pct?: number | null;
-  regime_shift_count: number;
+  regime_shift_count: number | null;
+  shift_samples: number;
   tickers: string[];
 }
 
-export interface BreadthSeriesPoint {
+export interface BreadthSeriesPoint extends CoverageCounts {
+  metrics: Record<'skew'|'iv'|'term'|'z'|'robust_z',CoverageCounts>;
+  iv_coverage_ratio: number | null;
+  median_historical_skew_percentile: number | null;
+  median_historical_iv_percentile: number | null;
+  median_minmax_rank: number | null;
+  skew_z_pct: number | null;
+  robust_z_pct: number | null;
   date: string;
   valid_count: number;
-  high_skew_pct: number;
-  low_skew_pct: number;
-  high_iv_pct: number;
-  low_iv_pct: number;
+  high_skew_pct: number | null;
+  low_skew_pct: number | null;
+  high_iv_pct: number | null;
+  low_iv_pct: number | null;
   backwardation_pct?: number | null;
   median_skew_vol?: number | null;
   median_atm_iv_pct?: number | null;
@@ -102,6 +119,11 @@ export interface BreadthSeriesPoint {
 }
 
 export interface BreadthResponse {
+  method: string;
+  min_history: number;
+  window_days: number;
+  min_coverage: number;
+  high_threshold: number;
   as_of_date?: string | null;
   lookback_days: number;
   sectors: SectorBreadthItem[];
@@ -185,6 +207,7 @@ export interface TickerHealthRow {
   range_source?: string | null;
   valid_rate_30d_pct: number | null;
   term_90d_coverage_pct: number | null;
+  smile_coverage_pct: number | null;
   rolling_samples: number;
   anomalies: number;
   rolling_52w_ready: boolean;
@@ -194,6 +217,7 @@ export interface TickerHealthRow {
 export interface OptionCoverageData {
     expected_date: string;
     lag_sessions: number | null;
+    latest_received: number;
     latest_valid: number;
     latest_term: number;
     latest_smile: number;
@@ -250,9 +274,14 @@ export interface DataHealthResponse {
     missing_ids: string[];
   };
   storage: {
+    methods: Record<string,string>;
+    legacy_excluded: Record<string,number>;
+    legacy_quality: string | null;
+    option_rows_without_chain: number;
     database_size_mb?: number | null;
     auto_sync?: {
       enabled: boolean;
+      on_open: boolean;
       schedule_et: string;
       last_run_date?: string | null;
       last_run_at?: string | null;
@@ -313,7 +342,22 @@ export interface ScreenerFilters {
   cdsOnly: boolean;
 }
 
+type PillarState = 'normal'|'stressed'|'unavailable'|'insufficient_data'|'stale';
+type Confidence = 'high'|'medium'|'low'|'unavailable';
 export interface TriPillarResponse {
+  evaluated_on: string;
+  confidence: Confidence;
+  valid_pillar_count: number;
+  missing_pillars: string[];
+  stale_pillars: string[];
+  overall_coverage: number;
+  pillars: Record<'liquidity'|'options'|'credit', {
+    date: string | null;
+    state: PillarState;
+    coverage: number;
+    indicators: Array<{ metric: string; date: string|null; value: number|null; age_sessions: number|null;
+                         max_sessions: number; threshold: number; state: PillarState; coverage: number }>;
+  }>;
   as_of_dates: { options?: string | null; cds?: string | null; liquidity?: string | null };
   lookback_days: number;
   regime_clock: {
@@ -447,6 +491,11 @@ export interface AlertHistoryItem {
 }
 
 export interface PortfolioRiskResponse {
+  strict: boolean;
+  feed: string;
+  var_method: string;
+  iv_method: string;
+  method_version: string;
   benchmark: string;
   warnings: string[];
   priced_count: number;
@@ -467,7 +516,21 @@ export interface PortfolioRiskResponse {
     quantity: number;
     avg_cost?: number | null;
     notes?: string | null;
+    created_at: string | null;
     spot?: number | null;
+    pricing_status: 'available'|'unavailable';
+    mark_method: 'market_quote'|'smile_interpolation'|'surface_interpolation'|'local_bsm_atm_proxy'|'underlying_eod'|'unavailable';
+    confidence: Confidence;
+    iv_used: number | null;
+    quote_date: string | null;
+    quote_source: string | null;
+    quote_quality?: string;
+    quote_bid?: number;
+    quote_ask?: number;
+    source_expirations?: string[];
+    forward_used?: number;
+    rate_used?: number;
+    carry_used?: number;
     mark_price?: number | null;
     market_value_usd?: number | null;
     unrealized_pnl_usd?: number | null;
@@ -488,6 +551,8 @@ export interface PortfolioRiskResponse {
     days_to_earnings?: number | null;
   }>;
   totals: {
+    market_value_usd: number | null;
+    unrealized_pnl_usd: number | null;
     gross_exposure_usd: number | null;
     net_delta_usd: number | null;
     beta_weighted_delta_usd: number | null;

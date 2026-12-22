@@ -1,4 +1,5 @@
 from __future__ import annotations
+import math
 from typing import Dict, List, Literal, Optional, Tuple
 import numpy as np
 from scipy.stats import rankdata
@@ -14,7 +15,7 @@ def calculate_cross_sectional_percentiles(
     Excluded/None tickers receive None.
     """
     # Filter valid items
-    valid_items = [(sym, val) for sym, val in skew_dict.items() if val is not None]
+    valid_items = [(sym, val) for sym, val in skew_dict.items() if val is not None and math.isfinite(val)]
     results: Dict[str, Optional[float]] = {sym: None for sym in skew_dict}
 
     if not valid_items:

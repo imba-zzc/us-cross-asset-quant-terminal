@@ -6,10 +6,13 @@ import statistics
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..analytics.advanced_vol import calculate_implied_correlation_and_dispersion
 from ..analytics.market_calendar import is_us_equity_trading_day, previous_us_trading_day
+from ..analytics.pillars import assess
+from ..analytics.market_calendar import us_eastern_today
 from ..analytics.quality import valid_term
 from ..analytics.scoring import classify_skew_score, classify_iv_rank
 from ..db.score_projection import score_book
@@ -55,11 +58,13 @@ SECTOR_LABELS: Dict[str, str] = {
 
 
 def _pearson_corr(xs: List[float], ys: List[float]) -> Optional[float]:
-    n = min(len(xs), len(ys))
+    if len(xs) != len(ys) or not all(math.isfinite(v) for series in (xs,ys) for v in series):
+        return None
+    n = len(xs)
     if n < 10:
         return None
-    mx = sum(xs[:n]) / n
-    my = sum(ys[:n]) / n
+    mx = sum(xs) / n
+    my = sum(ys) / n
     num = sum((xs[i] - mx) * (ys[i] - my) for i in range(n))
     dx = math.sqrt(sum((xs[i] - mx) ** 2 for i in range(n)))
     dy = math.sqrt(sum((ys[i] - my) ** 2 for i in range(n)))
@@ -74,7 +79,7 @@ def _latest_zscore(vals: List[float]) -> Optional[float]:
     mean_v = sum(vals) / len(vals)
     std_v = math.sqrt(sum((v - mean_v) ** 2 for v in vals) / (len(vals) - 1))
     if std_v <= 1e-9:
-        return 0.0
+        return None
     return round((vals[-1] - mean_v) / std_v, 2)
 
 
@@ -82,6 +87,7 @@ def get_cross_asset_divergence(
     db: Session,
     lookback_days: int = 180,
     focus_symbol: Optional[str] = None,
+    as_of_date: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Equity Volatility x 5Y Credit (CDS) Cross-Asset Divergence Analytics.
@@ -98,8 +104,15 @@ def get_cross_asset_divergence(
         if opt_sym in opt_universe:
             overlaps.append((opt_sym, ent))
 
-    latest_opt = get_latest_valuation_date(db, exclude_mock=True)
-    latest_cds = get_latest_cds_date(db)
+    evaluation = datetime.date.fromisoformat(as_of_date) if as_of_date else us_eastern_today()
+    cutoff = previous_us_trading_day(evaluation).isoformat()
+    latest_opt = db.query(func.max(OptionSkewRecordDB.valuation_date)).filter(
+        OptionSkewRecordDB.valuation_date <= cutoff,
+        ~OptionSkewRecordDB.provider.startswith(MOCK_PROVIDER_PREFIX),
+    ).scalar()
+    latest_cds = db.query(func.max(CdsSpreadRecordDB.trade_date)).filter(
+        CdsSpreadRecordDB.trade_date <= evaluation.isoformat()
+    ).scalar()
     ref_end_str = max([d for d in (latest_opt, latest_cds) if d], default=None)
     if not ref_end_str or not overlaps:
         return {
@@ -125,6 +138,7 @@ def get_cross_asset_divergence(
         OptionSkewRecordDB.underlying_price,
     ).filter(
         OptionSkewRecordDB.symbol.in_(opt_syms),
+        OptionSkewRecordDB.valuation_date <= cutoff,
         OptionSkewRecordDB.status == "valid",
         ~OptionSkewRecordDB.provider.startswith(MOCK_PROVIDER_PREFIX),
     )
@@ -136,19 +150,20 @@ def get_cross_asset_divergence(
     opt_by_sym_date: Dict[str, Dict[str, Dict[str, Optional[float]]]] = defaultdict(dict)
     for row in opt_rows:
         opt_by_sym_date[row[0]][row[1]] = {
-            "atm_iv_pct": round(float(row[2]) * 100.0, 2) if row[2] is not None else None,
-            "put_25d_iv_pct": round(float(row[3]) * 100.0, 2) if row[3] is not None else None,
+            # Preserve observed precision for pair correlations and residuals.
+            "atm_iv_pct": row[2] * 100 if row[2] is not None and math.isfinite(row[2]) and row[2] > 0 else None,
+            "put_25d_iv_pct": row[3] * 100 if row[3] is not None and math.isfinite(row[3]) and row[3] > 0 else None,
             "raw_skew_vol": round(float(row[4]), 2) if row[4] is not None else None,
             "iv_rank": round(float(row[5]), 1) if row[5] is not None else None,
             "skew_score": book.score(row[1], row[0]),
             "spot": round(float(row[6]), 2) if row[6] is not None else None,
         }
 
-    cds_obs = get_cds_observations(db, start_date=start_str, include_sample_trades=False)
+    cds_obs = get_cds_observations(db, start_date=start_str, end_date=evaluation.isoformat(), include_sample_trades=False)
     cds_by_sym_date: Dict[str, Dict[str, float]] = defaultdict(dict)
     cds_curve_latest: Dict[str, Any] = {}
     for co in cds_obs:
-        if co.status == "valid" and co.par_spread_bps is not None:
+        if co.status == "valid" and co.confidence != "low" and co.par_spread_bps is not None and math.isfinite(co.par_spread_bps):
             cds_by_sym_date[co.symbol][co.trade_date] = float(co.par_spread_bps)
             cds_curve_latest[co.symbol] = co
 
@@ -160,11 +175,12 @@ def get_cross_asset_divergence(
         c_map = cds_by_sym_date.get(ent.symbol, {})
         all_dates = sorted(set(o_map.keys()) | set(c_map.keys()))
 
-        # Forward-fill CDS up to 5 calendar days only for visual/alignment reference when sparse,
+        # Forward-fill only for visual reference within the configured calendar-day limit,
         # while tracking exact observed CDS prints for strict stats
         series: List[Dict[str, Any]] = []
         joint_cds: List[float] = []
         joint_put_iv: List[float] = []
+        joint_atm_cds: List[float] = []
         joint_atm_iv: List[float] = []
         last_cds_val: Optional[float] = None
         last_cds_date: Optional[datetime.date] = None
@@ -179,13 +195,14 @@ def get_cross_asset_divergence(
 
             c_carried: Optional[float] = c_exact
             if c_carried is None and last_cds_val is not None and last_cds_date is not None:
-                if (d_obj - last_cds_date).days <= 5:
+                if (d_obj - last_cds_date).days <= settings.CDS_STALE_THRESHOLD_DAYS:
                     c_carried = last_cds_val
 
             series.append(
                 {
                     "date": d_str,
                     "cds_bps": round(c_exact, 2) if c_exact is not None else None,
+                    "cds_filled": c_exact is None and c_carried is not None,
                     "cds_aligned_bps": round(c_carried, 2) if c_carried is not None else None,
                     "put_25d_iv_pct": o["put_25d_iv_pct"] if o else None,
                     "atm_iv_pct": o["atm_iv_pct"] if o else None,
@@ -196,11 +213,12 @@ def get_cross_asset_divergence(
                 }
             )
 
-            if c_carried is not None and o is not None:
+            if c_exact is not None and o is not None and is_us_equity_trading_day(d_obj):
                 if o["put_25d_iv_pct"] is not None:
-                    joint_cds.append(c_carried)
+                    joint_cds.append(c_exact)
                     joint_put_iv.append(o["put_25d_iv_pct"])
                 if o["atm_iv_pct"] is not None:
+                    joint_atm_cds.append(c_exact)
                     joint_atm_iv.append(o["atm_iv_pct"])
 
         aligned_series_map[opt_sym] = series
@@ -210,48 +228,26 @@ def get_cross_asset_divergence(
         merton_lev: Optional[float] = None
         merton_fair_latest: Optional[float] = None
         merton_resid_latest: Optional[float] = None
-        valid_joint_spots = [
-            float(pt["spot"])
-            for pt in series
-            if pt.get("spot") is not None and pt.get("cds_aligned_bps") is not None and pt.get("atm_iv_pct") is not None
-        ]
-        if joint_cds and joint_atm_iv:
-            med_cds_v = statistics.median(joint_cds)
-            med_iv_dec = statistics.median(joint_atm_iv) / 100.0
+        # Expanding contemporaneous sample, never fit previous residuals to future levels.
+        panel = []
+        for pt in series:
+            if pt["cds_bps"] is None or not pt["atm_iv_pct"]:
+                continue
+            panel.append(pt)
             merton_lev = calibrate_merton_leverage(
-                med_cds_v,
-                med_iv_dec,
-                risk_free_rate=settings.CDS_FALLBACK_RISK_FREE_RATE,
-                recovery=settings.CDS_RECOVERY_RATE,
-            )
-            ref_spot = statistics.median(valid_joint_spots) if valid_joint_spots else None
-            if merton_lev is not None:
-                for pt in series:
-                    iv_p = pt.get("atm_iv_pct")
-                    if iv_p is not None and iv_p > 0:
-                        lev_t = merton_lev
-                        if ref_spot and pt.get("spot") and pt["spot"] > 0:
-                            # Spot declines raise effective leverage L_t = L* * (S_ref / S_t)
-                            lev_t = min(0.97, max(0.02, merton_lev * (ref_spot / float(pt["spot"]))))
-                        mf = merton_fair_cds_bps(
-                            float(iv_p) / 100.0,
-                            lev_t,
-                            risk_free_rate=settings.CDS_FALLBACK_RISK_FREE_RATE,
-                            recovery=settings.CDS_RECOVERY_RATE,
-                        )
-                        pt["merton_fair_cds_bps"] = mf
-                        if mf is not None and pt.get("cds_aligned_bps") is not None:
-                            pt["merton_residual_bps"] = round(float(pt["cds_aligned_bps"]) - mf, 2)
-                        else:
-                            pt["merton_residual_bps"] = None
-                    else:
-                        pt["merton_fair_cds_bps"] = None
-                        pt["merton_residual_bps"] = None
-
-                last_m_pt = next((pt for pt in reversed(series) if pt.get("merton_fair_cds_bps") is not None), None)
-                if last_m_pt:
-                    merton_fair_latest = last_m_pt["merton_fair_cds_bps"]
-                    merton_resid_latest = last_m_pt["merton_residual_bps"]
+                statistics.median(x["cds_bps"] for x in panel),
+                statistics.median(x["atm_iv_pct"] for x in panel) / 100,
+                risk_free_rate=settings.CDS_FALLBACK_RISK_FREE_RATE, recovery=settings.CDS_RECOVERY_RATE)
+            if merton_lev is None:
+                continue
+            lev = merton_lev
+            if pt["spot"] and pt["spot"] > 0:
+                ref = statistics.median(x["spot"] for x in panel if x["spot"] and x["spot"] > 0)
+                lev = min(0.97, max(0.02, lev * ref / pt["spot"]))
+            mf = merton_fair_cds_bps(pt["atm_iv_pct"] / 100, lev,
+                risk_free_rate=settings.CDS_FALLBACK_RISK_FREE_RATE, recovery=settings.CDS_RECOVERY_RATE)
+            merton_fair_latest = pt["merton_fair_cds_bps"] = mf
+            merton_resid_latest = pt["merton_residual_bps"] = round(pt["cds_bps"] - mf, 2) if mf is not None else None
 
         latest_co = cds_curve_latest.get(ent.symbol)
         fwd_hazard = (
@@ -288,11 +284,12 @@ def get_cross_asset_divergence(
         atm_iv_z = _latest_zscore(joint_atm_iv)
         div_z = round(cds_z - put_iv_z, 2) if (cds_z is not None and put_iv_z is not None) else None
         corr_put = _pearson_corr(joint_cds, joint_put_iv)
-        corr_atm = _pearson_corr(joint_cds[: len(joint_atm_iv)], joint_atm_iv)
+        corr_atm = _pearson_corr(joint_atm_cds, joint_atm_iv)
 
         # Classify divergence regime
         signal = "unavailable"
-        if latest_c is not None and latest_o is not None:
+        fresh = latest_c_date and 0 <= (evaluation - datetime.date.fromisoformat(latest_c_date)).days <= settings.CDS_STALE_THRESHOLD_DAYS
+        if fresh and latest_c_date == latest_o_date and latest_o and latest_o["put_25d_iv_pct"] is not None:
             iv_r = latest_o.get("iv_rank")
             if (cds_chg_5d is not None and cds_chg_5d >= settings.ALERT_CDS_WIDENING_BPS and iv_r is not None and iv_r < 45) or (
                 div_z is not None and div_z >= 1.25
@@ -300,7 +297,7 @@ def get_cross_asset_divergence(
                 signal = "credit_leading_stress"
             elif div_z is not None and div_z <= -1.25:
                 signal = "options_leading_stress"
-            else:
+            elif div_z is not None:
                 signal = "aligned"
 
         pairs_summary.append(
@@ -311,6 +308,7 @@ def get_cross_asset_divergence(
                 "category": ent.category,
                 "subsector": ent.subsector,
                 "color": ent.color,
+                "cds_stale": bool(latest_c_date and not fresh),
                 "latest_cds_date": latest_c_date,
                 "cds_5y_bps": round(latest_c, 2) if latest_c is not None else None,
                 "cds_change_5d_bps": cds_chg_5d,
@@ -328,6 +326,7 @@ def get_cross_asset_divergence(
                 "divergence_z": div_z,
                 "corr_cds_put_iv": corr_put,
                 "corr_cds_atm_iv": corr_atm,
+                "atm_aligned_points": len(joint_atm_cds),
                 "aligned_points": len(joint_cds),
                 "divergence_signal": signal,
                 "merton_implied_leverage": merton_lev,
@@ -433,130 +432,52 @@ def get_matrix_trajectories(
 def get_market_breadth_and_sectors(
     db: Session,
     lookback_days: int = 365,
+    as_of_date: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """
-    Computes:
-      1. Sector-level aggregated heatmap stats on the latest trading day.
-      2. Daily universe fear breadth time-series (High Skew %, High IV %, Backwardation %,
-         median skew/IV) overlaid with SPY price.
-    """
-    latest_date = get_latest_valuation_date(db, exclude_mock=True)
-    if not latest_date:
-        return {"as_of_date": None, "sectors": [], "breadth_series": []}
-
-    # Latest enriched snapshot for rich sector aggregation (includes VRP & regime shifts)
-    latest_records = [
-        r for r in get_records_for_date(db, latest_date, exclude_mock=True) if r.symbol in set(settings.tickers)
-    ]
-    _enrich_records_from_history(db, latest_records, latest_date)
-
-    sec_buckets: Dict[str, List[Any]] = defaultdict(list)
-    for r in latest_records:
-        sec_id = r.sector or settings.ticker_metadata.get(r.symbol, {}).get("sector") or "other"
-        sec_buckets[sec_id].append(r)
-
-    sectors_out: List[Dict[str, Any]] = []
-    for sec_id, label in SECTOR_LABELS.items():
-        items = sec_buckets.get(sec_id, [])
-        if not items:
-            continue
-        valid = [x for x in items if x.status == "valid"]
-        skews = [x.skew_score for x in valid if x.skew_score is not None]
-        ivrs = [x.iv_rank for x in valid if x.iv_rank is not None]
-        raw_sks = [x.raw_put_skew_vol_points for x in valid if x.raw_put_skew_vol_points is not None]
-        atm_ivs = [x.atm_iv * 100.0 for x in valid if x.atm_iv is not None]
-        vrps = [x.vrp_vol_points for x in valid if x.vrp_vol_points is not None]
-        terms = [x.term_slope_30_90 for x in valid if x.term_slope_30_90 is not None]
-        n_v = len(valid) or 1
-        high_sk = sum(1 for x in valid if x.classification == "high")
-        high_iv = sum(1 for x in valid if x.iv_classification == "high")
-        bwd_cnt = sum(1 for t in terms if t > 0)
-        shift_cnt = sum(1 for x in valid if x.regime_shifted)
-
-        sectors_out.append(
-            {
-                "sector_id": sec_id,
-                "label": label,
-                "total_count": len(items),
-                "valid_count": len(valid),
-                "median_skew_score": round(statistics.median(skews), 1) if skews else None,
-                "median_iv_rank": round(statistics.median(ivrs), 1) if ivrs else None,
-                "median_raw_skew_vol": round(statistics.median(raw_sks), 2) if raw_sks else None,
-                "median_atm_iv_pct": round(statistics.median(atm_ivs), 1) if atm_ivs else None,
-                "median_vrp_vol": round(statistics.median(vrps), 2) if vrps else None,
-                "high_skew_pct": round(high_sk / n_v * 100.0, 1) if valid else None,
-                "high_iv_pct": round(high_iv / n_v * 100.0, 1) if valid else None,
-                "backwardation_pct": round(bwd_cnt / len(terms) * 100.0, 1) if terms else None,
-                "regime_shift_count": shift_cnt,
-                "tickers": [x.symbol for x in sorted(items, key=lambda z: -(z.skew_score or -1))],
-            }
-        )
-
-    # Historical daily breadth series
-    start_str: Optional[str] = None
-    if lookback_days > 0:
-        start_str = (datetime.date.fromisoformat(latest_date) - datetime.timedelta(days=lookback_days)).isoformat()
-
-    q = db.query(
-        OptionSkewRecordDB.valuation_date,
-        OptionSkewRecordDB.symbol,
-        OptionSkewRecordDB.iv_rank,
-        OptionSkewRecordDB.raw_put_skew_vol_points,
-        OptionSkewRecordDB.atm_iv,
-        OptionSkewRecordDB.term_slope_30_90,
-        OptionSkewRecordDB.underlying_price,
-        OptionSkewRecordDB.iv_90d, OptionSkewRecordDB.term_expiration, OptionSkewRecordDB.term_dte,
-    ).filter(
-        OptionSkewRecordDB.status == "valid",
-        OptionSkewRecordDB.symbol.in_(list(settings.tickers)),
-        ~OptionSkewRecordDB.provider.startswith(MOCK_PROVIDER_PREFIX),
-    )
-    if start_str:
-        q = q.filter(OptionSkewRecordDB.valuation_date >= start_str)
-
-    by_date: Dict[str, List[Tuple]] = defaultdict(list)
-    book = score_book(db)
-    for row in q.order_by(OptionSkewRecordDB.valuation_date.asc()).all():
-        skew = classify_skew_score(book.score(row[0], row[1]), book.policy.low, book.policy.high)
-        iv = classify_iv_rank(row[2], book.policy.iv_low, book.policy.iv_high)
-        by_date[row[0]].append((*row[:2], skew, iv, row[3], row[4], row[5] if valid_term(row) else None, row[6]))
-
-    breadth_series: List[Dict[str, Any]] = []
-    for d_str in sorted(by_date.keys()):
-        day_rows = by_date[d_str]
-        n = len(day_rows)
-        if n == 0:
-            continue
-        high_sk = sum(1 for r in day_rows if r[2] == "high")
-        low_sk = sum(1 for r in day_rows if r[2] == "low")
-        high_iv = sum(1 for r in day_rows if r[3] == "high")
-        low_iv = sum(1 for r in day_rows if r[3] == "low")
-        sks = [float(r[4]) for r in day_rows if r[4] is not None]
-        ivs = [float(r[5]) * 100.0 for r in day_rows if r[5] is not None]
-        terms = [float(r[6]) for r in day_rows if r[6] is not None]
-        spy_px = next((round(float(r[7]), 2) for r in day_rows if r[1] == "SPY" and r[7] is not None), None)
-
-        breadth_series.append(
-            {
-                "date": d_str,
-                "valid_count": n,
-                "high_skew_pct": round(high_sk / n * 100.0, 1),
-                "low_skew_pct": round(low_sk / n * 100.0, 1),
-                "high_iv_pct": round(high_iv / n * 100.0, 1),
-                "low_iv_pct": round(low_iv / n * 100.0, 1),
-                "backwardation_pct": round(sum(1 for t in terms if t > 0) / len(terms) * 100.0, 1) if terms else None,
-                "median_skew_vol": round(statistics.median(sks), 2) if sks else None,
-                "median_atm_iv_pct": round(statistics.median(ivs), 1) if ivs else None,
-                "spy_price": spy_px,
-            }
-        )
-
-    return {
-        "as_of_date": latest_date,
-        "lookback_days": lookback_days,
-        "sectors": sectors_out,
-        "breadth_series": breadth_series,
-    }
+    from ..analytics.breadth import aggregate, historical_panel
+    row = OptionSkewRecordDB
+    names = sorted(set(settings.tickers))
+    q = db.query(row.valuation_date, row.symbol, row.status, row.raw_put_skew_vol_points, row.atm_iv,
+                 row.term_slope_30_90, row.underlying_price, row.iv_90d, row.term_expiration, row.term_dte).filter(
+        row.symbol.in_(names), ~row.provider.startswith(MOCK_PROVIDER_PREFIX))
+    if as_of_date:
+        q = q.filter(row.valuation_date <= as_of_date)
+    latest = q.order_by(row.valuation_date.desc()).first()
+    start = None
+    if latest and lookback_days:
+        start = datetime.date.fromisoformat(latest.valuation_date) - datetime.timedelta(days=lookback_days)
+        q = q.filter(row.valuation_date >= (start - datetime.timedelta(days=settings.BREADTH_WINDOW_DAYS)).isoformat())
+    panel = historical_panel(q.order_by(row.valuation_date,row.symbol), start.isoformat() if start else None)
+    points = [aggregate(d, names, rows) for d,rows in panel.items()]
+    day = max(panel, default=None)
+    sectors = []
+    if day:
+        latest_records = get_records_for_date(db, day, exclude_mock=True)
+        _enrich_records_from_history(db, latest_records, day)
+        records = {r.symbol:r for r in latest_records if r.status == "valid"}
+        groups = defaultdict(list)
+        for sym in names:
+            groups[settings.ticker_metadata.get(sym, {}).get("sector") or "other"].append(sym)
+        previous = panel.get(previous_us_trading_day(datetime.date.fromisoformat(day)).isoformat(), {})
+        for sector, tickers in sorted(groups.items()):
+            item = aggregate(day, tickers, panel[day])
+            vrps = [records[t].vrp_vol_points for t in tickers if t in records and records[t].vrp_vol_points is not None]
+            paired = [t for t in tickers if previous.get(t, {}).get("skew") and panel[day].get(t, {}).get("skew")]
+            shifts = None
+            if paired and len(paired) / len(tickers) >= settings.BREADTH_MIN_COVERAGE:
+                shifts = sum(
+                    (previous[t]["skew"]["percentile"] >= settings.BREADTH_SKEW_HIGH)
+                    != (panel[day][t]["skew"]["percentile"] >= settings.BREADTH_SKEW_HIGH)
+                    for t in paired
+                )
+            sectors.append(dict(**item, sector_id=sector, label=SECTOR_LABELS.get(sector,sector), total_count=len(tickers),
+                median_skew_score=item["median_historical_skew_percentile"],
+                median_iv_rank=item["median_historical_iv_percentile"], median_raw_skew_vol=item["median_skew_vol"],
+                median_vrp_vol=round(statistics.median(vrps),2) if vrps else None,
+                regime_shift_count=shifts, shift_samples=len(paired), tickers=tickers))
+    return dict(as_of_date=day, lookback_days=lookback_days, sectors=sectors, breadth_series=points,
+                method="historical_midrank_v2", min_history=settings.BREADTH_MIN_HISTORY, window_days=settings.BREADTH_WINDOW_DAYS,
+                min_coverage=settings.BREADTH_MIN_COVERAGE, high_threshold=settings.BREADTH_SKEW_HIGH)
 
 
 def get_peer_comparison(
@@ -840,6 +761,10 @@ def _lead_lag_correlation(
     Positive lag (e.g. +5) means X leads Y by 5 trading days.
     """
     out: List[Dict[str, Any]] = []
+    if dates:
+        first, last = map(datetime.date.fromisoformat, (min(dates), max(dates)))
+        dates = [day.isoformat() for i in range((last - first).days + 1)
+                 if is_us_equity_trading_day(day := first + datetime.timedelta(days=i))]
     n = len(dates)
     for lag in lags:
         xs: List[float] = []
@@ -849,7 +774,7 @@ def _lead_lag_correlation(
             if 0 <= j < n:
                 xv = x_map.get(d)
                 yv = y_map.get(dates[j])
-                if xv is not None and yv is not None:
+                if xv is not None and yv is not None and math.isfinite(xv) and math.isfinite(yv):
                     xs.append(xv)
                     ys.append(yv)
         corr = _pearson_corr(xs, ys)
@@ -860,6 +785,7 @@ def _lead_lag_correlation(
 def get_tri_pillar_overview(
     db: Session,
     lookback_days: int = 365,
+    as_of_date: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Three-Pillar Cross-Asset Synthesis aligning:
@@ -868,14 +794,17 @@ def get_tri_pillar_overview(
       - Pillar 3 (Macro Liquidity): Composite Liquidity Stress (0-100), Fed Net Liquidity ($T), SOFR-IORB, MOVE
     Plus Lead-Lag Cross-Correlations and a unified 3-Pillar Macro Regime Clock.
     """
-    breadth = get_market_breadth_and_sectors(db, lookback_days=lookback_days)
+    today = datetime.date.fromisoformat(as_of_date) if as_of_date else us_eastern_today()
+    opt_cutoff = previous_us_trading_day(today).isoformat()
+    breadth = get_market_breadth_and_sectors(db, lookback_days=lookback_days, as_of_date=opt_cutoff)
     raw_liq = get_liquidity_series_map(db, start_date=None)
+    raw_liq = {k: [p for p in rows if p.obs_date <= today.isoformat()] for k,rows in raw_liq.items()}
     liq_hist = compute_daily_liquidity_stress_history(raw_liq, thresholds_override=settings.liquidity_thresholds)
-    liq_dash = liquidity_service.get_dashboard(db, lookback_days=lookback_days)
-
     latest_opt = breadth.get("as_of_date")
-    latest_cds = get_latest_cds_date(db)
-    latest_liq = liq_dash.as_of_date
+    latest_row = db.query(CdsSpreadRecordDB.trade_date).filter(
+        CdsSpreadRecordDB.trade_date <= today.isoformat()).order_by(CdsSpreadRecordDB.trade_date.desc()).first()
+    latest_cds = latest_row[0] if latest_row else None
+    latest_liq = liq_hist[-1]["date"] if liq_hist else max((p.obs_date for v in raw_liq.values() for p in v), default=None)
     ref_end = max([d for d in (latest_opt, latest_cds, latest_liq) if d], default=None)
     start_str: Optional[str] = None
     if ref_end and lookback_days > 0:
@@ -886,6 +815,7 @@ def get_tri_pillar_overview(
         db.query(OptionSkewRecordDB.valuation_date, OptionSkewRecordDB.atm_iv, OptionSkewRecordDB.underlying_price)
         .filter(
             OptionSkewRecordDB.symbol == "SPY",
+            OptionSkewRecordDB.valuation_date <= opt_cutoff,
             OptionSkewRecordDB.status == "valid",
             ~OptionSkewRecordDB.provider.startswith(MOCK_PROVIDER_PREFIX),
         )
@@ -905,12 +835,12 @@ def get_tri_pillar_overview(
         }
 
     # CDS daily Big Tech median + CDX IG / HY
-    cds_obs = get_cds_observations(db, start_date=start_str, include_sample_trades=False)
+    cds_obs = get_cds_observations(db, end_date=today.isoformat(), include_sample_trades=False)
     bt_by_date: Dict[str, List[float]] = defaultdict(list)
     cdx_ig_by_date: Dict[str, float] = {}
     cdx_hy_by_date: Dict[str, float] = {}
     for co in cds_obs:
-        if co.status != "valid" or co.par_spread_bps is None:
+        if co.status != "valid" or co.confidence == "low" or co.par_spread_bps is None or not math.isfinite(co.par_spread_bps):
             continue
         if co.category == "big_tech":
             bt_by_date[co.trade_date].append(float(co.par_spread_bps))
@@ -923,9 +853,7 @@ def get_tri_pillar_overview(
     breadth_by_date = {b["date"]: b for b in breadth.get("breadth_series", [])}
     liq_by_date = {x["date"]: x for x in liq_hist if (not start_str or x["date"] >= start_str)}
 
-    all_dates = sorted(
-        (set(breadth_by_date.keys()) | set(liq_by_date.keys()) | set(bt_med_by_date.keys()) | set(cdx_ig_by_date.keys()))
-    )
+    all_dates = sorted(set(breadth_by_date) | set(liq_by_date) | set(bt_med_by_date) | set(cdx_ig_by_date) | set(spy_by_date) | set(cdx_hy_by_date))
     if start_str:
         all_dates = [d for d in all_dates if d >= start_str]
 
@@ -936,26 +864,12 @@ def get_tri_pillar_overview(
     spy_iv_map: Dict[str, float] = {}
     cds_map: Dict[str, float] = {}
 
-    last_cds: Optional[float] = None
-    last_ig: Optional[float] = None
-    last_hy: Optional[float] = None
-    last_liq: Optional[Dict[str, Any]] = None
-
     for d in all_dates:
         b = breadth_by_date.get(d)
         l = liq_by_date.get(d)
         sp = spy_by_date.get(d)
-        if l:
-            last_liq = l
-        if d in bt_med_by_date:
-            last_cds = bt_med_by_date[d]
-        if d in cdx_ig_by_date:
-            last_ig = cdx_ig_by_date[d]
-        if d in cdx_hy_by_date:
-            last_hy = cdx_hy_by_date[d]
-
-        ls_val = l["composite_stress"] if l else (last_liq["composite_stress"] if last_liq else None)
-        mv_val = l["move_index"] if l else (last_liq["move_index"] if last_liq else None)
+        ls_val = l["composite_stress"] if l else None
+        mv_val = l["move_index"] if l else None
         fb_val = b["high_skew_pct"] if b else None
         siv_val = sp["spy_atm_iv_pct"] if sp else None
 
@@ -967,8 +881,8 @@ def get_tri_pillar_overview(
             fear_map[d] = float(fb_val)
         if siv_val is not None:
             spy_iv_map[d] = float(siv_val)
-        if last_cds is not None:
-            cds_map[d] = float(last_cds)
+        if d in bt_med_by_date:
+            cds_map[d] = bt_med_by_date[d]
 
         series.append(
             {
@@ -990,66 +904,24 @@ def get_tri_pillar_overview(
             }
         )
 
-    # Current snapshot & 3-Pillar Macro Regime Clock
-    cur_liq = liq_dash.diagnosis.composite_stress_score
-    cur_breadth = breadth["breadth_series"][-1]["high_skew_pct"] if breadth.get("breadth_series") else None
-    cur_high_iv = breadth["breadth_series"][-1]["high_iv_pct"] if breadth.get("breadth_series") else None
-    cur_cds_bt = bt_med_by_date[max(bt_med_by_date.keys())] if bt_med_by_date else None
-    cur_cdx_ig = cdx_ig_by_date[max(cdx_ig_by_date.keys())] if cdx_ig_by_date else None
-
-    liq_tight = cur_liq is not None and cur_liq >= 50.0
-    opt_stressed = (cur_breadth is not None and cur_breadth >= 30.0) or (cur_high_iv is not None and cur_high_iv >= 35.0)
-    cds_stressed = (cur_cds_bt is not None and cur_cds_bt >= 100.0) or (cur_cdx_ig is not None and cur_cdx_ig >= 70.0)
-    stress_pillars = sum(1 for x in (liq_tight, opt_stressed, cds_stressed) if x)
-
-    if cur_liq is None and cur_breadth is None and cur_cds_bt is None:
-        clock = {
-            "regime": "unavailable",
-            "label_zh": "三支柱数据待同步",
-            "label_en": "Awaiting Multi-Pillar Data",
-            "summary_zh": "请同步期权、CDS 与宏观流动性数据以激活三支柱跨资产状态机。",
-            "summary_en": "Sync Options, CDS, and Macro Liquidity feeds to activate the 3-pillar regime clock.",
-        }
-    elif stress_pillars == 0:
-        clock = {
-            "regime": "risk_on_abundant",
-            "label_zh": "三支柱共振宽松 · 风险偏好友好",
-            "label_en": "Broad Risk-On · Abundant Liquidity",
-            "summary_zh": "宏观流动性充裕、期权恐慌广度温和、科技信用利差平稳，跨资产风险共振低。",
-            "summary_en": "Macro liquidity is supportive, equity tail-hedging breadth is contained, and credit spreads are calm.",
-        }
-    elif stress_pillars == 3:
-        clock = {
-            "regime": "systemic_stress",
-            "label_zh": "三支柱同步承压 · 系统性防御",
-            "label_en": "Synchronized Tri-Pillar Stress",
-            "summary_zh": "货币管道收紧、权益尾部恐慌扩散与信用利差走阔三重共振，建议优先控制总敞口与尾部风险。",
-            "summary_en": "Macro funding strain, wide options fear breadth, and wider credit spreads are reinforcing simultaneously.",
-        }
-    elif liq_tight and not opt_stressed:
-        clock = {
-            "regime": "liquidity_leading_warning",
-            "label_zh": "流动性先行预警 · 权益尚处自满",
-            "label_en": "Liquidity Leading Warning · Complacent Equities",
-            "summary_zh": "宏观流动性压力已抬升，但期权市场恐慌广度仍偏低，警惕低波环境下突然补跌与尾部对冲窗口。",
-            "summary_en": "Macro liquidity stress is rising while equity options remain calm — classic early tail-hedging window.",
-        }
-    else:
-        clock = {
-            "regime": "divergent_transition",
-            "label_zh": "跨资产结构分化 · 过渡警戒",
-            "label_en": "Cross-Asset Divergence · Transition",
-            "summary_zh": "三支柱出现局部承压与分化，建议结合股债背离 Z-Score 与领涨板块离散度甄别结构性机会。",
-            "summary_en": "Localized pressure across pillars warrants tracking Equity-Credit divergence and sector dispersion.",
-        }
-
+    last = breadth["breadth_series"][-1] if breadth.get("breadth_series") else {}
+    cur_breadth, cur_high_iv = last.get("high_skew_pct"), last.get("high_iv_pct")
+    cur_liq = liq_hist[-1]["composite_stress"] if liq_hist else None
+    bt_day, ig_day = max(bt_med_by_date, default=None), max(cdx_ig_by_date, default=None)
+    cur_cds_bt, cur_cdx_ig = bt_med_by_date.get(bt_day), cdx_ig_by_date.get(ig_day)
+    bt_count = sum(e.category == "big_tech" for e in load_cds_entity_configs())
+    diagnosis = assess(today, (latest_liq, cur_liq, liq_hist[-1]["coverage"] if liq_hist else 0),
+        (latest_opt, cur_breadth, last.get("coverage_ratio", int(bool(latest_opt)))),
+        (latest_opt, cur_high_iv, last.get("iv_coverage_ratio", int(bool(latest_opt)))),
+        (bt_day, cur_cds_bt, len(bt_by_date.get(bt_day, [])) / bt_count if bt_count else 0),
+        (ig_day, cur_cdx_ig, 1 if ig_day else 0))
     return {
+        **diagnosis,
         "as_of_dates": {"options": latest_opt, "cds": latest_cds, "liquidity": latest_liq},
         "lookback_days": lookback_days,
-        "regime_clock": clock,
         "snapshot": {
             "liquidity_stress": cur_liq,
-            "liquidity_regime": liq_dash.diagnosis.regime,
+            "liquidity_regime": liq_hist[-1]["regime"] if liq_hist else "unavailable",
             "high_skew_pct": cur_breadth,
             "high_iv_pct": cur_high_iv,
             "big_tech_cds_median_bps": cur_cds_bt,
@@ -1202,6 +1074,7 @@ def get_data_health_report(db: Session) -> Dict[str, Any]:
     """
     Comprehensive Data Quality, 52W Empirical Coverage & DB Hygiene diagnostics.
     """
+    from ..db.database import integrity_status
     from .option_health import get_option_health
     options, ticker_health = get_option_health(db)
 
@@ -1258,6 +1131,7 @@ def get_data_health_report(db: Session) -> Dict[str, Any]:
             "missing_ids": [c.id for c in liq_missing],
         },
         "storage": {
+            **integrity_status(db),
             "database_size_mb": db_size_mb,
             "auto_sync": scheduler_service.get_status(),
         },

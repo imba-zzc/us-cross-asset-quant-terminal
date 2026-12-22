@@ -1,6 +1,9 @@
 from __future__ import annotations
 from typing import Any, Dict, List, Optional, Tuple
-from pydantic import BaseModel, Field
+from datetime import date, datetime
+from ..config import VALUATION_METHOD_VERSION
+from pydantic import BaseModel, Field, model_validator, AliasChoices, computed_field
+from ..analytics.market_calendar import US_EASTERN, add_us_business_days, equity_close, is_us_equity_trading_day
 
 
 # ---------------------------------------------------------------------------
@@ -19,23 +22,73 @@ class IndexConstituentHolding(BaseModel):
     holdings_as_of: Optional[str] = None
 
 
-class FundamentalObservation(BaseModel):
-    end_date: str  # YYYY-MM-DD
-    value: float
+class Filing(BaseModel):
+    end_date: str = Field(validation_alias=AliasChoices("end_date", "period_end"))
+    period_start: Optional[str] = None
     filed_date: Optional[str] = None
+    available_at: Optional[str] = None
+    available_date: Optional[str] = None
+    accession_number: Optional[str] = None
+    statement_type: Optional[str] = None
+    source: str = "SEC CompanyFacts"
+    revision_version: str = ""
+    priority: int = 0
+    components: List[dict] = Field(default_factory=list)
+
+    @computed_field
+    @property
+    def period_end(self) -> str:
+        return self.end_date
+
+    @model_validator(mode="after")
+    def availability(self):
+        try:
+            end = date.fromisoformat(self.end_date)
+            if self.period_start and date.fromisoformat(self.period_start) > end:
+                raise ValueError
+            if self.available_at:
+                stamp = datetime.fromisoformat(self.available_at)
+                if stamp.tzinfo is None:
+                    raise ValueError
+                local = stamp.astimezone(US_EASTERN)
+                day = local.date()
+                if not is_us_equity_trading_day(day) or local.time() > equity_close(day):
+                    day = add_us_business_days(day, 1)
+                self.filed_date = self.filed_date or local.date().isoformat()
+            else:
+                day = add_us_business_days(date.fromisoformat(self.filed_date), 1)
+            if self.available_date:
+                day = max(day, date.fromisoformat(self.available_date))
+            if day < end:
+                raise ValueError
+            self.available_date = day.isoformat()
+            self.revision_version = self.revision_version or self.accession_number or self.available_at or self.filed_date
+        except (ValueError, TypeError, OverflowError):
+            self.available_date = None
+        return self
+
+    def sequence(self):
+        return (self.available_date or "", self.filed_date or "",
+                datetime.fromisoformat(self.available_at).timestamp() if self.available_at and self.available_date else 0,
+                self.revision_version, -self.priority)
+
+
+class FundamentalObservation(Filing):
+    value: float
     currency: str = "USD"
 
 
-class ShareObservation(BaseModel):
-    end_date: str  # YYYY-MM-DD
+class ShareObservation(Filing):
     shares: float
-    filed_date: Optional[str] = None
 
 
 class CompanyFundamentals(BaseModel):
     cik: str
     entity_name: str = ""
     is_financial_xbrl: bool = False
+    financial_since: Optional[str] = None
+    raw_facts: Dict[str, List[FundamentalObservation]] = Field(default_factory=dict)
+    rejected_undated: int = 0
     revenue_ttm: List[FundamentalObservation] = Field(default_factory=list)
     net_income_ttm: List[FundamentalObservation] = Field(default_factory=list)
     book_equity: List[FundamentalObservation] = Field(default_factory=list)
@@ -50,6 +103,7 @@ class PricePoint(BaseModel):
 
 
 class StockPriceHistory(BaseModel):
+    split_adjusted: bool = False
     ticker: str
     prices: List[PricePoint] = Field(default_factory=list)
     # List of (split_date YYYY-MM-DD, numerator / denominator ratio)
@@ -88,6 +142,7 @@ class IndexValuationPoint(BaseModel):
 
 
 class ConstituentSnapshot(BaseModel):
+    filing_audit: Dict[str, Any] = Field(default_factory=dict)
     index_id: str
     cik: str
     ticker: str
@@ -217,6 +272,9 @@ class IndexValuationCharts(BaseModel):
 
 
 class ValuationMetadata(BaseModel):
+    mode: str = "point_in_time"
+    method_version: str = VALUATION_METHOD_VERSION
+    survivorship_bias: bool = True
     sources: List[str] = Field(default_factory=list)
     methodology_summary_zh: str = ""
     methodology_summary_en: str = ""

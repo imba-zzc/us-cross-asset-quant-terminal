@@ -1,4 +1,5 @@
 from __future__ import annotations
+import math
 from datetime import date, datetime
 from typing import List, Optional, Tuple, Literal, Union, Dict
 from ..models.market_data import OptionEODObservation
@@ -93,6 +94,8 @@ def filter_valid_quotes(
     """
     valid = []
     for q in quotes:
+        if not all(math.isfinite(v) for v in (q.ask,q.bid,q.mid,q.strike)) or q.strike <= 0:
+            continue
         if q.ask <= 0 or q.bid < 0 or q.ask < q.bid or q.mid < min_mid:
             continue
         # Ensure mid lies strictly within [bid, ask] (reject stale close fallback leakage)

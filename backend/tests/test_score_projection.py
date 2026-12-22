@@ -78,7 +78,8 @@ def test_switch_reprojects_all_consumers_without_mutating_legacy_rows(scoring, d
         peers = api_client.get("/api/analytics/compare?symbols=AMD").json()
         assert peers["series"][5]["AMD__skew_score"] == score
         breadth = api_client.get("/api/analytics/breadth").json()["breadth_series"]
-        assert breadth[5]["high_skew_pct"] == (33.3 if method == CROSS else 0)
+        assert breadth[5]["high_skew_pct"] is None  # Five prior sessions cannot establish historical breadth.
+        assert breadth[5]["exclusion_reasons"] == {"insufficient_history": 3}
         result = api_client.get("/api/analytics/backtest/custom?symbol=AMD&horizon=1&min_skew_score=80&cooldown_days=0").json()
         assert result["skew_score_method"] == method
         assert result["samples"] == (3 if method == CROSS else 1)

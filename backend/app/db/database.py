@@ -2,7 +2,7 @@ from __future__ import annotations
 import logging
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker, declarative_base
-from ..config import settings
+from ..config import VALUATION_METHOD_VERSION, settings
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +40,22 @@ def get_db():
         db.close()
 
 
+LEGACY_TABLES = ("cds_spread_records", "index_valuation_series", "index_constituent_snapshots")
+METHODS = dict(cds="cds-v2", valuation=VALUATION_METHOD_VERSION, portfolio="surface-v2", breadth="historical_midrank_v2")
+
+
+def integrity_status(db):
+    from sqlalchemy import inspect
+    names = set(inspect(db.connection()).get_table_names())
+    legacy = {t: db.execute(text(f"SELECT count(*) FROM {t}")).scalar() for t in LEGACY_TABLES if t in names}
+    missing = db.execute(text("SELECT count(*) FROM option_skew_records WHERE status='valid' "
+                              "AND provider NOT LIKE 'MockProvider%' AND chains_v2 IS NULL")).scalar()
+    return dict(methods=METHODS, legacy_excluded=legacy, option_rows_without_chain=missing,
+                legacy_quality="unrecoverable_from_aggregates_refetch_source" if any(legacy.values()) else None)
+
+
 def init_db(target_engine=None):
+    from . import models  # Register all mappings for the standalone upgrade command.
     bind_engine = target_engine or engine
     Base.metadata.create_all(bind=bind_engine)
     # Safe SQLite column migration for additive schema updates
@@ -67,23 +82,13 @@ def init_db(target_engine=None):
                     ("call_volume", "INTEGER"),
                     ("put_call_volume_ratio", "FLOAT"),
                     ("smile_points_json", "TEXT"),
+                    ("chains_v2", "BLOB"),
                 ]
                 for col_name, col_type in new_cols:
                     if col_name not in existing_cols:
                         conn.execute(text(f"ALTER TABLE option_skew_records ADD COLUMN {col_name} {col_type}"))
 
-                cds_res = conn.execute(text("PRAGMA table_info(cds_spread_records)")).fetchall()
-                existing_cds_cols = {row[1] for row in cds_res}
-                new_cds_cols = [
-                    ("spread_1y_bps", "FLOAT"),
-                    ("spread_3y_bps", "FLOAT"),
-                    ("spread_10y_bps", "FLOAT"),
-                    ("slope_1s5s_bps", "FLOAT"),
-                    ("slope_5s10s_bps", "FLOAT"),
-                ]
-                for col_name, col_type in new_cds_cols:
-                    if col_name not in existing_cds_cols:
-                        conn.execute(text(f"ALTER TABLE cds_spread_records ADD COLUMN {col_name} {col_type}"))
                 conn.commit()
         except Exception as e:
-            logger.warning("SQLite schema migration check failed: %s", e)
+            logger.error("SQLite schema migration failed: %s", type(e).__name__)
+            raise

@@ -36,6 +36,36 @@ For actual options, the provider metadata identifies **THETADATA FREE EOD · 1-D
 
 For backtests, `as_of_date` is inclusive. Use `horizons=5,10,20` for the regime study and `horizon=10&direction=long` for the custom study. Inspect sample counts, missing-entry counts, missing paths, the entry lag and the score method alongside returns. [Session and return accounting](methodology.md#6-backtest-execution-and-return-accounting) explains how gaps affect each statistic.
 
+## Strategy and volatility responses
+
+`POST /api/ticker/{symbol}/strategy/evaluate` accepts `valuation_date`, `days_elapsed`, `force_mock` and `template_id` (default `put_spread`). The other templates are `put_backspread`, `risk_reversal`, `short_strangle`, `iron_condor` and `calendar_spread`. Omit `legs` for strict mode. A demo request can use the following body.
+
+```json
+{"valuation_date":"2025-04-01","force_mock":true,"template_id":"short_strangle","days_elapsed":7}
+```
+
+Success keeps the original USD totals, per-share prices, signed quantities, Greeks, payoff and matrix fields. `mode` is `strict` or `user_scenario`. `data_label` identifies demo or delayed EOD data. Each verified leg carries `expiration`, `dte`, `rate`, `carry`, `forward`, `target_delta` (null for ATM), `actual_delta`, `greeks.delta`, `bid`, `ask`, `price_source=quote_midpoint`, `model_price`, `iv_source=local_bsm`, `mark_method=market_quote`, `quote_quality` and `warnings`. Preserve fractional cents and full IV precision. A recovered calendar leg warns `term_from_verified_chain`.
+
+Supplying a nonempty `legs` list requests an explicit scenario. For example, this demo models a free entry.
+
+```json
+{"valuation_date":"2025-04-01","force_mock":true,"legs":[{"option_type":"put","strike":165,"quantity":1,"dte":29,"iv":0.46,"entry_price":0}]}
+```
+
+Use `put` or `call`, positive finite strike, decimal IV within configured solver bounds, positive integral DTE and a nonzero signed integer quantity. A finite nonnegative entry has `price_source=user_scenario`. Omitted or null entry gives `theoretical_bsm`. Bid and ask remain null and `iv_source` is `user_scenario`.
+
+A missing snapshot returns 404. Unpriceable templates return 422 with structured `detail` and no premium or payoff. Codes include `missing_term_structure`, `invalid_expiration`, `no_common_strike`, `no_valid_quote`, `delta_too_far`, `invalid_strike_order`, `inconsistent_chain`, `missing_pricing_inputs`, `snapshot_mismatch`, `unknown_template` and `invalid_scenario`. Inspect leg, dates, window, field or distance where applicable. A partial example follows.
+
+```json
+{"detail":{"code":"missing_term_structure","leg":"far","option_type":"put","template_id":"calendar_spread","front_expiration":"2025-04-30","valuation_date":"2025-04-01","window":[60,120]}}
+```
+
+- `GET /api/analytics/compare` returns `latest[].vrp_vol` and `series[].{symbol}__vrp_vol`. Compare the observation date to ticker `vrp_vol_points` or three-pillar `spy_vrp_vol`. Gaps restart the window. A null VRP fails either bound of an active backtest VRP filter.
+- `GET /api/ticker/{symbol}` reports `tail_probs` from verified inputs. Tail fields are percentages. Chart `density` is a probability fraction per 1% return bin. When `valid=false`, probabilities are null, the chart is empty and `diagnostic` identifies `invalid_input`, `insufficient_strikes`, `invalid_smile`, `invalid_probability_mass` or `non_convex_smile`.
+- `GET /api/analytics/dispersion` adds `implied_correlation_raw` (decimal), `correlation_status` (valid, infeasible, insufficient_data or invalid_input), `correlation_reason`, `correlation_lower_bound` and `corr_valid_count` per basket. `constituent_count` counts eligible members. A valid `implied_correlation` has four decimals and `implied_correlation_pct` one. Invalid estimates and their current `corr_percentile` are null. Series use basket prefixes with `__corr_pct`, `__corr_raw`, `__corr_status`, `__constituent_count` and `__disp_vol`.
+
+See [calculation details](methodology.md#strategy-sandbox-and-explicit-scenarios). From `frontend`, run `npm ci` and `npm run test:review` for the offline React component checks.
+
 ## Refresh and maintenance
 
 Manual updates contact the configured providers. Options use `POST /api/refresh` and `GET /api/refresh/status`. Credit, liquidity, valuation and positioning each have their own dashboard, refresh, status and export routes under `/api/{module}`. Check the [on-open settings](installation.md#optional-updates-when-the-terminal-opens) before enabling scheduled work.

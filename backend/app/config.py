@@ -116,6 +116,11 @@ class Settings(BaseSettings):
     COVERAGE_MIN_SMILE_STRIKES: int = Field(default=3, ge=3, le=11)
     EOD_REPAIR_WINDOW_DAYS: int = Field(default=14, ge=1, le=31)
     PORTFOLIO_STRICT: bool = False
+    TAIL_MIN_STRIKES: int = Field(5, ge=5)
+    TAIL_MIN_IV: float = Field(.01, gt=0)
+    TAIL_MAX_IV: float = Field(5., gt=0)
+    TAIL_LOG_WING_EXTENSION: float = Field(.08, gt=0)
+    TAIL_MASS_TOLERANCE: float = Field(1e-8, ge=0, lt=1)
     SURFACE_MIN_STRIKES: int = Field(3, ge=2)
     SURFACE_REPRICE_TOLERANCE: float = Field(0.00001, gt=0)
     SURFACE_SLOPE_TOLERANCE: float = Field(0.000001, ge=0)
@@ -126,6 +131,8 @@ class Settings(BaseSettings):
     # Delta selection
     TARGET_PUT_DELTA: float = Field(default=-0.25)
     TARGET_CALL_DELTA: float = Field(default=0.25)
+    TARGET_PUT_WING_DELTA: float = Field(default=-0.10, gt=-1, lt=0)
+    TARGET_CALL_WING_DELTA: float = Field(default=0.10, gt=0, lt=1)
     MAX_DELTA_DISTANCE: float = Field(default=0.08)
     MAX_DELTA_BRACKET_WIDTH: float = Field(default=0.25)
 

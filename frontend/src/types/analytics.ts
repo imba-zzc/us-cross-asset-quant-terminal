@@ -383,6 +383,8 @@ export interface TriPillarResponse {
   series: Array<Record<string, any>>;
 }
 
+export type CorrelationStatus = 'valid' | 'infeasible' | 'insufficient_data' | 'invalid_input';
+
 export interface DispersionResponse {
   as_of_date?: string | null;
   lookback_days: number;
@@ -395,6 +397,11 @@ export interface DispersionResponse {
     index_symbol: string;
     implied_correlation: number | null;
     implied_correlation_pct: number | null;
+    implied_correlation_raw?: number | null;
+    correlation_lower_bound?: number | null;
+    correlation_status?: CorrelationStatus;
+    correlation_reason?: string | null;
+    corr_valid_count?: number;
     dispersion_vol_points: number | null;
     mean_constituent_iv_pct: number | null;
     median_constituent_iv_pct: number | null;
@@ -404,7 +411,11 @@ export interface DispersionResponse {
     constituent_count: number;
     corr_percentile: number | null;
   }>;
-  series: Array<Record<string, any>>;
+  series: Array<{
+    date: string;
+    [key: `${string}__corr_status`]: CorrelationStatus;
+    [key: `${string}__corr_pct` | `${string}__corr_raw` | `${string}__disp_vol` | `${string}__constituent_count`]: number | null;
+  }>;
   relative_rankings: Array<{
     symbol: string;
     sector: string;
@@ -597,7 +608,19 @@ export interface CalendarEventItem {
   days_until?: number | null;
 }
 
+export interface StrategyFailure {
+  code: string;
+  leg?: string | number;
+  field?: string;
+  expiration?: string;
+  distance?: number;
+  max_distance?: number;
+  message?: string;
+}
+
 export interface StrategyEvalResponse {
+  mode?: 'strict' | 'user_scenario';
+  data_label?: string;
   symbol: string;
   valuation_date: string;
   template_id?: string | null;
@@ -622,6 +645,21 @@ export interface StrategyEvalResponse {
     dte: number;
     entry_price: number;
     label: string;
+    expiration?: string;
+    target_delta?: number | null;
+    actual_delta?: number;
+    greeks?: { delta: number; price: number };
+    bid?: number | null;
+    ask?: number | null;
+    rate?: number;
+    carry?: number;
+    forward?: number;
+    price_source?: 'quote_midpoint' | 'theoretical_bsm' | 'user_scenario';
+    iv_source?: 'local_bsm' | 'user_scenario';
+    mark_method?: 'market_quote' | 'user_scenario';
+    model_price?: number;
+    quote_quality?: string;
+    warnings?: string[];
   }>;
   spot_shocks_pct: number[];
   iv_shocks_vol: number[];

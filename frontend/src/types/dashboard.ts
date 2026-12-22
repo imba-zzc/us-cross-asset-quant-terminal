@@ -135,6 +135,7 @@ export interface TickerSkewRecord {
   } | null;
   tail_probs?: {
     valid: boolean;
+    diagnostic?: string | null;
     method: string;
     prob_down_10pct?: number | null;
     prob_down_20pct?: number | null;

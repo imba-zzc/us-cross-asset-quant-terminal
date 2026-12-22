@@ -62,6 +62,8 @@ npm run dev
 
 ![NVDA 模拟合约报价与 25Δ 插值过程](docs/assets/audit.png)
 
+策略沙盒按每条合约的有效买卖中间价入场。日历价差需要近远月同一行权价，自定义情景单独标明用户假设。现货交易日断档会重启 HV 与 VRP 窗口。尾部概率按归一化曲面在指定收益率处计算。ETF 等权相关性代理保留有效负值，无法匹配输入时显示 N/A。[计算方法](docs/methodology.md#strategy-sandbox-and-explicit-scenarios) · [接口字段与错误码](docs/api.md#strategy-and-volatility-responses)
+
 历史不足时的「基准排名」使用预设区间。有足够历史后，「滚动排名」使用该标的过去一年的实际区间。「截面百分位」比较同一天的不同标的。[查看公式与并列排名处理](docs/methodology.md)。
 
 IV Rank 按标的使用从 D 往前 365 个自然日至 D 的有效本地 ATM IV，两端都计入，同日只计最终版本一次。默认满 60 条使用滚动区间，样本不足且没有有效基准时显示 N/A。补录和更正会在查询时更新受影响的历史评分、状态与信号。SQLite 只保存每个交易日的最终版本，无法还原当时实际收到数据的时间。

@@ -41,6 +41,40 @@ $$
 
 Bracketing strikes around $-0.25$ (Put) and $+0.25$ (Call) are linearly interpolated in delta space when bracket width $\Delta_2 - \Delta_1 \le 0.25$ (`MAX_DELTA_BRACKET_WIDTH`). Otherwise the nearest strike within $|\Delta - \Delta_{\text{target}}| \le 0.08$ (`MAX_DELTA_DISTANCE`) is used.
 
+### Strategy sandbox and explicit scenarios
+
+The six templates require individual, verifiable quotes. Each leg uses the snapshot symbol and date, the actual expiration, and its own validated chain rate, carry and forward. The same filters as the portfolio's direct quote path apply, including the restricted legacy sources described below. Original bid and ask determine entry even when the stored mid was rounded. The price solver, price bounds and calendar-days/365 convention are unchanged. Research 25Δ interpolation still supplies skew and scoring.
+
+- Resolve duplicate quotes at a strike and side by relative spread, then mid, local IV and quote values. Recompute unrounded local BSM Delta. Choose minimum absolute distance to the configured target, then smaller relative spread and lower strike. `MAX_DELTA_DISTANCE` applies independently of research interpolation width. The condor uses `TARGET_PUT_WING_DELTA` and `TARGET_CALL_WING_DELTA` (defaults −0.10 and +0.10). ATM selection minimizes distance to the front forward.
+- A put spread buys the ATM put and sells the lower-strike put. A backspread sells one ATM put and buys two lower-strike puts. The reversal sells the lower put and buys the higher call. A short strangle sells both. A condor adds two long outer wings and requires four increasing strikes.
+- A calendar sells a front put and buys a later put at the same strike. The recorded dates must agree with any stated DTEs and the configured front and far windows. Among eligible pairs choose the common strike nearest the front forward, then the closest far target maturity, combined spread, strike and expiry. A verified far chain can establish missing summary data. An ATM IV summary alone cannot price the leg.
+- Explicit user scenarios supply their own IV, strike, side, DTE and signed contract count. They use the snapshot spot, rate and carry. An explicit zero entry is valid. An omitted price uses the local BSM theoretical value. Missing template data never invokes this mode.
+- Entry per share is the sum of signed quantity times entry. Debit is positive. Multiply by the contract multiplier for USD. Full-precision Greeks are aggregated before display rounding. Scenario and payoff prices use each leg's remaining days, local IV and carry. At the first expiry, a surviving calendar leg retains time value. Breakevens are estimated on the displayed shock range. A midpoint is a reference price and does not guarantee execution.
+
+### Session volatility and VRP
+
+Dashboard, ticker history, backtests, peer comparison and SPY in the three pillars share the same US equity calendar. For each ticker keep the final observation per date through D. Ignore closed days. Missing sessions or missing, nonfinite or nonpositive prices restart the price window. A failed option chain retains a valid price for later returns and cannot supply that day's IV signal. Warm-up rows stay outside the visible window and cannot create trades. The three pillars stop at the session before the evaluation date. The next-session entry convention below is unchanged.
+
+HV20 uses 15–20 consecutive daily log returns and HV30 uses 22–30. Both use sample standard deviation times √252, rounded to six decimals. With positive ATM IV and positive HV20, VRP is 100 × (ATM IV − HV20) volatility points, rounded to two decimals. IV/RV is ATM IV divided by HV20, rounded to three. Equality gives zero VRP. A zero denominator leaves both derived metrics unavailable.
+
+### Risk-neutral tail probabilities
+
+Use at least five distinct verified strikes from the primary expiry. Work in x = K/S and m = ln(x), with T = DTE/365. A shape-preserving cubic Hermite interpolator (PCHIP) fits local IV σ(m) at observed nodes. Its local slope enters the digital price. In each wing, extend the boundary value by the boundary slope times w tanh((m − m_edge)/w), where `TAIL_LOG_WING_EXTENSION` defaults to w = 0.08. This tapers the slope continuously. Wing extrapolation remains a model assumption.
+
+Differentiating the normalized BSM call gives the Breeden–Litzenberger cumulative probability
+`F(x) = 1 + exp(rT) d(C/S)/dx = Φ(−d₂) + φ(d₂) √T dσ/dm`, with `d₂ = ((r − q − σ²/2)T − m)/(σ√T)`.
+Evaluate F at 0.80 and 0.90 and 1 − F at 1.10 and 1.20. Report percentages to two decimals. A chart bin is the probability fraction F(x + 0.005) − F(x − 0.005). The left and right outside masses are F(first) and 1 − F(last), each counted once.
+
+The audit includes the smile knots, bin edges, target boundaries and a normalized grid. A nonpositive fitted IV, anomalous probability mass or material decrease of F produces an unavailable result with a diagnostic. Only roundoff up to `TAIL_MASS_TOLERANCE` (default 1e−8 probability mass) is corrected. This sampled check cannot prove global convexity. Flat-IV regression tests allow 0.05 percentage points versus independent normal probabilities and 0.01 points of variation across proportional price scales.
+
+### ETF correlation proxy
+
+For N ≥ 3 positive finite member IVs, use the selected equal-weight basket and a common pairwise correlation. Selected constituents and weights may differ from actual ETF holdings. Using decimal IVs, compute
+`ρ = (N² σ_ETF² − Σσᵢ²) / ((Σσᵢ)² − Σσᵢ²)`.
+The equicorrelation matrix is positive semidefinite for −1/(N−1) ≤ ρ ≤ 1. Test the raw value first, allowing 1e−12 in decimal correlation units for floating-point boundary error. Keep negative and zero estimates. Preserve a finite infeasible value for diagnostics only. Independent dispersion remains the median member IV minus ETF IV, in volatility points.
+
+The lookback includes today. For at least five valid estimates including today, the historical percentile is 100 × count strictly below today's unrounded estimate / (valid count − 1). Equal estimates share the same lower rank. Missing and infeasible estimates leave gaps. This statistic is separate from cross-sectional skew scoring.
+
 ## 5. Raw Skew, 52W Min-Max Rank & Cross-Sectional Percentile
 
 In decimal units, raw put skew equals 25Δ put IV minus 25Δ call IV. Multiply the difference by 100 for volatility points.

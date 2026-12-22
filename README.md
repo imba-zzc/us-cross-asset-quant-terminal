@@ -67,6 +67,8 @@ Open [127.0.0.1:3000](http://127.0.0.1:3000), select **EN** and click **Load Dem
 
 ![Synthetic NVDA 25-delta put and call estimates with the two bid and ask pairs on each side](docs/assets/audit.png)
 
+The strategy sandbox prices each template from verified individual bid/ask midpoints. A calendar requires a common strike in two expiries. Explicit user scenarios identify their assumptions. HV and VRP restart after missing price sessions. Tail probabilities use the normalized smile and exact return thresholds. The ETF proxy keeps feasible negative correlations and flags infeasible inputs. [Calculation details](docs/methodology.md#strategy-sandbox-and-explicit-scenarios) · [Response fields and errors](docs/api.md#strategy-and-volatility-responses)
+
 A **baseline rank** uses a configured reference range during cold start. A **rolling rank** uses the symbol’s historical range. A **cross-sectional percentile** compares tickers on the same day. [See the formulas and tie handling](docs/methodology.md).
 
 <details>

@@ -16,8 +16,7 @@ from ..analytics.quality import rate_available, carry_available, finite_or_none,
 from ..analytics.market_calendar import previous_us_trading_day
 from ..db.score_projection import score_book
 from ..analytics.volatility_metrics import (
-    calculate_realized_volatility,
-    calculate_vrp,
+    session_volatility, SessionVolatility,
     classify_joint_regime,
 )
 from .calendar_service import get_upcoming_earnings_map
@@ -76,6 +75,19 @@ def _build_summary(records: List[TickerSkewRecord]) -> DashboardSummary:
     )
 
 
+def snapshot_tail_probabilities(rec: TickerSkewRecord) -> Optional[dict]:
+    """Compute detail-only probabilities without mixing demo and persisted observations."""
+    if rec.status != "valid":
+        return None
+    from ..analytics.volatility_surface import primary_smile_nodes
+    as_of = datetime.date.fromisoformat(rec.valuation_date)
+    return estimate_risk_neutral_tail_probs(
+        spot=rec.underlying_price, forward=rec.implied_forward,
+        r=rec.risk_free_rate, q=rec.implied_carry, dte=rec.dte,
+        smile_points=primary_smile_nodes(rec, as_of),
+    )
+
+
 def _enrich_records_from_history(
     db: Session,
     records: List[TickerSkewRecord],
@@ -89,6 +101,7 @@ def _enrich_records_from_history(
       - 1D / 5D movers & regime shift detection (prev_regime_key -> regime_key)
       - Cross-asset 5Y CDS spread & 5D/30D widening overlay
     """
+    records = [r for r in records if not r.provider.startswith(MOCK_PROVIDER_PREFIX)]
     if not records:
         return
 
@@ -122,6 +135,8 @@ def _enrich_records_from_history(
         .all()
     )
 
+    # A corrected snapshot supersedes the same session in stored history.
+    vols = session_volatility([*rows, *records], as_of=target_date, include_hv30=True)
     hist_by_sym: Dict[str, List[Tuple]] = defaultdict(list)
     book = score_book(db)
     previous = previous_us_trading_day(end_d)
@@ -160,23 +175,9 @@ def _enrich_records_from_history(
 
     for rec in records:
         series = hist_by_sym.get(rec.symbol, [])
-        prices = []
-        for x in series:
-            if not x[2] or x[2] <= 0:
-                prices.clear()
-            else:
-                if prices and lag_day(x[1], 1) != prior_date:
-                    prices.clear()
-                prices.append(float(x[2]))
-                prior_date = x[1]
-
-        hv20 = calculate_realized_volatility(prices, window=20, min_returns=15)
-        hv30 = calculate_realized_volatility(prices, window=30, min_returns=22)
-        rec.hv20 = hv20
-        rec.hv30 = hv30
-        vrp_vol, iv_rv = calculate_vrp(rec.atm_iv, hv20)
-        rec.vrp_vol_points = vrp_vol
-        rec.iv_rv_ratio = iv_rv
+        vol = vols.get((rec.symbol, rec.valuation_date), SessionVolatility())
+        rec.hv20, rec.hv30 = vol.hv20, vol.hv30
+        rec.vrp_vol_points, rec.iv_rv_ratio = vol.vrp, vol.ratio
 
         # Volume spike ratio vs trailing 20 prior valid volume days
         if rec.put_volume is not None and rec.call_volume is not None:
@@ -285,17 +286,8 @@ def _enrich_records_from_history(
             rec.local_greeks = greeks_bundle
 
         # Breeden-Litzenberger Risk-Neutral Tail Probabilities & Implied PDF (populated on detail view)
-        if (include_tail_pdf and rec.status == "valid" and rec.smile_source == "full_chain_smile"
-                and rate_available(rec) and carry_available(rec)):
-            from ..analytics.volatility_surface import primary_smile_nodes
-            rec.tail_probs = estimate_risk_neutral_tail_probs(
-                spot=rec.underlying_price,
-                forward=rec.implied_forward,
-                r=rec.risk_free_rate,
-                q=rec.implied_carry,
-                dte=rec.dte,
-                smile_points=primary_smile_nodes(rec, end_d),
-            )
+        if include_tail_pdf:
+            rec.tail_probs = snapshot_tail_probabilities(rec)
 
 
 def get_dashboard_data(

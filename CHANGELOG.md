@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Select each sandbox leg from validated individual contract quotes. Keep fractional cents and aggregate Greeks at full precision. Research skew and IV Rank are unchanged.
+- Require matching expiries and a common strike for calendars. Return structured pricing failures, label user assumptions, and clear stale results on selection changes.
+- Share session-aware HV and VRP across five views. Keep valid underlying marks when the option chain fails and break the comparison chart at gaps.
+- Compute scale-independent risk-neutral tails from the local smile slope and report invalid probability mass or non-convexity.
+- Show feasible negative and zero ETF correlation proxies. Keep infeasible values for diagnosis and exclude them from historical percentiles.
+
+See [methods](docs/methodology.md#strategy-sandbox-and-explicit-scenarios) and [API changes](docs/api.md#strategy-and-volatility-responses). These changes require no database migration or market data refresh.
+
 ## v0.2.0
 
 **Upgrading from v0.1.0** — Back up SQLite before opening an existing database. Old aggregate index valuations and CDS spreads stay isolated. See the [upgrade and replay guide](docs/api.md#upgrading-a-local-database) for restoring these series. The option pricing and IV Rank fixes work with existing snapshots without a manual rescore.

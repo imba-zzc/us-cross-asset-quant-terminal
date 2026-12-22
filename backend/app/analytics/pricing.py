@@ -137,6 +137,8 @@ def bsm_greeks(
     q: float,
     sigma: float,
     option_type: Literal["call", "put"],
+    *,
+    full_precision: bool = False,
 ) -> dict:
     """
     Computes locally model-derived Black-Scholes-Merton first- and second-order Greeks
@@ -152,6 +154,10 @@ def bsm_greeks(
     if S <= 0 or K <= 0:
         raise ValueError(f"Spot S={S} and Strike K={K} must be strictly positive.")
 
+    # Preserve display rounding for existing callers, aggregate before rounding for strategies.
+    def display(value, digits):
+        return float(value) if full_precision else round(float(value), digits)
+
     opt = option_type.lower()
     if opt not in ("call", "put"):
         raise ValueError(f"Invalid option_type: {option_type}")
@@ -161,8 +167,8 @@ def bsm_greeks(
 
     if T <= 0 or sigma <= 0:
         return {
-            "price": round(price, 4),
-            "delta": round(delta, 4),
+            "price": display(price, 4),
+            "delta": display(delta, 4),
             "gamma": 0.0,
             "vega": 0.0,
             "theta": 0.0,
@@ -197,12 +203,12 @@ def bsm_greeks(
     volga_per_vol = (vega_raw * d1 * d2 / sigma) / 10000.0
 
     return {
-        "price": round(float(price), 4),
-        "delta": round(float(delta), 4),
-        "gamma": round(float(gamma), 6),
-        "vega": round(float(vega_per_vol), 4),
-        "theta": round(float(theta_daily), 4),
-        "vanna": round(float(vanna_per_vol), 5),
-        "volga": round(float(volga_per_vol), 5),
+        "price": display(price, 4),
+        "delta": display(delta, 4),
+        "gamma": display(gamma, 6),
+        "vega": display(vega_per_vol, 4),
+        "theta": display(theta_daily, 4),
+        "vanna": display(vanna_per_vol, 5),
+        "volga": display(volga_per_vol, 5),
         "method": "local_bsm",
     }

@@ -117,20 +117,9 @@ def test_implied_correlation_and_dispersion_exact_identity():
     assert res["skew_dispersion_vol"] == pytest.approx(3.5, abs=1e-2)
 
 
-def test_strategy_sandbox_templates_and_2d_matrix():
+def test_strategy_sandbox_templates_and_2d_matrix(quoted_terms):
     for tid in ("put_spread", "put_backspread", "risk_reversal", "short_strangle", "iron_condor", "calendar_spread"):
-        legs = build_strategy_template(
-            template_id=tid,
-            spot=150.0,
-            r=0.04,
-            q=0.0,
-            dte=30,
-            atm_iv=0.35,
-            put_25d_iv=0.40,
-            call_25d_iv=0.32,
-            iv_90d=0.31,
-            term_dte=90,
-        )
+        legs = build_strategy_template(tid, quoted_terms())
         assert len(legs) >= 2
         ev = evaluate_option_strategy(spot=150.0, r=0.04, q=0.0, legs=legs, days_elapsed=7)
         assert ev["method"] == "local_bsm"
@@ -330,7 +319,7 @@ def _seed_three_pillars(db_session):
     upsert_liquidity_points(db_session, liq_pts)
 
 
-def test_workspace_tri_pillar_dispersion_portfolio_and_reports_api(api_client, db_session, monkeypatch):
+def test_workspace_tri_pillar_dispersion_portfolio_and_reports_api(api_client, db_session, monkeypatch, quoted_terms):
     from app.config import settings
     monkeypatch.setattr(settings, "SKEW_SCORE_METHOD", "cross_sectional_percentile")
     _seed_three_pillars(db_session)
@@ -394,6 +383,15 @@ def test_workspace_tri_pillar_dispersion_portfolio_and_reports_api(api_client, d
     assert r_cbt.status_code == 200
     assert r_cbt.json()["samples"] >= 1
 
+    # The original single put cannot establish a spread. Keep it as a rejection check.
+    request = {"template_id": "put_spread", "days_elapsed": 5}
+    sparse = api_client.post("/api/ticker/NVDA/strategy/evaluate", json=request)
+    assert sparse.status_code == 422
+    assert sparse.json()["detail"]["code"] in {"delta_too_far", "invalid_strike_order"}
+    from app.db.repository import get_record_for_symbol_date, get_latest_valuation_date
+    snapshot = get_record_for_symbol_date(db_session, "NVDA", get_latest_valuation_date(db_session))
+    snapshot.chains = quoted_terms(snapshot.underlying_price, snapshot.valuation_date, snapshot.symbol).chains
+    upsert_records(db_session, [snapshot])
     r_strat = api_client.post("/api/ticker/NVDA/strategy/evaluate", json={"template_id": "put_spread", "days_elapsed": 5})
     assert r_strat.status_code == 200
     assert len(r_strat.json()["pnl_matrix"]) == 5

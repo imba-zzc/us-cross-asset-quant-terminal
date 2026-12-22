@@ -4,6 +4,7 @@ import {
   CalendarEventItem,
   PortfolioRiskResponse,
   StrategyEvalResponse,
+  StrategyFailure,
 } from '../types/analytics';
 import { WatchlistGroup } from '../components/FilterBar';
 
@@ -189,11 +190,18 @@ export async function syncUpcomingEarningsApi(daysAhead: number = 45): Promise<{
 }
 
 // --- Strategy Sandbox, Multi-Tenor Term Structure, Universe Management & Targeted Backfill ---
+export class StrategyError extends Error {
+  constructor(public detail: StrategyFailure) {
+    super(detail.message || detail.code);
+  }
+}
+
 export async function evaluateOptionStrategyApi(
   symbol: string,
   payload: {
     template_id?: string;
-    legs?: any[];
+    legs?: Array<{ option_type: 'put' | 'call'; strike: number; quantity: number;
+      dte: number; iv: number; entry_price?: number | null; label?: string }>;
     days_elapsed?: number;
     valuation_date?: string;
     force_mock?: boolean;
@@ -204,7 +212,14 @@ export async function evaluateOptionStrategyApi(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error(`Failed to evaluate strategy: ${res.status}`);
+  if (!res.ok) {
+    const { detail } = await res.json().catch(() => ({}));
+    if (typeof detail?.code === 'string') throw new StrategyError(detail);
+    throw new StrategyError({
+      code: res.status === 404 ? 'missing_snapshot' : 'evaluation_failed',
+      message: typeof detail === 'string' ? detail : detail?.[0]?.msg,
+    });
+  }
   return res.json();
 }
 

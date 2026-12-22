@@ -1,6 +1,9 @@
 from __future__ import annotations
 import math
-from typing import Dict, List, Optional, Tuple
+from datetime import date
+from typing import Dict, List, NamedTuple, Optional, Tuple
+from .market_calendar import is_us_equity_trading_day
+from .quality import lag_day, positive
 from ..models.dashboard import ContractDetail, SmilePoint
 from ..models.market_data import OptionEODObservation
 
@@ -52,11 +55,42 @@ def calculate_vrp(
       vrp_vol_points = (atm_iv - hv20) * 100
       iv_rv_ratio    = atm_iv / hv20
     """
-    if atm_iv is None or hv20 is None or atm_iv <= 0 or hv20 <= 0:
+    if not positive(atm_iv) or not positive(hv20):
         return None, None
     vrp_vol = round((atm_iv - hv20) * 100.0, 2)
     ratio = round(atm_iv / hv20, 3)
     return vrp_vol, ratio
+
+
+class SessionVolatility(NamedTuple):
+    hv20: Optional[float] = None
+    hv30: Optional[float] = None
+    vrp: Optional[float] = None
+    ratio: Optional[float] = None
+    consecutive_prices: int = 0
+
+
+def session_volatility(rows, *, as_of=None, include_hv30=False):
+    """Last revision per symbol/session. Callers supply a single isolated data source."""
+    final = {(r.symbol, r.valuation_date): r for r in rows
+             if as_of is None or r.valuation_date <= as_of}
+    result = {}
+    prices = []
+    previous = None
+    for (symbol, day), row in sorted(final.items()):
+        if not is_us_equity_trading_day(date.fromisoformat(day)):
+            continue
+        if previous != (symbol, lag_day(day, 1)) or not positive(row.underlying_price):
+            prices.clear()
+        previous = symbol, day
+        if positive(row.underlying_price):
+            prices.append(row.underlying_price)
+            del prices[:-31]
+        hv20 = calculate_realized_volatility(prices[-21:], window=20, min_returns=15)
+        hv30 = calculate_realized_volatility(prices, window=30, min_returns=22) if include_hv30 else None
+        vrp, ratio = calculate_vrp(row.atm_iv if row.status == "valid" else None, hv20)
+        result[symbol, day] = SessionVolatility(hv20, hv30, vrp, ratio, len(prices))
+    return result
 
 
 def calculate_butterfly_25d(

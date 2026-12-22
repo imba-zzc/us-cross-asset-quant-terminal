@@ -162,13 +162,14 @@ def db_to_record(row: OptionSkewRecordDB) -> TickerSkewRecord:
     if norm_skew is None:
         norm_skew = calculate_normalized_skew(raw_skew, atm_iv)
 
-    imp_pct, imp_usd = calculate_implied_move(row.underlying_price, atm_iv, row.dte)
+    spot = finite_or_none(row.underlying_price)
+    imp_pct, imp_usd = calculate_implied_move(spot, atm_iv, row.dte)
     meta = settings.ticker_metadata.get(row.symbol, {})
 
     return TickerSkewRecord(
         symbol=row.symbol,
         valuation_date=row.valuation_date,
-        underlying_price=row.underlying_price,
+        underlying_price=spot,
         underlying_price_source=row.underlying_price_source,
         expiration=row.expiration,
         dte=row.dte,
@@ -343,6 +344,8 @@ def get_record_for_symbol_date(
     symbol: str,
     valuation_date: str,
     exclude_mock: bool = True,
+    *,
+    keep_term_dates: bool = False,
 ) -> Optional[TickerSkewRecord]:
     q = db.query(OptionSkewRecordDB).filter(
         OptionSkewRecordDB.symbol == symbol.upper(),
@@ -354,6 +357,9 @@ def get_record_for_symbol_date(
     if not row:
         return None
     record = score_book(db).apply(db_to_record(row))
+    # A rejected ATM summary must not hide contradictory expiry metadata from strict pricing.
+    if keep_term_dates:
+        record.term_expiration, record.term_dte = row.term_expiration, row.term_dte
     record.chains = decode_chains(row.chains_v2)
     return record
 

@@ -248,7 +248,7 @@ export const PeerComparePanel: React.FC<PeerComparePanelProps> = ({ availableTic
                     stroke={PALETTE[idx % PALETTE.length]}
                     strokeWidth={2}
                     dot={false}
-                    connectNulls
+                    connectNulls={metric !== 'vrp_vol'}
                     isAnimationActive={false}
                   />
                 ))}

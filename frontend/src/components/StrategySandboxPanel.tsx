@@ -13,8 +13,8 @@ import {
 } from 'recharts';
 import { Calculator, Loader2 } from 'lucide-react';
 import { TickerSkewRecord } from '../types/dashboard';
-import { StrategyEvalResponse } from '../types/analytics';
-import { evaluateOptionStrategyApi } from '../lib/workspaceApi';
+import { StrategyEvalResponse, StrategyFailure } from '../types/analytics';
+import { evaluateOptionStrategyApi, StrategyError } from '../lib/workspaceApi';
 import { useTheme } from './ThemeProvider';
 import { useLanguage } from './LanguageProvider';
 
@@ -37,8 +37,30 @@ function recommendTemplate(record: TickerSkewRecord): string {
   if (rk === 'low_high' || rk === 'neutral_high') return 'put_spread';
   if (rk === 'high_high') return 'risk_reversal';
   if (rk === 'high_low') return 'put_backspread';
-  if ((record.vrp_vol_points ?? 0) >= 5 && (record.iv_rank ?? 0) >= 60) return 'iron_condor';
+  if (record.vrp_vol_points != null && record.vrp_vol_points >= 5
+    && record.iv_rank != null && record.iv_rank >= 60) return 'iron_condor';
   return 'put_spread';
+}
+
+function errorMessage(error: StrategyFailure, zh: boolean) {
+  const messages: Record<string, [string, string]> = {
+    missing_term_structure: ['缺少可核验的远月期权链，无法定价日历价差。', 'No verified far expiry for this calendar spread.'],
+    no_common_strike: ['近远月没有同向且同一行权价的报价。', 'No common quoted strike on the same side across expiries.'],
+    invalid_expiration: ['到期日与期限不符或超出窗口。', 'Expiry and DTE disagree or fall outside the allowed window.'],
+    no_valid_quote: ['缺少合格的单张合约报价。', 'No eligible individual contract quote.'],
+    delta_too_far: ['最近合约的 Delta 超出容差。', 'Nearest contract exceeds the Delta tolerance.'],
+    invalid_strike_order: ['行权价重合或顺序不符合策略要求。', 'Strikes overlap or violate the strategy order.'],
+    inconsistent_chain: ['同到期日的定价参数冲突。', 'Conflicting inputs for the same expiry.'],
+    snapshot_mismatch: ['快照与所选标的或日期不符。', 'Snapshot symbol or date mismatch.'],
+    missing_snapshot: ['缺少该日快照。', 'No snapshot for this date.'],
+    missing_pricing_inputs: ['缺少有效的现价、利率或持有成本。', 'Spot, rate or carry unavailable.'],
+    invalid_scenario: ['用户情景参数无效。', 'Invalid user scenario.'],
+    unknown_template: ['未知策略模板。', 'Unknown strategy template.'],
+  };
+  const reason = messages[error.code]?.[zh ? 0 : 1] ?? (zh ? '无法估值。' : 'Evaluation failed.');
+  const distance = error.distance != null && error.max_distance != null
+    ? `Δ ${error.distance.toFixed(5)} > ${error.max_distance}` : null;
+  return [reason, error.leg, error.field, error.expiration, distance, error.message].filter(Boolean).join(' · ');
 }
 
 export const StrategySandboxPanel: React.FC<StrategySandboxPanelProps> = ({ record }) => {
@@ -50,18 +72,22 @@ export const StrategySandboxPanel: React.FC<StrategySandboxPanelProps> = ({ reco
   const isDemo = record.provider?.toLowerCase().startsWith('mock');
   const [daysElapsed, setDaysElapsed] = useState<number>(7);
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<StrategyEvalResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const requestKey = JSON.stringify([record.symbol, record.valuation_date, record.status, record.provider, templateId, daysElapsed]);
+  const [response, setResponse] = useState<{ key: string; data?: StrategyEvalResponse; failure?: StrategyFailure } | null>(null);
+  const current = response?.key === requestKey ? response : null;
+  const result = current?.data;
+  const error = current?.failure;
+  const canEvaluate = ['valid', 'missing_25d_call', 'missing_25d_put', 'delta_too_far'].includes(record.status);
 
   useEffect(() => {
     setTemplateId(recommendTemplate(record));
-  }, [record.symbol, record.regime_key]);
+  }, [record.symbol, record.valuation_date, record.regime_key, record.provider]);
 
   useEffect(() => {
-    if (record.status !== 'valid') return;
+    setResponse(null);
+    if (!canEvaluate) return;
     let active = true;
     setLoading(true);
-    setError(null);
     evaluateOptionStrategyApi(record.symbol, {
       template_id: templateId,
       days_elapsed: daysElapsed,
@@ -69,10 +95,11 @@ export const StrategySandboxPanel: React.FC<StrategySandboxPanelProps> = ({ reco
       force_mock: isDemo,
     })
       .then((res) => {
-        if (active) setResult(res);
+        if (active) setResponse({ key: requestKey, data: res });
       })
       .catch((err) => {
-        if (active) setError(err?.message || 'Strategy evaluation failed');
+        if (active) setResponse({ key: requestKey, failure: err instanceof StrategyError
+          ? err.detail : { code: 'evaluation_failed', message: err?.message } });
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -80,9 +107,9 @@ export const StrategySandboxPanel: React.FC<StrategySandboxPanelProps> = ({ reco
     return () => {
       active = false;
     };
-  }, [record.symbol, record.valuation_date, record.status, record.provider, isDemo, templateId, daysElapsed]);
+  }, [record.symbol, record.valuation_date, record.status, record.provider, isDemo, templateId, daysElapsed, requestKey, canEvaluate]);
 
-  if (record.status !== 'valid') {
+  if (!canEvaluate) {
     return (
       <div className="p-4 rounded-lg bg-slate-50 dark:bg-[#0b111e] border border-terminal-border text-xs text-slate-500">
         {t('该标的当前无有效 EOD 期权报价，无法推演策略损益。', 'No valid EOD option snapshot available to run strategy sandbox.')}
@@ -132,7 +159,7 @@ export const StrategySandboxPanel: React.FC<StrategySandboxPanelProps> = ({ reco
           <input
             type="range"
             min={0}
-            max={Math.max(1, (record.dte ?? 30) - 1)}
+            max={Math.max(1, (record.dte ?? 1) - 1)}
             value={daysElapsed}
             onChange={(e) => setDaysElapsed(Number(e.target.value))}
             className="w-28 accent-sky-500"
@@ -144,7 +171,7 @@ export const StrategySandboxPanel: React.FC<StrategySandboxPanelProps> = ({ reco
             <span>
               {result.is_credit ? t('净权利金收入:', 'Net Credit:') : t('净权利金支出:', 'Net Debit:')}{' '}
               <strong className={result.is_credit ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
-                ${Math.abs(result.net_entry_usd).toFixed(0)}
+                ${Math.abs(result.net_entry_usd).toFixed(2)}
               </strong>
             </span>
             {result.breakevens.length > 0 && (
@@ -159,7 +186,7 @@ export const StrategySandboxPanel: React.FC<StrategySandboxPanelProps> = ({ reco
         )}
       </div>
 
-      {error && <div className="text-rose-600 dark:text-rose-400">{error}</div>}
+      {error && <div role="alert" className="text-rose-600 dark:text-rose-400">{errorMessage(error, isZh)}</div>}
 
       {result && (
         <>
@@ -167,16 +194,27 @@ export const StrategySandboxPanel: React.FC<StrategySandboxPanelProps> = ({ reco
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="p-2.5 rounded-lg bg-white dark:bg-[#070b14] border border-terminal-border space-y-1">
               <div className="text-[10px] uppercase text-slate-500 font-bold">{t('组合腿明细 (1×100股)', 'Strategy Legs (1×100 sh)')}</div>
-              {result.legs.map((lg, idx) => (
-                <div key={idx} className="flex items-center justify-between text-[11px]">
-                  <span className={lg.quantity > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
-                    {lg.quantity > 0 ? `+${lg.quantity}` : lg.quantity}x {lg.label} (${lg.strike}, {lg.dte}D)
-                  </span>
-                  <span className="text-slate-600 dark:text-slate-400">
-                    IV {(lg.iv * 100).toFixed(1)}% · ${lg.entry_price.toFixed(2)}
-                  </span>
-                </div>
-              ))}
+              {result.mode === 'user_scenario' && <div className="text-amber-500">{t('用户输入情景', 'User scenario')}</div>}
+              {result.legs.map((lg, idx) => {
+                const delta = lg.actual_delta ?? lg.greeks?.delta;
+                const source = lg.price_source === 'quote_midpoint' ? t('中间价', 'Mid')
+                  : lg.price_source === 'user_scenario' ? t('用户入场价', 'User entry')
+                  : lg.price_source === 'theoretical_bsm' ? t('BSM 理论价', 'BSM theoretical') : t('入场价', 'Entry');
+                return (
+                  <div key={idx} className="border-t border-terminal-border pt-1 text-[11px] text-slate-600 dark:text-slate-400">
+                    <div className={lg.quantity > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
+                      {lg.quantity > 0 ? `+${lg.quantity}` : lg.quantity}x {lg.label} · ${lg.strike} · {lg.expiration} ({lg.dte}D)
+                    </div>
+                    <div>{source} ${lg.entry_price.toFixed(3)} · Bid/Ask {lg.bid != null && lg.ask != null ? `${lg.bid} / ${lg.ask}` : 'N/A'}</div>
+                    <div>{lg.iv_source === 'user_scenario' ? t('用户 IV', 'User IV') : t('本地 BSM IV', 'Local BSM IV')} {(lg.iv * 100).toFixed(2)}%
+                      {lg.model_price != null && <> · {t('理论价', 'Model')} ${lg.model_price.toFixed(3)}</>}
+                    </div>
+                    <div>Δ {t('目标 / 实际', 'Target / actual')} {lg.target_delta?.toFixed(3) ?? (lg.mark_method === 'market_quote' ? 'ATM' : 'N/A')} / {delta?.toFixed(4) ?? 'N/A'}</div>
+                    {lg.warnings?.includes('term_from_verified_chain') && <div>{t('远月来自已核验期权链', 'Far expiry recovered from verified chain')}</div>}
+                    {lg.quote_quality?.startsWith('legacy_') && <div>{t('旧快照单张报价', 'Legacy single-contract quote')}</div>}
+                  </div>
+                );
+              })}
             </div>
 
             <div className="p-2.5 rounded-lg bg-white dark:bg-[#070b14] border border-terminal-border grid grid-cols-3 gap-2 text-center">

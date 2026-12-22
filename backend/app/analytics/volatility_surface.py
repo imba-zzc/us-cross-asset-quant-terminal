@@ -105,7 +105,7 @@ def _legacy_slice(record):
     )]
 
 
-def _direct_quality(record, chain, strike, kind):
+def direct_quality(record, chain, strike, kind):
     if chain.quality != "legacy_verified_quotes":
         return chain.quality
     wing = record.put_contract_details if kind == "put" else record.call_contract_details
@@ -114,8 +114,8 @@ def _direct_quality(record, chain, strike, kind):
     return "legacy_single_contract_wing"
 
 
-def _verified_slices(record, as_of):
-    """Yield independent quote evidence only, before any IV inversion or interpolation."""
+def verified_slices(record, as_of, *, expirations=None, sides=None):
+    """Validate slices and invert direct quotes once, before any strike interpolation."""
     # An unsuccessful 25-delta selection can still leave a usable observed chain.
     if (not record or not rate_available(record)
             or record.status not in {"valid", "missing_25d_call", "missing_25d_put", "delta_too_far"}
@@ -126,6 +126,8 @@ def _verified_slices(record, as_of):
     if not any(c.expiration == record.expiration for c in chains):
         chains.extend(_legacy_slice(record))
     for chain in chains:
+        if expirations is not None and chain.expiration not in expirations:
+            continue
         try:
             tau = year_fraction(as_of, chain.expiration)
         except (ValueError, TypeError):
@@ -143,6 +145,8 @@ def _verified_slices(record, as_of):
             continue
         nodes, exact = {}, {}
         for q in chain.quotes:
+            if sides is not None and q.option_type not in sides:
+                continue
             solved = quote_iv(q, spot, tau, chain.rate, chain.carry)
             if not solved:
                 continue
@@ -161,9 +165,10 @@ def _verified_slices(record, as_of):
 
 
 def primary_smile_nodes(record, as_of):
-    for _, chain, nodes, _ in _verified_slices(record, as_of):
-        if chain.expiration == record.expiration:
-            return [dict(strike=k, iv=iv) for k, iv in nodes.items()]
+    if not record:
+        return []
+    for _, _, nodes, _ in verified_slices(record, as_of, expirations={record.expiration}):
+        return [dict(strike=k, iv=iv) for k, iv in nodes.items()]
     return []
 
 
@@ -174,7 +179,7 @@ def resolve(record, strike, expiry, kind, as_of):
     if t <= 0:
         return None
     slices = {}
-    for tau, chain, nodes, exact in _verified_slices(record, as_of):
+    for tau, chain, nodes, exact in verified_slices(record, as_of):
         if tau == t and (strike, kind) in exact:
             _, mid, iv, bid, ask = exact[strike, kind]
             return dict(
@@ -188,7 +193,7 @@ def resolve(record, strike, expiry, kind, as_of):
                 quote_bid=bid,
                 quote_ask=ask,
                 source_expirations=[chain.expiration],
-                quote_quality=_direct_quality(record, chain, strike, kind),
+                quote_quality=direct_quality(record, chain, strike, kind),
             )
         slices[tau] = chain, nodes
 

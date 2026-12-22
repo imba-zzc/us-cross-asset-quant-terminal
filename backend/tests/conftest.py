@@ -76,3 +76,35 @@ def api_client(test_engine):
     with test_engine.begin() as conn:
         for table in reversed(Base.metadata.sorted_tables):
             conn.execute(table.delete())
+
+
+@pytest.fixture
+def quoted_terms():
+    """Independent two-expiry evidence for sandbox tests, never persisted outside pytest."""
+    from datetime import date, timedelta
+    from math import exp
+    from app.analytics.pricing import bsm_price
+    from app.models.dashboard import TickerSkewRecord, Chain, ContractDetail
+
+    def build(spot=150., day="2025-04-01", symbol="TEST"):
+        chains = []
+        for days, carry, iv in [(30, 0., .35), (90, .023, .31)]:
+            expiry = (date.fromisoformat(day) + timedelta(days=days)).isoformat()
+            quotes = []
+            for k in [spot + i for i in range(-24, 30)]:
+                for side in ("put", "call"):
+                    px = bsm_price(spot, k, days / 365, .04, carry, iv, side)
+                    if px > .2:
+                        quotes.append(ContractDetail(
+                            strike=k, option_type=side, bid=px-.025, ask=px+.025,
+                            mid=round(px, 2), iv=iv, delta=0.,
+                        ))
+            chains.append(Chain(expiration=expiry, rate=.04, carry=carry,
+                                forward=spot*exp((.04-carry)*days/365), quotes=quotes))
+        return TickerSkewRecord(
+            symbol=symbol, provider="SYNTHETIC_OFFLINE_AUDIT", valuation_date=day,
+            underlying_price=spot, expiration=chains[0].expiration, dte=30, risk_free_rate=.04,
+            implied_forward=chains[0].forward, implied_carry=0., atm_iv=.35, chains=chains,
+            term_expiration=chains[1].expiration, term_dte=90, iv_90d=.31, term_slope_30_90=4.,
+        )
+    return build

@@ -1,13 +1,13 @@
 from __future__ import annotations
 import datetime
-from ..analytics.quality import rate_available, carry_available
+from ..analytics.quality import rate_available, carry_available, positive
 import json
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
-from ..analytics.advanced_vol import build_strategy_template, evaluate_option_strategy
+from ..analytics.advanced_vol import StrategyUnavailable, build_strategy_template, evaluate_option_strategy
 from ..config import CONFIG_DIR, settings
 from ..db.database import get_db
 from ..db.repository import (
@@ -19,7 +19,7 @@ from ..db.repository import (
 from ..models.dashboard import TickerSkewRecord, TickerHistoryResponse
 from ..models.market_data import InterestRateObservation
 from ..providers.factory import get_market_data_provider
-from ..services.dashboard_service import _enrich_records_from_history
+from ..services.dashboard_service import _enrich_records_from_history, snapshot_tail_probabilities
 from ..services.history_service import get_ticker_history_data
 from ..services.refresh_service import apply_universe_scoring, refresh_service
 from ..services.workspace_service import (
@@ -172,6 +172,40 @@ def get_targeted_backfill_status(symbol: Optional[str] = Query(None, max_length=
     return symbol_backfill_manager.get_status(symbol)
 
 
+class ScenarioLeg(BaseModel):
+    option_type: Literal["put", "call"]
+    strike: float = Field(strict=True, gt=0, allow_inf_nan=False)
+    iv: float = Field(strict=True, gt=0, allow_inf_nan=False)
+    quantity: int = Field(strict=True)
+    dte: int = Field(strict=True, gt=0)
+    entry_price: Optional[float] = Field(default=None, strict=True, ge=0, allow_inf_nan=False)
+    label: Optional[str] = None
+
+
+def _scenario_legs(inputs, valuation_date):
+    if not inputs:
+        raise StrategyUnavailable("invalid_scenario", field="legs")
+    result = []
+    for i, raw in enumerate(inputs):
+        try:
+            leg = ScenarioLeg.model_validate(raw)
+        except ValidationError as exc:
+            raise StrategyUnavailable("invalid_scenario", leg=i+1, field=exc.errors()[0]["loc"][0]) from exc
+        if not leg.quantity or abs(leg.quantity) > 2**53-1:
+            raise StrategyUnavailable("invalid_scenario", leg=i+1, field="quantity")
+        if not settings.IV_MIN <= leg.iv <= settings.IV_MAX:
+            raise StrategyUnavailable("invalid_scenario", leg=i+1, field="iv")
+        try:
+            expiry = datetime.date.fromisoformat(valuation_date) + datetime.timedelta(days=leg.dte)
+        except OverflowError as exc:
+            raise StrategyUnavailable("invalid_scenario", leg=i+1, field="dte") from exc
+        price_source = "user_scenario" if leg.entry_price is not None else "theoretical_bsm"
+        result.append(dict(**leg.model_dump(), expiration=expiry.isoformat(), target_delta=None,
+                           bid=None, ask=None, mark_method="user_scenario", iv_source="user_scenario",
+                           price_source=price_source, warnings=["user_scenario"]))
+    return result
+
+
 class StrategyEvaluateRequest(BaseModel):
     template_id: Optional[str] = Field(default="put_spread", max_length=32)
     legs: Optional[List[Dict[str, Any]]] = None
@@ -192,58 +226,36 @@ def evaluate_ticker_strategy(
         record = next((r for r in records if r.symbol.upper() == sym), None)
     else:
         target_date = req.valuation_date or get_latest_valuation_date(db, exclude_mock=True)
-        record = get_record_for_symbol_date(db, sym, target_date, exclude_mock=True) if target_date else None
-        if record and target_date:
-            _enrich_records_from_history(db, [record], target_date)
+        record = get_record_for_symbol_date(
+            db, sym, target_date, exclude_mock=True,
+            keep_term_dates=(req.template_id or "").lower() == "calendar_spread",
+        ) if target_date else None
 
-    if not record or record.underlying_price is None or record.atm_iv is None:
-        raise HTTPException(status_code=404, detail=f"Valid EOD option snapshot not available for {sym}.")
-
-    spot = float(record.underlying_price)
-    if (record.status != "valid" or not rate_available(record) or not carry_available(record)
-            or not record.dte or record.dte <= 0):
-        raise HTTPException(422, "Pricing inputs unavailable. Check rate, carry and expiry.")
-    rf, q, dte = record.risk_free_rate, record.implied_carry, record.dte
-
-    p25_strike = (
-        record.put_contract_details.source_contracts[0].strike
-        if (record.put_contract_details and record.put_contract_details.source_contracts)
-        else None
-    )
-    c25_strike = (
-        record.call_contract_details.source_contracts[0].strike
-        if (record.call_contract_details and record.call_contract_details.source_contracts)
-        else None
-    )
-
-    legs = req.legs
-    if not legs:
-        legs = build_strategy_template(
-            template_id=req.template_id or "put_spread",
-            spot=spot,
-            r=rf,
-            q=q,
-            dte=dte,
-            atm_iv=float(record.atm_iv),
-            put_25d_iv=record.put_25d_iv,
-            call_25d_iv=record.call_25d_iv,
-            put_25d_strike=p25_strike,
-            call_25d_strike=c25_strike,
-            iv_90d=record.iv_90d,
-            term_dte=record.term_dte,
-        )
-
-    result = evaluate_option_strategy(
-        spot=spot,
-        r=rf,
-        q=q,
-        legs=legs,
-        days_elapsed=req.days_elapsed,
-    )
+    if not record:
+        raise HTTPException(404, f"EOD option snapshot not available for {sym}.")
+    if record.symbol.upper() != sym or (req.valuation_date and record.valuation_date != req.valuation_date):
+        raise HTTPException(422, {"code": "snapshot_mismatch", "valuation_date": req.valuation_date})
+    if not positive(record.underlying_price) or not rate_available(record) or not carry_available(record):
+        raise HTTPException(422, {"code": "missing_pricing_inputs", "expiration": record.expiration})
+    spot, rf, q = record.underlying_price, record.risk_free_rate, record.implied_carry
+    try:
+        legs = (_scenario_legs(req.legs, record.valuation_date) if req.legs is not None
+                else build_strategy_template(req.template_id or "", record))
+        result = evaluate_option_strategy(spot=spot, r=rf, q=q, legs=legs, days_elapsed=req.days_elapsed)
+        # Reject unrepresentable scenario values before JSON serialization.
+        json.dumps(result, allow_nan=False)
+    except StrategyUnavailable as exc:
+        raise HTTPException(422, {**exc.detail, "template_id": req.template_id,
+                                  "valuation_date": record.valuation_date}) from exc
+    except (ArithmeticError, ValueError) as exc:
+        code = "invalid_scenario" if req.legs is not None else "missing_pricing_inputs"
+        raise HTTPException(422, {"code": code, "valuation_date": record.valuation_date}) from exc
     return {
         "symbol": sym,
         "valuation_date": record.valuation_date,
         "template_id": req.template_id,
+        "mode": "user_scenario" if req.legs is not None else "strict",
+        "data_label": "DEMO DATA" if req.force_mock else "THETADATA FREE EOD · 1-DAY DELAYED",
         "regime_key": record.regime_key,
         **result,
     }
@@ -281,7 +293,7 @@ def get_ticker_detail(
         record = next((r for r in records if r.symbol.upper() == symbol.upper()), None)
         if not record:
             raise HTTPException(status_code=404, detail=f"Ticker {symbol} not found in demo snapshot.")
-        return record
+        return record.model_copy(update={"tail_probs": snapshot_tail_probabilities(record)})
 
     target_date = valuation_date or get_latest_valuation_date(db, exclude_mock=True)
     if not target_date:

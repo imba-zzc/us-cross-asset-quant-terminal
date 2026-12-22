@@ -205,7 +205,9 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
   );
 
   if (!record) return null;
-  const activeRecord = fullRecord && fullRecord.symbol === record.symbol ? fullRecord : record;
+  const activeRecord = fullRecord && fullRecord.symbol === record.symbol
+    && fullRecord.valuation_date === record.valuation_date && fullRecord.provider === record.provider
+    ? fullRecord : record;
 
   const isDemo = activeRecord.provider?.toLowerCase().startsWith('mock');
   const sourceLabel = isDemo ? 'DEMO DATA' : 'THETADATA FREE EOD · 1-DAY DELAYED';
@@ -625,7 +627,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
           )}
 
           {/* Local BSM Second-Order Greeks & Breeden-Litzenberger Risk-Neutral Tail Probabilities */}
-          {(activeRecord.local_greeks || activeRecord.tail_probs?.valid) && (
+          {(activeRecord.local_greeks || activeRecord.tail_probs) && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
               {activeRecord.local_greeks && (
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0b111e] border border-terminal-border space-y-2">
@@ -670,6 +672,14 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                 </div>
               )}
 
+              {activeRecord.tail_probs && !activeRecord.tail_probs.valid && (
+                <div className="p-4 rounded-xl border border-terminal-border text-xs text-amber-500">
+                  {t('风险中性尾部概率', 'Risk-neutral tails')} · N/A · {
+                    ['non_convex_smile', 'invalid_probability_mass'].includes(activeRecord.tail_probs.diagnostic ?? '')
+                      ? t('拟合曲面非凸或概率质量异常', 'Non-convex fitted smile or invalid probability mass')
+                      : t('合格行权价不足或定价输入无效', 'Insufficient verified strikes or invalid pricing inputs')}
+                </div>
+              )}
               {activeRecord.tail_probs?.valid && (
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0b111e] border border-terminal-border space-y-2">
                   <div className="flex items-center justify-between">
@@ -718,7 +728,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                             }}
                           />
                           <ReferenceLine x={0} stroke="#94a3b8" strokeDasharray="2 2" />
-                          <Area type="monotone" dataKey="density" name={t('隐含概率密度', 'Implied PDF')} stroke="#38bdf8" fill="#38bdf8" fillOpacity={0.22} isAnimationActive={false} />
+                          <Area type="monotone" dataKey="density" name={t('每 1% 收益区间概率（小数）', 'Probability per 1% return bin (fraction)')} stroke="#38bdf8" fill="#38bdf8" fillOpacity={0.22} isAnimationActive={false} />
                         </ComposedChart>
                       </ResponsiveContainer>
                     </div>

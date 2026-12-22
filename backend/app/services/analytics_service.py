@@ -13,7 +13,7 @@ from ..analytics.advanced_vol import calculate_implied_correlation_and_dispersio
 from ..analytics.market_calendar import is_us_equity_trading_day, previous_us_trading_day
 from ..analytics.pillars import assess
 from ..analytics.market_calendar import us_eastern_today
-from ..analytics.quality import finite_or_none, valid_term
+from ..analytics.quality import finite_or_none, valid_term, lag_day, sessions
 from ..db.score_projection import score_book
 from ..analytics.backtest import BacktestObs, run_custom_signal_backtest, run_regime_forward_backtest
 from ..analytics.cds_pricing import (
@@ -25,8 +25,7 @@ from ..analytics.liquidity_metrics import compute_daily_liquidity_stress_history
 from ..analytics.volatility_metrics import (
     calculate_butterfly_25d,
     calculate_normalized_skew,
-    calculate_realized_volatility,
-    calculate_vrp,
+    session_volatility, SessionVolatility,
     classify_joint_regime,
 )
 from ..config import settings
@@ -380,7 +379,6 @@ def get_matrix_trajectories(
     if not target_date:
         return {"as_of_date": None, "days": days, "trajectories": {}}
 
-    from ..analytics.quality import lag_day
     window_dates = [lag_day(target_date, max(2, min(days, 60)) - 1)]
 
     target_syms = [s.upper() for s in symbols] if symbols else list(settings.tickers)
@@ -500,13 +498,13 @@ def get_peer_comparison(
     if not latest_date:
         return {"symbols": clean_syms, "lookback_days": lookback_days, "series": [], "latest": []}
 
-    # Fetch extra 35 calendar days to warm up HV20/VRP
+    # Fetch the prior 20 equity sessions before applying display filters.
     visible_start: Optional[str] = None
     fetch_start: Optional[str] = None
     if lookback_days > 0:
         ld = datetime.date.fromisoformat(latest_date)
         visible_start = (ld - datetime.timedelta(days=lookback_days)).isoformat()
-        fetch_start = (ld - datetime.timedelta(days=lookback_days + 40)).isoformat()
+        fetch_start = lag_day(visible_start, 20)
 
     q = db.query(
         OptionSkewRecordDB.symbol,
@@ -517,59 +515,57 @@ def get_peer_comparison(
         OptionSkewRecordDB.term_slope_30_90,
         OptionSkewRecordDB.put_25d_iv,
         OptionSkewRecordDB.call_25d_iv,
-        OptionSkewRecordDB.raw_put_skew,
+        OptionSkewRecordDB.raw_put_skew, OptionSkewRecordDB.status,
         OptionSkewRecordDB.iv_90d, OptionSkewRecordDB.term_expiration, OptionSkewRecordDB.term_dte,
     ).filter(
         OptionSkewRecordDB.symbol.in_(clean_syms),
-        OptionSkewRecordDB.status == "valid",
         ~OptionSkewRecordDB.provider.startswith(MOCK_PROVIDER_PREFIX),
     )
     if fetch_start:
         q = q.filter(OptionSkewRecordDB.valuation_date >= fetch_start)
 
-    by_sym: Dict[str, List[Tuple]] = defaultdict(list)
-    book = score_book(db)
-    for row in q.order_by(OptionSkewRecordDB.valuation_date.asc()).all():
-        by_sym[row.symbol].append((*row[:3], finite_or_none(row.raw_put_skew_vol_points),
-                                   book.score(row.valuation_date, row.symbol), finite_or_none(row.atm_iv),
-                                   book.iv_rank(row.valuation_date, row.symbol),
-                                   row.term_slope_30_90 if valid_term(row) else None,
-                                   row.put_25d_iv, row.call_25d_iv, finite_or_none(row.raw_put_skew)))
-
+    rows = q.order_by(OptionSkewRecordDB.valuation_date.asc()).all()
+    vols = session_volatility(rows, as_of=latest_date)
     by_date: Dict[str, Dict[str, Any]] = {}
+    by_sym = defaultdict(list)
+    book = score_book(db)
+    for row in rows:
+        if visible_start and row.valuation_date < visible_start:
+            continue
+        if row.status != "valid":
+            # Explicit nulls break the VRP chart even if the price remains usable tomorrow.
+            if (row.symbol, row.valuation_date) in vols:
+                bucket = by_date.setdefault(row.valuation_date, {"date": row.valuation_date})
+                bucket[f"{row.symbol}__vrp_vol"] = None
+            continue
+        by_sym[row.symbol].append(row)
+
     latest_cards: List[Dict[str, Any]] = []
-
     for sym in clean_syms:
-        s_rows = by_sym.get(sym, [])
-        prices: List[float] = []
         last_item: Optional[Dict[str, Any]] = None
-        for r in s_rows:
-            d_str = r[1]
-            px = float(r[2]) if r[2] is not None else None
-            if px is not None and px > 0:
-                prices.append(px)
-            hv20 = calculate_realized_volatility(prices[-25:], window=20, min_returns=15)
-            atm_iv = float(r[5]) if r[5] is not None else None
-            vrp_vol, _ = calculate_vrp(atm_iv, hv20)
-            bf = calculate_butterfly_25d(r[8], r[9], atm_iv)
-            norm_sk = calculate_normalized_skew(r[10], atm_iv)
-
+        for r in by_sym[sym]:
+            d_str = r.valuation_date
+            px = finite_or_none(r.underlying_price)
+            atm_iv = finite_or_none(r.atm_iv)
+            vrp_vol = vols.get((sym, d_str), SessionVolatility()).vrp
+            bf = calculate_butterfly_25d(r.put_25d_iv, r.call_25d_iv, atm_iv)
+            norm_sk = calculate_normalized_skew(finite_or_none(r.raw_put_skew), atm_iv)
+            raw = finite_or_none(r.raw_put_skew_vol_points)
+            score, rank = book.score(d_str, sym), book.iv_rank(d_str, sym)
             item = {
                 "symbol": sym,
                 "date": d_str,
                 "spot": round(px, 2) if px is not None else None,
-                "raw_skew_vol": round(float(r[3]), 2) if r[3] is not None else None,
-                "skew_score": round(float(r[4]), 1) if r[4] is not None else None,
+                "raw_skew_vol": round(raw, 2) if raw is not None else None,
+                "skew_score": round(score, 1) if score is not None else None,
                 "atm_iv_pct": round(atm_iv * 100.0, 2) if atm_iv is not None else None,
-                "iv_rank": round(float(r[6]), 1) if r[6] is not None else None,
-                "term_slope_30_90": round(float(r[7]), 2) if r[7] is not None else None,
+                "iv_rank": round(rank, 1) if rank is not None else None,
+                "term_slope_30_90": round(r.term_slope_30_90, 2) if valid_term(r) else None,
                 "vrp_vol": vrp_vol,
                 "butterfly_25d_vol": bf,
                 "normalized_skew": norm_sk,
             }
             last_item = item
-            if visible_start and d_str < visible_start:
-                continue
             bucket = by_date.setdefault(d_str, {"date": d_str})
             bucket[f"{sym}__raw_skew_vol"] = item["raw_skew_vol"]
             bucket[f"{sym}__skew_score"] = item["skew_score"]
@@ -609,38 +605,31 @@ def _backtest_inputs(db, symbol, lookback_days, liquidity_filter, as_of_date=Non
     start = None
     if latest and lookback_days > 0:
         start = datetime.date.fromisoformat(latest.valuation_date) - datetime.timedelta(days=lookback_days)
-        query = query.filter(row.valuation_date >= (start - datetime.timedelta(days=40)).isoformat())
+        query = query.filter(row.valuation_date >= lag_day(start.isoformat(), 20))
 
     book = score_book(db)
     obs_by_sym = defaultdict(list)
-    prices = defaultdict(list)
-    previous = {}
-    for r in query.order_by(row.valuation_date, row.symbol):
-        day = datetime.date.fromisoformat(r.valuation_date)
-        if not is_us_equity_trading_day(day):
+    rows = query.order_by(row.valuation_date, row.symbol).all()
+    vols = session_volatility(rows, as_of=as_of_date)
+    for r in rows:
+        vol = vols.get((r.symbol, r.valuation_date))
+        if vol is None:
             continue
-        sym, px = r.symbol, r.underlying_price
-        history = prices[sym]
-        prior_day = previous_us_trading_day(day)
-        if previous.get(sym) != prior_day or not px or px <= 0:
-            history.clear()
-        previous[sym] = day
-        if px and px > 0:
-            history.append(px)
+        day = datetime.date.fromisoformat(r.valuation_date)
+        sym, px = r.symbol, finite_or_none(r.underlying_price)
         if start and day < start:
             continue
         # Keep the prior regime for a transition on the first visible signal day.
         # No pre-window mark is exposed as an entry, exit or signal.
         prev_regime = None
-        if start and not obs_by_sym[sym] and len(history) >= 2 and math.isfinite(history[-2]):
-            prior = prior_day.isoformat()
+        if start and not obs_by_sym[sym] and vol.consecutive_prices >= 2:
+            prior = lag_day(r.valuation_date, 1)
             p = book.policy
             prev_regime = classify_joint_regime(
                 book.score(prior, sym), book.iv_rank(prior, sym), p.low, p.high, p.iv_low, p.iv_high)
         valid = r.status == "valid"
         iv = finite_or_none(r.atm_iv) if valid else None
-        hv = calculate_realized_volatility(history[-21:], window=20, min_returns=15)
-        vrp, _ = calculate_vrp(iv, hv)
+        vrp = vol.vrp
         obs_by_sym[sym].append(BacktestObs(
             symbol=sym, valuation_date=r.valuation_date, underlying_price=px,
             skew_score=book.score(r.valuation_date, sym) if valid else None,
@@ -820,28 +809,24 @@ def get_tri_pillar_overview(
         start_str = (datetime.date.fromisoformat(ref_end) - datetime.timedelta(days=lookback_days)).isoformat()
 
     # SPY ATM IV & VRP daily series
-    spy_rows = (
-        db.query(OptionSkewRecordDB.valuation_date, OptionSkewRecordDB.atm_iv, OptionSkewRecordDB.underlying_price)
-        .filter(
-            OptionSkewRecordDB.symbol == "SPY",
-            OptionSkewRecordDB.valuation_date <= opt_cutoff,
-            OptionSkewRecordDB.status == "valid",
-            ~OptionSkewRecordDB.provider.startswith(MOCK_PROVIDER_PREFIX),
-        )
-        .order_by(OptionSkewRecordDB.valuation_date.asc())
-        .all()
+    opt = OptionSkewRecordDB
+    spy_query = db.query(opt.symbol, opt.valuation_date, opt.atm_iv, opt.underlying_price, opt.status).filter(
+        opt.symbol == "SPY", opt.valuation_date <= opt_cutoff,
+        ~opt.provider.startswith(MOCK_PROVIDER_PREFIX),
     )
+    if start_str:
+        spy_query = spy_query.filter(opt.valuation_date >= lag_day(start_str, 20))
+    spy_rows = spy_query.order_by(opt.valuation_date).all()
+    vols = session_volatility(spy_rows, as_of=opt_cutoff)
     spy_by_date: Dict[str, Dict[str, Optional[float]]] = {}
-    spy_prices: List[float] = []
-    for d_str, atm_iv, px in spy_rows:
-        atm_iv = finite_or_none(atm_iv)
-        if px is not None and px > 0:
-            spy_prices.append(float(px))
-        hv20 = calculate_realized_volatility(spy_prices[-25:], window=20, min_returns=15)
-        vrp, _ = calculate_vrp(float(atm_iv) if atm_iv else None, hv20)
-        spy_by_date[d_str] = {
-            "spy_atm_iv_pct": round(float(atm_iv) * 100.0, 2) if atm_iv is not None else None,
-            "spy_vrp_vol": vrp,
+    for row in spy_rows:
+        vol = vols.get((row.symbol, row.valuation_date))
+        if vol is None or row.status != "valid":
+            continue
+        atm_iv = finite_or_none(row.atm_iv)
+        spy_by_date[row.valuation_date] = {
+            "spy_atm_iv_pct": round(atm_iv * 100.0, 2) if atm_iv is not None else None,
+            "spy_vrp_vol": vol.vrp,
         }
 
     # CDS daily Big Tech median + CDX IG / HY
@@ -966,9 +951,8 @@ def get_dispersion_and_correlation(
         OptionSkewRecordDB.valuation_date,
         OptionSkewRecordDB.symbol,
         OptionSkewRecordDB.atm_iv,
-        OptionSkewRecordDB.raw_put_skew_vol_points,
+        OptionSkewRecordDB.raw_put_skew_vol_points, OptionSkewRecordDB.status,
     ).filter(
-        OptionSkewRecordDB.status == "valid",
         OptionSkewRecordDB.symbol.in_(list(settings.tickers)),
         ~OptionSkewRecordDB.provider.startswith(MOCK_PROVIDER_PREFIX),
     )
@@ -977,9 +961,12 @@ def get_dispersion_and_correlation(
 
     by_date_sym: Dict[str, Dict[str, Dict[str, Optional[float]]]] = defaultdict(dict)
     book = score_book(db)
-    for d_str, sym, atm_iv, raw_sk in q.order_by(OptionSkewRecordDB.valuation_date.asc()).all():
-        by_date_sym[d_str][sym] = {
-            "atm_iv": finite_or_none(atm_iv),
+    for d_str, sym, atm_iv, raw_sk, status in q.order_by(OptionSkewRecordDB.valuation_date.asc()).all():
+        day = by_date_sym[d_str]
+        if status != "valid":
+            continue
+        day[sym] = {
+            "atm_iv": atm_iv,
             "raw_skew": finite_or_none(raw_sk),
             "iv_rank": book.iv_rank(d_str, sym),
             "skew_score": book.score(d_str, sym),
@@ -997,7 +984,11 @@ def get_dispersion_and_correlation(
         ("soxx_semis", "SOXX vs AI & Semis", "SOXX 对比 AI 半导体", "SOXX", semi_syms),
     ]
 
-    sorted_dates = sorted(by_date_sym.keys())
+    # A wholly missing equity session must break the chart as well.
+    first = min(by_date_sym, default=latest_date)
+    sorted_dates = sorted(set(by_date_sym) | set(sessions(first, latest_date)) | {latest_date})
+    histories = defaultdict(list)
+    current = {}
     series: List[Dict[str, Any]] = []
     latest_baskets: List[Dict[str, Any]] = []
 
@@ -1012,24 +1003,25 @@ def get_dispersion_and_correlation(
             c_sks = [day_map[s]["raw_skew"] for s in members if s in day_map and day_map[s]["raw_skew"] is not None]
             res = calculate_implied_correlation_and_dispersion(idx_iv, c_ivs, idx_sk, c_sks)
             pt[f"{bid}__corr_pct"] = res["implied_correlation_pct"]
+            pt[f"{bid}__corr_status"] = res["correlation_status"]
+            pt[f"{bid}__corr_raw"] = res["implied_correlation_raw"]
+            pt[f"{bid}__constituent_count"] = res["constituent_count"]
+            if res["correlation_status"] == "valid":
+                histories[bid].append(max(res["correlation_lower_bound"], min(1., res["implied_correlation_raw"])))
+            if d_str == latest_date:
+                current[bid] = res
             pt[f"{bid}__disp_vol"] = res["dispersion_vol_points"]
         series.append(pt)
 
     latest_map = by_date_sym.get(latest_date, {})
     for bid, title_en, title_zh, idx_sym, members in basket_defs:
-        idx_row = latest_map.get(idx_sym)
-        idx_iv = idx_row["atm_iv"] if idx_row else None
-        idx_sk = idx_row["raw_skew"] if idx_row else None
-        c_ivs = [latest_map[s]["atm_iv"] for s in members if s in latest_map and latest_map[s]["atm_iv"] is not None]
-        c_sks = [latest_map[s]["raw_skew"] for s in members if s in latest_map and latest_map[s]["raw_skew"] is not None]
-        res = calculate_implied_correlation_and_dispersion(idx_iv, c_ivs, idx_sk, c_sks)
-
-        # Historical 1Y / lookback percentile of current implied correlation & dispersion
-        hist_corrs = [x[f"{bid}__corr_pct"] for x in series if x.get(f"{bid}__corr_pct") is not None]
-        corr_pct_rank: Optional[float] = None
-        if res["implied_correlation_pct"] is not None and len(hist_corrs) >= 5:
-            less = sum(1 for v in hist_corrs if v < res["implied_correlation_pct"])
-            corr_pct_rank = round(less / max(1, len(hist_corrs) - 1) * 100.0, 1)
+        res = current[bid]
+        hist_corrs = histories[bid]
+        corr_pct_rank = None
+        if res["correlation_status"] == "valid" and len(hist_corrs) >= 5:
+            # Current day is included. Ties retain the original strictly-less rule.
+            less = sum(v < hist_corrs[-1] for v in hist_corrs)
+            corr_pct_rank = round(less / (len(hist_corrs) - 1) * 100, 1)
 
         latest_baskets.append(
             {
@@ -1039,27 +1031,28 @@ def get_dispersion_and_correlation(
                 "index_symbol": idx_sym,
                 **res,
                 "corr_percentile": corr_pct_rank,
+                "corr_valid_count": len(hist_corrs),
             }
         )
 
     # Cross-sectional Relative Skew & Vol Ratio vs SPY
     spy_latest = latest_map.get("SPY") or {}
-    spy_iv = spy_latest.get("atm_iv")
+    spy_iv = finite_or_none(spy_latest.get("atm_iv"))
     spy_sk = spy_latest.get("raw_skew")
     relative_rankings: List[Dict[str, Any]] = []
     for sym, row in latest_map.items():
         if sym == "SPY":
             continue
-        s_iv = row.get("atm_iv")
+        s_iv = finite_or_none(row.get("atm_iv"))
         s_sk = row.get("raw_skew")
         relative_rankings.append(
             {
                 "symbol": sym,
                 "sector": settings.ticker_metadata.get(sym, {}).get("sector", "other"),
-                "atm_iv_pct": round(s_iv * 100.0, 1) if s_iv is not None else None,
-                "vol_ratio_vs_spy": round(s_iv / spy_iv, 2) if (s_iv and spy_iv and spy_iv > 0) else None,
+                "atm_iv_pct": finite_or_none(round(s_iv * 100.0, 1)) if s_iv is not None and s_iv > 0 else None,
+                "vol_ratio_vs_spy": finite_or_none(round(s_iv / spy_iv, 2)) if (s_iv and s_iv > 0 and spy_iv and spy_iv > 0) else None,
                 "raw_skew_vol": round(s_sk, 2) if s_sk is not None else None,
-                "relative_skew_vs_spy": round(s_sk - spy_sk, 2) if (s_sk is not None and spy_sk is not None) else None,
+                "relative_skew_vs_spy": finite_or_none(round(s_sk - spy_sk, 2)) if (s_sk is not None and spy_sk is not None) else None,
                 "iv_rank": round(row["iv_rank"], 1) if row.get("iv_rank") is not None else None,
                 "skew_score": round(row["skew_score"], 1) if row.get("skew_score") is not None else None,
             }
@@ -1071,7 +1064,7 @@ def get_dispersion_and_correlation(
     return {
         "as_of_date": latest_date,
         "lookback_days": lookback_days,
-        "spy_atm_iv_pct": round(spy_iv * 100.0, 2) if spy_iv else None,
+        "spy_atm_iv_pct": finite_or_none(round(spy_iv * 100.0, 2)) if spy_iv and spy_iv > 0 else None,
         "spy_raw_skew_vol": round(spy_sk, 2) if spy_sk is not None else None,
         "baskets": latest_baskets,
         "series": series,

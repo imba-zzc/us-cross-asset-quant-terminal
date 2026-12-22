@@ -1,8 +1,13 @@
 from __future__ import annotations
 import math
 import statistics
-from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
-from .pricing import bsm_greeks, bsm_price
+from datetime import date
+from typing import Any, Dict, List, Optional, Sequence
+from ..config import settings
+from ..models.dashboard import TickerSkewRecord
+from .pricing import bsm_delta, bsm_greeks, bsm_price
+from .quality import positive, finite_or_none
+from .volatility_surface import verified_slices, direct_quality
 
 
 def calculate_forward_volatility(
@@ -129,137 +134,95 @@ def estimate_risk_neutral_tail_probs(
         "method": "local_bsm_breeden_litzenberger",
         "valid": False,
     }
-    if spot is None or spot <= 0 or dte is None or dte <= 0 or not smile_points:
-        return empty
-
-    pts: List[Tuple[float, float]] = []
-    seen_k: Dict[float, List[float]] = {}
-    for p in smile_points:
-        k = getattr(p, "strike", None) if not isinstance(p, dict) else p.get("strike")
-        iv = getattr(p, "iv", None) if not isinstance(p, dict) else p.get("iv")
-        if k is not None and iv is not None and float(k) > 0 and 0.01 <= float(iv) <= 5.0:
-            seen_k.setdefault(round(float(k), 4), []).append(float(iv))
-
-    for k, ivs in sorted(seen_k.items()):
-        pts.append((k, sum(ivs) / len(ivs)))
-
-    if len(pts) < 5:
-        return empty
-
-    T = dte / 365.0
-    if r is None or (q is None and (forward is None or forward <= 0)):
-        return empty
-    rf = float(r)
-    carry = float(q) if q is not None else rf - math.log(forward / spot) / T
-
-    ks = [p[0] for p in pts]
-    ivs = [p[1] for p in pts]
-
-    # Fit smooth quadratic smile in log-moneyness x = ln(K / S) clamped to observed wings
     import numpy as np
+    from scipy.special import ndtr
+    from scipy.interpolate import PchipInterpolator
 
-    log_m = np.array([math.log(k / spot) for k in ks], dtype=float)
-    iv_arr = np.array(ivs, dtype=float)
-    deg = 2 if len(pts) >= 5 else 1
+    def invalid(reason):
+        return {**empty, "diagnostic": reason}
+
+    if (not all(v is not None and math.isfinite(v) for v in (spot, dte, r))
+            or spot <= 0 or dte <= 0 or (q is not None and not math.isfinite(q))
+            or (forward is not None and (not math.isfinite(forward) or forward <= 0))
+            or (q is None and forward is None)):
+        return invalid("invalid_input")
+    T = dte / 365.0
+    carry = q if q is not None else r - (math.log(forward) - math.log(spot)) / T
+    if not math.isfinite((r - carry) * T):
+        return invalid("invalid_input")
+
+    nodes = {}
+    for point in smile_points or []:
+        get = point.get if isinstance(point, dict) else lambda k: getattr(point, k, None)
+        try:
+            strike, iv = float(get("strike")), float(get("iv"))
+        except (TypeError, ValueError):
+            continue
+        x = strike / spot
+        if math.isfinite(x) and x > 0 and settings.TAIL_MIN_IV <= iv <= settings.TAIL_MAX_IV:
+            nodes.setdefault(x, []).append(iv)
+    if len(nodes) < settings.TAIL_MIN_STRIKES:
+        return invalid("insufficient_strikes")
+
+    xs = sorted(nodes)
+    log_x = np.log(xs)
+    ivs = [statistics.mean(nodes[x]) for x in xs]
     try:
-        coeffs = np.polyfit(log_m, iv_arr, deg)
-    except Exception:
-        return empty
+        fit = PchipInterpolator(log_x, ivs, extrapolate=False)
+        derivative = fit.derivative()
+    except (ValueError, FloatingPointError):
+        return invalid("invalid_smile")
 
-    min_lm = float(log_m.min())
-    max_lm = float(log_m.max())
-    min_iv = max(0.03, float(iv_arr.min()) * 0.75)
-    max_iv = min(5.0, float(iv_arr.max()) * 1.45)
+    # C/S is a function of x=K/S. Differentiate the fitted call, including
+    # the vega term: F(x)=1+exp(rT)*d(C/S)/dx=Phi(-d2)+phi(d2)*sqrt(T)*dIV/dlog(x).
+    # Exact digital evaluations include partial intervals and both outside tails.
+    sqrt_t = math.sqrt(T)
 
-    def _interp_iv(strike_val: float) -> float:
-        lm = math.log(strike_val / spot)
-        # Flat wing extrapolation beyond observed smile bounds to avoid wild polynomial blow-up
-        lm_c = min(max(lm, min_lm - 0.08), max_lm + 0.08)
-        v = float(np.polyval(coeffs, lm_c))
-        return min(max(v, min_iv), max_iv)
+    def cdf(x):
+        m = np.log(x)
+        fitted = np.clip(m, log_x[0], log_x[-1])
+        # Shape-preserving interpolation keeps local slopes instead of replacing
+        # the observed smile by one global polynomial. Taper the wing tangent
+        # smoothly to zero so a hard extrapolation cutoff cannot create an atom.
+        width = settings.TAIL_LOG_WING_EXTENSION
+        wing = np.tanh((m - fitted) / width)
+        iv = fit(fitted) + derivative(fitted) * width * wing
+        slope = derivative(fitted) * (1 - wing**2)
+        if not np.isfinite(iv).all() or np.any(iv <= 0):
+            return None
+        d2 = ((r - carry - .5 * iv**2) * T - m) / (iv * sqrt_t)
+        return ndtr(-d2) + np.exp(-.5 * d2**2) / math.sqrt(2 * math.pi) * sqrt_t * slope
 
-    # Dense uniform strike grid covering [0.55*S, 1.55*S]
-    n_grid = 161
-    k_lo = max(0.05, spot * 0.55)
-    k_hi = spot * 1.55
-    grid = np.linspace(k_lo, k_hi, n_grid)
-    dk = float(grid[1] - grid[0])
-
-    calls = np.array(
-        [bsm_price(spot, float(k), T, rf, carry, _interp_iv(float(k)), "call") for k in grid],
-        dtype=float,
-    )
-    erT = math.exp(rf * T)
-
-    # Second finite difference -> risk-neutral density; clip tiny numerical negatives to 0
-    d2c = np.zeros(n_grid, dtype=float)
-    d2c[1:-1] = (calls[2:] - 2.0 * calls[1:-1] + calls[:-2]) / (dk * dk)
-    pdf = np.maximum(0.0, erT * d2c)
-    # Boundary probability mass outside [k_lo, k_hi] via digital call slopes:
-    # P(S_T < k_lo) = 1 + e^{rT} * dC/dK|_{k_lo},  P(S_T > k_hi) = -e^{rT} * dC/dK|_{k_hi}
-    slope_lo = (calls[1] - calls[0]) / dk
-    slope_hi = (calls[-1] - calls[-2]) / dk
-    mass_below = min(max(1.0 + erT * slope_lo, 0.0), 0.5)
-    mass_above = min(max(-erT * slope_hi, 0.0), 0.5)
-
-    interior_mass = float(np.trapezoid(pdf, grid))
-    if interior_mass <= 0.25 or not math.isfinite(interior_mass):
-        return empty
-
-    # Normalize total probability mass (interior + tails) to 1.0
-    total_mass = interior_mass + mass_below + mass_above
-    pdf_norm = pdf / total_mass
-    mass_below_n = mass_below / total_mass
-    mass_above_n = mass_above / total_mass
-
-    def _prob_below(target_k: float) -> float:
-        if target_k <= k_lo:
-            return mass_below_n
-        mask = grid <= target_k
-        sub_g = grid[mask]
-        sub_p = pdf_norm[mask]
-        val = mass_below_n + (float(np.trapezoid(sub_p, sub_g)) if len(sub_g) >= 2 else 0.0)
-        return min(max(val, 0.0), 1.0)
-
-    def _prob_above(target_k: float) -> float:
-        if target_k >= k_hi:
-            return mass_above_n
-        mask = grid >= target_k
-        sub_g = grid[mask]
-        sub_p = pdf_norm[mask]
-        val = mass_above_n + (float(np.trapezoid(sub_p, sub_g)) if len(sub_g) >= 2 else 0.0)
-        return min(max(val, 0.0), 1.0)
-
-    p_dn_10 = round(_prob_below(spot * 0.90) * 100.0, 2)
-    p_dn_20 = round(_prob_below(spot * 0.80) * 100.0, 2)
-    p_up_10 = round(_prob_above(spot * 1.10) * 100.0, 2)
-    p_up_20 = round(_prob_above(spot * 1.20) * 100.0, 2)
-
-    # Compact 33-point PDF curve in return space (-30% to +30%) for frontend mini-chart
-    pdf_points = []
-    step_idx = max(1, (n_grid - 1) // 32)
-    for idx in range(0, n_grid, step_idx):
-        ret_pct = ((float(grid[idx]) / spot) - 1.0) * 100.0
-        if -35.0 <= ret_pct <= 35.0:
-            # Density per 1% return move = f(K) * (S / 100)
-            dens_pct = float(pdf_norm[idx]) * (spot / 100.0)
-            pdf_points.append(
-                {
-                    "return_pct": round(ret_pct, 1),
-                    "strike": round(float(grid[idx]), 2),
-                    "density": round(dens_pct, 4),
-                }
-            )
-
+    centers = np.arange(-35, 36)
+    left, right = (centers + 99.5) / 100, (centers + 100.5) / 100
+    targets = [.8, .9, 1.1, 1.2]
+    # Include smile knots, exact thresholds and bin edges in the monotonicity audit.
+    grid = np.unique(np.concatenate((np.linspace(.55, 1.55, 501), xs, left, right, targets)))
+    values = cdf(grid)
+    if values is None or not np.isfinite(values).all():
+        return invalid("invalid_smile")
+    tol = settings.TAIL_MASS_TOLERANCE
+    # The first/last terms are the outside masses. Interior bins telescope.
+    masses = np.diff(np.r_[0., values, 1.])
+    if values.min() < -tol or values.max() > 1 + tol or abs(masses.sum() - 1.) > tol:
+        return invalid("invalid_probability_mass")
+    if -masses[masses < 0].sum() > tol:
+        return invalid("non_convex_smile")
+    values = np.maximum.accumulate(np.clip(values, 0., 1.))
+    down20, down10, f110, f120 = values[np.searchsorted(grid, targets)]
+    up10, up20 = 1 - f110, 1 - f120
+    bins = values[np.searchsorted(grid, right)] - values[np.searchsorted(grid, left)]
     return {
-        "prob_down_10pct": p_dn_10,
-        "prob_down_20pct": p_dn_20,
-        "prob_up_10pct": p_up_10,
-        "prob_up_20pct": p_up_20,
-        "expected_tail_skew": round(p_dn_10 - p_up_10, 2),
-        "pdf_points": pdf_points,
-        "method": "local_bsm_breeden_litzenberger",
-        "valid": True,
+        "prob_down_10pct": round(float(down10) * 100, 2),
+        "prob_down_20pct": round(float(down20) * 100, 2),
+        "prob_up_10pct": round(float(up10) * 100, 2),
+        "prob_up_20pct": round(float(up20) * 100, 2),
+        "expected_tail_skew": round(float(down10 - up10) * 100, 2),
+        "pdf_points": [
+            {"return_pct": int(center), "strike": round(spot * (1 + int(center)/100), 2),
+             "density": round(float(mass), 4)} for center, mass in zip(centers, bins)
+        ],
+        "method": empty["method"], "valid": True, "diagnostic": None,
     }
 
 
@@ -278,164 +241,199 @@ def calculate_implied_correlation_and_dispersion(
     Also returns IV Dispersion (median constituent IV - index IV, in vol points) and
     Skew Dispersion (median constituent raw skew - index raw skew, in vol points).
     """
-    valid_ivs = [float(v) for v in constituent_ivs if v is not None and v > 0 and math.isfinite(v)]
-    if index_iv is None or index_iv <= 0 or len(valid_ivs) < 3:
-        return {
-            "implied_correlation": None,
-            "implied_correlation_pct": None,
-            "dispersion_vol_points": None,
-            "mean_constituent_iv_pct": None,
-            "median_constituent_iv_pct": None,
-            "index_iv_pct": round(index_iv * 100.0, 2) if (index_iv and index_iv > 0) else None,
-            "iv_ratio": None,
-            "skew_dispersion_vol": None,
-            "constituent_count": len(valid_ivs),
-        }
-
+    valid_ivs = [float(v) for v in constituent_ivs if positive(v)]
     n = len(valid_ivs)
-    sum_s = sum(valid_ivs)
-    sum_s2 = sum(v * v for v in valid_ivs)
-    denom = (sum_s * sum_s) - sum_s2
-
-    rho: Optional[float] = None
-    if denom > 1e-12:
-        raw_rho = ((n * n) * (index_iv * index_iv) - sum_s2) / denom
-        # Clamp strictly to mathematical correlation bounds [0.0, 1.0] for display while preserving precision
-        rho = round(min(max(raw_rho, 0.0), 1.0), 4)
+    lower = -1 / (n - 1) if n >= 3 else None
+    out = dict(
+        implied_correlation=None, implied_correlation_pct=None, implied_correlation_raw=None,
+        correlation_status="insufficient_data", correlation_lower_bound=lower,
+        correlation_reason="missing_index_iv" if index_iv is None else "too_few_constituents",
+        constituent_count=n, dispersion_vol_points=None, mean_constituent_iv_pct=None,
+        median_constituent_iv_pct=None, index_iv_pct=None, iv_ratio=None, skew_dispersion_vol=None,
+    )
+    if index_iv is None:
+        return out
+    if not positive(index_iv) or not math.isfinite(index_iv * 100):
+        out.update(correlation_status="invalid_input", correlation_reason="invalid_index_iv")
+        return out
+    out["index_iv_pct"] = round(index_iv * 100, 2)
+    if n < 3:
+        return out
 
     med_iv = statistics.median(valid_ivs)
-    mean_iv = sum_s / n
-    disp_vol = round((med_iv - index_iv) * 100.0, 2)
+    total = sum(valid_ivs)
+    out.update(
+        dispersion_vol_points=finite_or_none(round((med_iv - index_iv) * 100, 2)),
+        mean_constituent_iv_pct=finite_or_none(round(total / n * 100, 2)),
+        median_constituent_iv_pct=finite_or_none(round(med_iv * 100, 2)),
+        iv_ratio=finite_or_none(round(med_iv / index_iv, 3)),
+    )
+    if finite_or_none(index_skew_vol) is not None and constituent_skews_vol:
+        skews = [v for v in constituent_skews_vol if finite_or_none(v) is not None]
+        if skews:
+            out["skew_dispersion_vol"] = finite_or_none(round(statistics.median(skews) - index_skew_vol, 2))
 
-    skew_disp: Optional[float] = None
-    if index_skew_vol is not None and constituent_skews_vol:
-        valid_sk = [float(x) for x in constituent_skews_vol if x is not None and math.isfinite(x)]
-        if valid_sk:
-            skew_disp = round(statistics.median(valid_sk) - float(index_skew_vol), 2)
-
-    return {
-        "implied_correlation": rho,
-        "implied_correlation_pct": round(rho * 100.0, 1) if rho is not None else None,
-        "dispersion_vol_points": disp_vol,
-        "mean_constituent_iv_pct": round(mean_iv * 100.0, 2),
-        "median_constituent_iv_pct": round(med_iv * 100.0, 2),
-        "index_iv_pct": round(index_iv * 100.0, 2),
-        "iv_ratio": round(med_iv / index_iv, 3) if index_iv > 0 else None,
-        "skew_dispersion_vol": skew_disp,
-        "constituent_count": n,
-    }
-
-
-def _strike_for_delta(
-    spot: float,
-    T: float,
-    r: float,
-    q: float,
-    sigma: float,
-    target_delta: float,
-    option_type: Literal["call", "put"],
-) -> float:
-    """Analytical inverse BSM strike for a target delta (used when no exact bracket strike exists)."""
-    from scipy.stats import norm
-
-    if T <= 0 or sigma <= 0:
-        return round(spot, 2)
-    disc = math.exp(-q * T)
-    if option_type == "call":
-        p = min(max(target_delta / disc, 0.01), 0.99)
-    else:
-        p = min(max((target_delta / disc) + 1.0, 0.01), 0.99)
-    d1 = float(norm.ppf(p))
-    k = spot * math.exp((r - q + 0.5 * sigma * sigma) * T - d1 * sigma * math.sqrt(T))
-    # Snap cleanly to realistic strike grid ($0.50 / $1 / $5)
-    step = 5.0 if spot >= 200 else (1.0 if spot >= 25 else 0.5)
-    return round(round(k / step) * step, 2)
+    squares = sum(v*v for v in valid_ivs)
+    denom = total*total - squares
+    if not positive(denom):
+        out.update(correlation_status="invalid_input", correlation_reason="degenerate_denominator")
+        return out
+    raw = (n*n * (index_iv*index_iv) - squares) / denom
+    if not math.isfinite(raw):
+        out.update(correlation_status="invalid_input", correlation_reason="nonfinite_correlation")
+        return out
+    out["implied_correlation_raw"] = raw
+    # Roundoff allowance in decimal rho units, never a display-rounding tolerance.
+    eps = 1e-12
+    if not lower - eps <= raw <= 1 + eps:
+        out.update(correlation_status="infeasible", correlation_reason="outside_equicorrelation_bounds")
+        return out
+    rho = min(1., max(lower, raw))
+    out.update(correlation_status="valid", correlation_reason=None,
+               implied_correlation=round(rho, 4), implied_correlation_pct=round(rho * 100, 1))
+    return out
 
 
-def build_strategy_template(
-    template_id: str,
-    spot: float,
-    r: float,
-    q: float,
-    dte: int,
-    atm_iv: float,
-    put_25d_iv: Optional[float] = None,
-    call_25d_iv: Optional[float] = None,
-    put_25d_strike: Optional[float] = None,
-    call_25d_strike: Optional[float] = None,
-    iv_90d: Optional[float] = None,
-    term_dte: Optional[int] = None,
-) -> List[Dict[str, Any]]:
-    """
-    Builds a canonical multi-leg option strategy template anchored on real EOD IV / strikes.
-    Templates:
-      - put_spread:        Long ATM/40D Put, Short 25D Put (Silent Tail Hedge / Downside Bias)
-      - put_backspread:    Short 1x ATM Put, Long 2x 25D Put (Convex Crash Protection)
-      - risk_reversal:     Short 25D Put, Long 25D Call (High Put Skew Monetization / Bullish)
-      - short_strangle:    Short 25D Put, Short 25D Call (Rich VRP Vol Selling)
-      - iron_condor:       Short 25D Put/Call + Long 10D Put/Call Wings (Defined-Risk VRP Sell)
-      - calendar_spread:   Short 30D ATM Put, Long 90D ATM Put (Event Backwardation)
-    """
-    T = max(dte, 1) / 365.0
-    p_iv = put_25d_iv if (put_25d_iv and put_25d_iv > 0) else atm_iv * 1.08
-    c_iv = call_25d_iv if (call_25d_iv and call_25d_iv > 0) else atm_iv * 0.95
-    step = 5.0 if spot >= 200 else (1.0 if spot >= 25 else 0.5)
-    k_atm = round(round(spot / step) * step, 2)
-    k_p25 = round(put_25d_strike, 2) if (put_25d_strike and put_25d_strike > 0) else _strike_for_delta(spot, T, r, q, p_iv, -0.25, "put")
-    k_c25 = round(call_25d_strike, 2) if (call_25d_strike and call_25d_strike > 0) else _strike_for_delta(spot, T, r, q, c_iv, 0.25, "call")
-    k_p10 = _strike_for_delta(spot, T, r, q, p_iv * 1.08, -0.10, "put")
-    k_c10 = _strike_for_delta(spot, T, r, q, c_iv * 1.05, 0.10, "call")
+class StrategyUnavailable(ValueError):
+    def __init__(self, code, **context):
+        super().__init__(code)
+        self.detail = {"code": code, **context}
 
-    t_long = int(term_dte) if (term_dte and term_dte > dte) else max(dte + 60, 90)
-    iv_long = iv_90d if (iv_90d and iv_90d > 0) else atm_iv * 0.92
 
-    def _leg(opt_type: Literal["call", "put"], strike: float, qty: int, iv: float, leg_dte: int, label: str) -> Dict[str, Any]:
-        px = bsm_price(spot, strike, leg_dte / 365.0, r, q, iv, opt_type)
-        return {
-            "option_type": opt_type,
-            "strike": strike,
-            "quantity": qty,
-            "iv": round(iv, 4),
-            "dte": leg_dte,
-            "entry_price": round(px, 2),
-            "label": label,
-        }
+def _expiry_days(as_of, expiry, stated_days, *, far=False):
+    try:
+        days = (date.fromisoformat(expiry) - as_of).days
+    except (TypeError, ValueError):
+        days = None
+    lo, hi = ((settings.TERM_MIN_DTE, settings.TERM_MAX_DTE) if far
+              else (settings.MIN_DTE, settings.MAX_DTE))
+    if days is None or not lo <= days <= hi or (stated_days is not None and days != stated_days):
+        raise StrategyUnavailable("invalid_expiration", leg="far" if far else "front",
+                                  expiration=expiry, dte=stated_days, actual_dte=days, window=[lo, hi])
+    return days
 
+
+def _quoted_leg(record, chain, exact, side, target, quantity, label, days, strike=None):
+    candidates = []
+    for (k, kind), (spread, mid, iv, bid, ask) in exact.items():
+        if kind != side or (strike is not None and k != strike):
+            continue
+        delta = bsm_delta(record.underlying_price, k, days / 365, chain.rate, chain.carry, iv, kind)
+        distance = abs(delta - target) if target is not None else abs(k - chain.forward)
+        candidates.append((distance, spread, k, delta, mid, iv, bid, ask))
+    context = dict(leg=label, option_type=side, target_delta=target, expiration=chain.expiration, dte=days)
+    if not candidates:
+        raise StrategyUnavailable("no_valid_quote", **context)
+    distance, _, k, delta, mid, iv, bid, ask = min(candidates)
+    if target is not None and distance > settings.MAX_DELTA_DISTANCE:
+        raise StrategyUnavailable("delta_too_far", **context, actual_delta=delta, distance=distance,
+                                  max_distance=settings.MAX_DELTA_DISTANCE)
+    quality = direct_quality(record, chain, k, kind=side)
+    return dict(option_type=side, strike=k, quantity=quantity, label=label, dte=days,
+                expiration=chain.expiration, target_delta=target, actual_delta=delta,
+                entry_price=mid, bid=bid, ask=ask, iv=iv, rate=chain.rate, carry=chain.carry,
+                forward=chain.forward, quote_quality=quality, price_source="quote_midpoint",
+                iv_source="local_bsm", mark_method="market_quote",
+                warnings=[quality] if quality.startswith("legacy_") else [])
+
+
+def _calendar_legs(record, as_of, front, near_days, slices, expiries):
+    chain, exact = front
+    near = {k for k, side in exact if side == "put"}
+    if not near:
+        raise StrategyUnavailable("no_valid_quote", leg="front", option_type="put", expiration=chain.expiration)
+    choices = []
+    invalid = None
+    has_quotes = False
+    eligible = []
+    for expiry in sorted(expiries):
+        try:
+            days = _expiry_days(as_of, expiry, record.term_dte, far=True)
+        except StrategyUnavailable as exc:
+            invalid = exc
+            continue
+        if days <= near_days:
+            invalid = StrategyUnavailable("invalid_expiration", leg="far", expiration=expiry, dte=days)
+            continue
+        eligible.append(expiry)
+        if expiry not in slices:
+            continue
+        _, far_exact = slices[expiry]
+        far = {k for k, side in far_exact if side == "put"}
+        has_quotes |= bool(far)
+        for k in near & far:
+            spread = exact[k, "put"][0] + far_exact[k, "put"][0]
+            choices.append((abs(k - chain.forward), abs(days - settings.TERM_TARGET_DTE), spread, k, days, expiry))
+    if not eligible and invalid:
+        raise invalid
+    if not choices:
+        raise StrategyUnavailable("no_common_strike" if has_quotes else "no_valid_quote",
+                                  leg="far", option_type="put", front_expiration=chain.expiration,
+                                  expirations=eligible)
+    _, _, _, k, days, expiry = min(choices)
+    long_leg = _quoted_leg(record, *slices[expiry], "put", None, 1, f"Long {days}D ATM Put", days, k)
+    if record.term_expiration is None or record.term_dte is None or record.iv_90d is None:
+        long_leg["warnings"].append("term_from_verified_chain")
+    return [_quoted_leg(record, *front, "put", None, -1, f"Short {near_days}D ATM Put", near_days, k),
+            long_leg]
+
+
+def build_strategy_template(template_id: str, record: TickerSkewRecord) -> List[Dict[str, Any]]:
+    """Select individual contracts. Research IV anchors never supply a trade price or strike."""
     tid = template_id.lower()
-    if tid == "put_spread":
-        return [
-            _leg("put", k_atm, 1, atm_iv, dte, "Long ATM Put"),
-            _leg("put", k_p25, -1, p_iv, dte, "Short 25Δ Put"),
-        ]
-    if tid == "put_backspread":
-        return [
-            _leg("put", k_atm, -1, atm_iv, dte, "Short 1x ATM Put"),
-            _leg("put", k_p25, 2, p_iv, dte, "Long 2x 25Δ Put"),
-        ]
-    if tid == "risk_reversal":
-        return [
-            _leg("put", k_p25, -1, p_iv, dte, "Short 25Δ Put"),
-            _leg("call", k_c25, 1, c_iv, dte, "Long 25Δ Call"),
-        ]
-    if tid == "short_strangle":
-        return [
-            _leg("put", k_p25, -1, p_iv, dte, "Short 25Δ Put"),
-            _leg("call", k_c25, -1, c_iv, dte, "Short 25Δ Call"),
-        ]
-    if tid == "iron_condor":
-        return [
-            _leg("put", k_p10, 1, p_iv * 1.08, dte, "Long 10Δ Put Wing"),
-            _leg("put", k_p25, -1, p_iv, dte, "Short 25Δ Put"),
-            _leg("call", k_c25, -1, c_iv, dte, "Short 25Δ Call"),
-            _leg("call", k_c10, 1, c_iv * 1.05, dte, "Long 10Δ Call Wing"),
-        ]
+    if tid not in {"put_spread", "put_backspread", "risk_reversal", "short_strangle",
+                   "iron_condor", "calendar_spread"}:
+        raise StrategyUnavailable("unknown_template", template_id=template_id)
+    as_of = date.fromisoformat(record.valuation_date)
+    days = _expiry_days(as_of, record.expiration, record.dte)
+    need_call = tid in {"risk_reversal", "short_strangle", "iron_condor"}
+    far_expiries = set()
     if tid == "calendar_spread":
-        return [
-            _leg("put", k_atm, -1, atm_iv, dte, f"Short {dte}D ATM Put"),
-            _leg("put", k_atm, 1, iv_long, t_long, f"Long {t_long}D ATM Put"),
-        ]
-    # Default fallback: Long 25Δ Put Tail Hedge
-    return [_leg("put", k_p25, 1, p_iv, dte, "Long 25Δ Put")]
+        far_expiries = ({record.term_expiration} if record.term_expiration else
+                        {c.expiration for c in record.chains if c.expiration != record.expiration})
+        if not far_expiries:
+            raise StrategyUnavailable("missing_term_structure", leg="far", option_type="put",
+                                      front_expiration=record.expiration,
+                                      window=[settings.TERM_MIN_DTE, settings.TERM_MAX_DTE])
+    expirations = {record.expiration} | far_expiries
+    slices = {}
+    for _, chain, _, exact in verified_slices(record, as_of, expirations=expirations,
+                                               sides=None if need_call else {"put"}):
+        # Multiple slices for one date must have consistent pricing inputs.
+        if chain.expiration in slices:
+            prior, quotes = slices[chain.expiration]
+            if (prior.forward, prior.rate, prior.carry) != (chain.forward, chain.rate, chain.carry):
+                raise StrategyUnavailable("inconsistent_chain", expiration=chain.expiration)
+            for key, candidate in exact.items():
+                quotes[key] = min(candidate, quotes.get(key, candidate))
+        else:
+            slices[chain.expiration] = chain, exact
+    if record.expiration not in slices:
+        raise StrategyUnavailable("no_valid_quote", leg="front", expiration=record.expiration, dte=days)
+    front = slices[record.expiration]
+    if tid == "calendar_spread":
+        return _calendar_legs(record, as_of, front, days, slices, far_expiries)
+
+    def leg(side, target, qty):
+        name = "ATM" if target is None else f"{abs(target)*100:g}Δ"
+        label = f"{'Long' if qty > 0 else 'Short'} {name} {side.title()}"
+        return _quoted_leg(record, *front, side, target, qty, label, days)
+
+    p, c = settings.TARGET_PUT_DELTA, settings.TARGET_CALL_DELTA
+    if not need_call:
+        back = tid == "put_backspread"
+        legs = [leg("put", None, -1 if back else 1), leg("put", p, 2 if back else -1)]
+        ordered = legs[::-1]
+    else:
+        legs = [leg("put", p, -1), leg("call", c, 1 if tid == "risk_reversal" else -1)]
+        if tid == "iron_condor":
+            legs = [leg("put", settings.TARGET_PUT_WING_DELTA, 1), *legs,
+                    leg("call", settings.TARGET_CALL_WING_DELTA, 1)]
+        ordered = legs
+    if any(a["strike"] >= b["strike"] for a, b in zip(ordered, ordered[1:])):
+        raise StrategyUnavailable("invalid_strike_order", expiration=record.expiration,
+                                  legs=[(x["label"], x["strike"]) for x in ordered])
+    return legs
 
 
 def evaluate_option_strategy(
@@ -461,16 +459,17 @@ def evaluate_option_strategy(
     normalized_legs = []
     net_entry_per_share = 0.0
     agg_greeks = {"delta": 0.0, "gamma": 0.0, "vega": 0.0, "theta": 0.0, "vanna": 0.0, "volga": 0.0}
-    min_dte = min(int(l.get("dte", 30)) for l in legs)
+    min_dte = min(int(l["dte"]) for l in legs)
 
     for leg in legs:
         opt_type = str(leg["option_type"]).lower()
         k = float(leg["strike"])
         qty = float(leg["quantity"])
         iv = float(leg["iv"])
-        leg_dte = max(1, int(leg.get("dte", 30)))
+        leg_dte = int(leg["dte"])
         T = leg_dte / 365.0
-        g = bsm_greeks(spot, k, T, r, q, iv, opt_type)
+        rate, carry = leg.get("rate", r), leg.get("carry", q)
+        g = bsm_greeks(spot, k, T, rate, carry, iv, opt_type, full_precision=True)
         entry_px = float(leg.get("entry_price") if leg.get("entry_price") is not None else g["price"])
         net_entry_per_share += qty * entry_px
 
@@ -479,12 +478,15 @@ def evaluate_option_strategy(
 
         normalized_legs.append(
             {
+                **leg,
+                "rate": rate, "carry": carry,
+                "actual_delta": g["delta"], "model_price": g["price"],
                 "option_type": opt_type,
                 "strike": k,
                 "quantity": qty,
-                "iv": round(iv, 4),
+                "iv": iv,
                 "dte": leg_dte,
-                "entry_price": round(entry_px, 2),
+                "entry_price": entry_px,
                 "label": leg.get("label") or f"{'Long' if qty > 0 else 'Short'} {abs(qty):g}x {k:g}{opt_type[0].upper()}",
                 "greeks": g,
             }
@@ -500,8 +502,8 @@ def evaluate_option_strategy(
             val_per_share = 0.0
             for nl in normalized_legs:
                 rem_dte = max(0, nl["dte"] - elapsed)
-                iv_new = max(0.02, nl["iv"] + iv_sh / 100.0)
-                px_new = bsm_price(s_new, nl["strike"], rem_dte / 365.0, r, q, iv_new, nl["option_type"])
+                iv_new = nl["iv"] if iv_sh == 0 else max(0.02, nl["iv"] + iv_sh / 100.0)
+                px_new = bsm_price(s_new, nl["strike"], rem_dte / 365.0, nl["rate"], nl["carry"], iv_new, nl["option_type"])
                 val_per_share += nl["quantity"] * px_new
             pnl_usd = (val_per_share - net_entry_per_share) * contract_multiplier
             row_cells.append(
@@ -527,11 +529,11 @@ def evaluate_option_strategy(
         for nl in normalized_legs:
             rem_at_front_exp = max(0, nl["dte"] - min_dte)
             val_exp += nl["quantity"] * bsm_price(
-                s_val, nl["strike"], rem_at_front_exp / 365.0, r, q, nl["iv"], nl["option_type"]
+                s_val, nl["strike"], rem_at_front_exp / 365.0, nl["rate"], nl["carry"], nl["iv"], nl["option_type"]
             )
             rem_elapsed = max(0, nl["dte"] - elapsed)
             val_now_t += nl["quantity"] * bsm_price(
-                s_val, nl["strike"], rem_elapsed / 365.0, r, q, nl["iv"], nl["option_type"]
+                s_val, nl["strike"], rem_elapsed / 365.0, nl["rate"], nl["carry"], nl["iv"], nl["option_type"]
             )
         pnl_exp = (val_exp - net_entry_per_share) * contract_multiplier
         pnl_t = (val_now_t - net_entry_per_share) * contract_multiplier
@@ -557,7 +559,7 @@ def evaluate_option_strategy(
         "days_elapsed": elapsed,
         "front_dte": min_dte,
         "contract_multiplier": contract_multiplier,
-        "net_entry_per_share": round(net_entry_per_share, 2),
+        "net_entry_per_share": net_entry_per_share,
         "net_entry_usd": round(net_entry_per_share * contract_multiplier, 2),
         "is_credit": net_entry_per_share < 0,
         "greeks": {k: round(v, 4) for k, v in agg_greeks.items()},

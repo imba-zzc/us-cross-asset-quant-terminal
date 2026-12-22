@@ -11,6 +11,7 @@ import {
   CartesianGrid,
   Tooltip,
   Legend,
+  ReferenceLine,
 } from 'recharts';
 import { Network, ArrowUpRight } from 'lucide-react';
 import { DispersionResponse } from '../../types/analytics';
@@ -34,6 +35,7 @@ export const DispersionPanel: React.FC = () => {
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
+    setData(null);
     fetchDispersionAnalytics(lookback, controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) setData(res);
@@ -85,8 +87,8 @@ export const DispersionPanel: React.FC = () => {
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
               {t(
-                '零额外 API 成本：基于已落库指数 ETF (SPY/QQQ/SMH/SOXX) 与成分股 ATM IV 推算等权隐含平均相关性 ρ 与波动率离散度（高相关性=宏观系统主导，高离散度=个股 Alpha/财报分化）。',
-                'Zero extra API cost: derives equal-weight Implied Correlation ρ & IV Dispersion from persisted ETF vs single-stock ATM IVs.'
+                '用本地估算的 ATM IV 反推 ETF 与所选等权篮子的隐含相关性代理。自选股票及权重可能与 ETF 实际持仓不同。',
+                'Local ATM IV estimates imply a correlation proxy for each ETF against a selected equal-weight basket. Stocks and weights may differ from ETF holdings.'
               )}
             </p>
           </div>
@@ -130,10 +132,24 @@ export const DispersionPanel: React.FC = () => {
                 </div>
                 <div className="grid grid-cols-2 gap-2 mt-3">
                   <div>
-                    <div className="text-[10px] text-slate-500 uppercase">{t('隐含相关性 ρ', 'Implied Corr')}</div>
+                    <div className="text-[10px] text-slate-500 uppercase">{t('隐含相关性代理 ρ', 'Implied Corr Proxy')}</div>
                     <div className="text-xl font-bold text-cyan-600 dark:text-cyan-400">
                       {b.implied_correlation_pct != null ? `${b.implied_correlation_pct.toFixed(1)}%` : 'N/A'}
                     </div>
+                    {b.correlation_status === 'infeasible' && (
+                      <div className="text-[10px] text-amber-500">
+                        {t('等相关模型无法匹配当前输入', 'Equal-correlation model cannot match these inputs')}
+                      </div>
+                    )}
+                    {b.correlation_status === 'insufficient_data' && (
+                      <div className="text-[10px] text-slate-500">{t('有效数据不足', 'Insufficient data')}</div>
+                    )}
+                    {b.correlation_status === 'invalid_input' && (
+                      <div className="text-[10px] text-amber-500">{t('输入无效', 'Invalid inputs')}</div>
+                    )}
+                    {b.corr_valid_count != null && (
+                      <div className="text-[10px] text-slate-500">{t('有效样本', 'Valid dates')} {b.corr_valid_count}</div>
+                    )}
                     {b.corr_percentile != null && (
                       <div className="text-[10px] text-slate-500">
                         {t('分位', 'Pct')} {b.corr_percentile.toFixed(0)}%
@@ -162,19 +178,32 @@ export const DispersionPanel: React.FC = () => {
               <ComposedChart data={data.series} margin={{ top: 8, right: 16, bottom: 4, left: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
                 <XAxis dataKey="date" stroke={axisStroke} tick={{ fontSize: 10 }} minTickGap={30} />
-                <YAxis yAxisId="left" stroke={axisStroke} tick={{ fontSize: 10 }} domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
+                <YAxis yAxisId="left" stroke={axisStroke} tick={{ fontSize: 10 }} domain={[-100, 100]} tickFormatter={(v) => `${v}%`} />
                 <YAxis yAxisId="right" orientation="right" stroke={axisStroke} tick={{ fontSize: 10 }} tickFormatter={(v) => `${v}v`} />
-                <Tooltip contentStyle={tooltipStyle} />
+                <ReferenceLine yAxisId="left" y={0} stroke={axisStroke} strokeDasharray="3 3" />
+                <Tooltip filterNull={false} content={({ active, payload, label }) => {
+                  if (!active || !payload?.length) return null;
+                  return (
+                    <div className="border p-2" style={tooltipStyle}>
+                      <div>{label}</div>
+                      {payload.map(({ dataKey, value, name, color }) => {
+                        const corr = String(dataKey).endsWith('__corr_pct');
+                        const formatted = value == null ? 'N/A' : `${Number(value).toFixed(corr ? 1 : 2)}${corr ? '%' : 'v'}`;
+                        return <div key={String(dataKey)} style={{ color }}>{name} {formatted}</div>;
+                      })}
+                    </div>
+                  );
+                }} />
                 <Legend wrapperStyle={{ fontSize: '11px' }} />
                 <Line
                   yAxisId="left"
                   type="monotone"
                   dataKey={`${focusBasket}__corr_pct`}
-                  name={t('隐含相关性 ρ (%, 左)', 'Implied Correlation ρ (%, L)')}
+                  name={t('等权隐含相关性代理 ρ (%, 左)', 'Equal-weight implied ρ proxy (%, L)')}
                   stroke="#06b6d4"
                   strokeWidth={2.4}
                   dot={false}
-                  connectNulls
+                  connectNulls={false}
                   isAnimationActive={false}
                 />
                 <Line
@@ -185,7 +214,7 @@ export const DispersionPanel: React.FC = () => {
                   stroke="#f59e0b"
                   strokeWidth={2.1}
                   dot={false}
-                  connectNulls
+                  connectNulls={false}
                   isAnimationActive={false}
                 />
               </ComposedChart>

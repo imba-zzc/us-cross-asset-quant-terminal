@@ -11,7 +11,8 @@ from ..analytics.market_calendar import is_us_equity_trading_day, previous_us_tr
 from ..config import settings, DATA_DIR
 from ..db.database import SessionLocal, init_db
 from ..db.models import OptionSkewRecordDB
-from ..db.repository import get_available_dates, get_records_for_date, upsert_records
+from ..db.repository import upsert_records
+from ..db.score_projection import rescore_diagnostics
 from ..providers.factory import get_market_data_provider
 from ..services.refresh_service import apply_universe_scoring, refresh_service
 from ..models.market_data import InterestRateObservation
@@ -176,23 +177,9 @@ def backfill_single_symbol(
 
 def rescore_existing_dates(db: Session, start_date_str: Optional[str] = None, end_date_str: Optional[str] = None) -> int:
     """Offline recomputation of rolling 52W Skew Rank and IV Rank across persisted DB dates."""
-    dates = sorted(get_available_dates(db, exclude_mock=True, valid_only=True))
-    if start_date_str:
-        dates = [d for d in dates if d >= start_date_str]
-    if end_date_str:
-        dates = [d for d in dates if d <= end_date_str]
-
-    updated_total = 0
-    for idx, d_str in enumerate(dates, 1):
-        recs = get_records_for_date(db, d_str, exclude_mock=True)
-        if not recs:
-            continue
-        apply_universe_scoring(db, recs, valuation_date=d_str, is_mock=False)
-        upsert_records(db, recs)
-        updated_total += len(recs)
-        if idx % 25 == 0 or idx == len(dates):
-            logger.info("Rescored %d/%d dates (%d total rows updated)...", idx, len(dates), updated_total)
-    return updated_total
+    count = rescore_diagnostics(db, start_date_str, end_date_str)
+    db.commit()
+    return count
 
 
 def run_backfill(

@@ -43,6 +43,12 @@ export const PortfolioRiskPanel: React.FC<PortfolioRiskPanelProps> = ({ availabl
     underlying_eod:t('标的收盘价','Underlying EOD'), unavailable:t('不可用','Unavailable'),
     high:t('高','High'), medium:t('中','Medium'), low:t('低','Low'),
     atm_proxy:t('仅用 ATM IV 代理，置信度低','Low confidence ATM proxy'),
+    no_verified_quote_or_surface: t('缺少合格的合约报价或插值依据', 'No eligible quote or supported interpolation'),
+    filtered_nbbo_local_bsm: t('筛选后的合约链', 'Filtered contract chain'),
+    legacy_verified_quotes: t('旧快照合约报价', 'Legacy contract quotes'),
+    legacy_single_contract_wing: t('旧快照单合约翼部报价', 'Legacy single-contract wing quote'),
+    local_static_calendar_checked: t('已检查局部价差与跨期方差', 'Local spread and calendar variance checks passed'),
+    proxy: t('ATM IV 代理', 'ATM IV proxy'),
     missing_spot: t('缺标的价格', 'Missing EOD price'),
     missing_rate: t('缺有效利率', 'Missing observed rate'),
     missing_iv: t('缺有效 IV', 'Missing IV'),
@@ -418,7 +424,16 @@ export const PortfolioRiskPanel: React.FC<PortfolioRiskPanelProps> = ({ availabl
                     {data.positions.map((p) => (
                       <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-900/40">
                         <td className="p-2 font-bold text-slate-900 dark:text-white">{p.symbol}
-                          <div className="font-normal text-[11px] text-sky-500" title={[p.quote_source,p.quote_quality,...(p.source_expirations || [])].filter(Boolean).join(' · ')}>
+                          <div className="font-normal text-[11px] text-sky-500" title={[
+                            p.quote_source, p.quote_quality && explain(p.quote_quality),
+                            ...(p.source_expirations || []).map((expiry, i) => {
+                              const source = p.source_qualities?.[i];
+                              return source ? `${expiry} (${explain(source)})` : expiry;
+                            }),
+                            p.mark_method === 'market_quote' && p.quote_bid != null && p.quote_ask != null
+                              ? `Bid ${p.quote_bid} / Ask ${p.quote_ask}` : null,
+                            p.asset_type === 'option' && t('IV 为本地 BSM 估算', 'IV estimated locally with BSM'),
+                          ].filter(Boolean).join(' · ')}>
                             {explain(p.mark_method)} · {p.quote_date ?? 'N/A'} · {t('置信度','Confidence')} {explain(p.confidence)}
                             {p.asset_type==='option' && <div>{t('本地 IV','Local IV')} {p.iv_used == null ? 'N/A' : (p.iv_used*100).toFixed(2)+'%'}</div>}
                           </div>

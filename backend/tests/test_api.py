@@ -1,3 +1,4 @@
+from app.config import settings
 from app.db.repository import upsert_records
 from app.models.dashboard import TickerSkewRecord
 
@@ -53,7 +54,10 @@ def test_api_dashboard_mock_isolated_and_exports(api_client, db_session):
     assert "symbol,sector,valuation_date" in csv_res.text
 
 
-def test_api_real_db_history_includes_iv_rank_and_date_validation(api_client, db_session):
+def test_api_real_db_history_includes_iv_rank_and_date_validation(api_client, db_session, monkeypatch):
+    # (.45625 - .30) / .25 = 62.5%, (.47 - .30) / .25 = 68%.
+    monkeypatch.setattr(settings, "iv_ranges", {"NVDA": {"low": .30, "high": .55}})
+    monkeypatch.setattr(settings, "MIN_HISTORY_FOR_ROLLING_52W", 3)
     upsert_records(
         db_session,
         [
@@ -61,8 +65,8 @@ def test_api_real_db_history_includes_iv_rank_and_date_validation(api_client, db
                 symbol="NVDA",
                 valuation_date="2026-11-24",
                 underlying_price=180.0,
-                atm_iv=0.45,
-                iv_rank=62.5,
+                atm_iv=0.45625,
+                iv_rank=9.0,  # stale diagnostics
                 iv_classification="high",
                 raw_put_skew=0.05,
                 raw_put_skew_vol_points=5.0,
@@ -76,7 +80,7 @@ def test_api_real_db_history_includes_iv_rank_and_date_validation(api_client, db
                 valuation_date="2026-11-25",
                 underlying_price=182.0,
                 atm_iv=0.47,
-                iv_rank=68.0,
+                iv_rank=9.0,
                 iv_classification="high",
                 term_dte=90,
                 term_expiration="2027-02-23",

@@ -528,6 +528,7 @@ export interface PortfolioRiskResponse {
     quote_bid?: number;
     quote_ask?: number;
     source_expirations?: string[];
+    source_qualities?: string[];
     forward_used?: number;
     rate_used?: number;
     carry_used?: number;

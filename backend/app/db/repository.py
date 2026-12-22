@@ -2,13 +2,13 @@ from __future__ import annotations
 import datetime
 import json
 import logging
-from typing import Dict, List, Optional, Tuple
-from sqlalchemy.orm import Session
-from sqlalchemy import desc
+from typing import Dict, List, Optional
+from sqlalchemy.orm import Session, defer
+from sqlalchemy import desc, tuple_
 from .models import OptionSkewRecordDB
-from .score_projection import MOCK_PROVIDER_PREFIX, score_book
+from .score_projection import MOCK_PROVIDER_PREFIX, WINDOW_DAYS, ScorePolicy, score_book
 from ..config import settings
-from ..analytics.quality import parse_smile, smile_source as classify_smile, valid_term, source_check
+from ..analytics.quality import finite_or_none, parse_smile, smile_source as classify_smile, valid_term, source_check
 from ..models.dashboard import TickerSkewRecord, OptionContractSummary
 from ..analytics.volatility_metrics import (
     calculate_butterfly_25d,
@@ -33,11 +33,23 @@ def encode_chains(chains):
 def decode_chains(blob):
     import zlib
     from ..models.dashboard import Chain
+    if not blob:
+        return []
     try:
-        return [Chain.model_validate(c) for c in json.loads(zlib.decompress(blob))] if blob else []
+        payload = json.loads(zlib.decompress(blob))
+        if not isinstance(payload, list):
+            raise ValueError("Expected a list of expiration slices")
     except (ValueError, TypeError, zlib.error):
         logger.warning("Unreadable option chain cache, repair needed")
         return []
+    # One malformed maturity must not downgrade an independently readable one.
+    chains = []
+    for item in payload:
+        try:
+            chains.append(Chain.model_validate(item))
+        except (ValueError, TypeError):
+            logger.warning("Unreadable option chain slice, repair needed")
+    return chains
 
 
 def record_to_db(r: TickerSkewRecord) -> OptionSkewRecordDB:
@@ -98,9 +110,12 @@ def db_to_record(row: OptionSkewRecordDB) -> TickerSkewRecord:
     warnings: List[str] = []
     if row.warnings:
         try:
-            warnings = json.loads(row.warnings)
-        except Exception as e:
-            logger.debug("Could not parse warnings JSON for %s %s: %s", row.symbol, row.valuation_date, e)
+            saved = json.loads(row.warnings)
+            if not isinstance(saved, list) or not all(isinstance(w, str) for w in saved):
+                raise ValueError("Expected a warning list")
+            warnings = saved
+        except (ValueError, TypeError):
+            warnings.append("unreadable_snapshot_warnings")
 
     put_details = None
     if row.put_contract_details_json:
@@ -137,15 +152,17 @@ def db_to_record(row: OptionSkewRecordDB) -> TickerSkewRecord:
     # strikes/deltas, or persist a display approximation as a traded smile.
 
     # Compute derived metrics on-the-fly for existing historical DB rows when not yet stored
-    bf_25d = getattr(row, "butterfly_25d_vol_points", None)
+    atm_iv = finite_or_none(row.atm_iv)
+    raw_skew = finite_or_none(row.raw_put_skew)
+    bf_25d = finite_or_none(row.butterfly_25d_vol_points)
     if bf_25d is None:
-        bf_25d = calculate_butterfly_25d(row.put_25d_iv, row.call_25d_iv, row.atm_iv)
+        bf_25d = calculate_butterfly_25d(row.put_25d_iv, row.call_25d_iv, atm_iv)
 
-    norm_skew = getattr(row, "normalized_skew", None)
+    norm_skew = finite_or_none(row.normalized_skew)
     if norm_skew is None:
-        norm_skew = calculate_normalized_skew(row.raw_put_skew, row.atm_iv)
+        norm_skew = calculate_normalized_skew(raw_skew, atm_iv)
 
-    imp_pct, imp_usd = calculate_implied_move(row.underlying_price, row.atm_iv, row.dte)
+    imp_pct, imp_usd = calculate_implied_move(row.underlying_price, atm_iv, row.dte)
     meta = settings.ticker_metadata.get(row.symbol, {})
 
     return TickerSkewRecord(
@@ -163,13 +180,10 @@ def db_to_record(row: OptionSkewRecordDB) -> TickerSkewRecord:
         put_25d_delta=row.put_25d_delta,
         call_25d_iv=row.call_25d_iv,
         call_25d_delta=row.call_25d_delta,
-        atm_iv=row.atm_iv,
+        atm_iv=atm_iv,
         atm_method=row.atm_method,
-        raw_put_skew=row.raw_put_skew,
-        raw_put_skew_vol_points=row.raw_put_skew_vol_points,
-        iv_rank=getattr(row, "iv_rank", None),
-        iv_52w_low=getattr(row, "iv_52w_low", None),
-        iv_52w_high=getattr(row, "iv_52w_high", None),
+        raw_put_skew=raw_skew,
+        raw_put_skew_vol_points=finite_or_none(row.raw_put_skew_vol_points),
         iv_90d=row.iv_90d if term_ok else None,
         term_slope_30_90=row.term_slope_30_90 if term_ok else None,
         term_expiration=row.term_expiration if term_ok else None,
@@ -183,7 +197,6 @@ def db_to_record(row: OptionSkewRecordDB) -> TickerSkewRecord:
         put_call_volume_ratio=getattr(row, "put_call_volume_ratio", None),
         smile_points=smile_points,
         smile_source=smile_source,
-        range_source=getattr(row, "range_source", None),
         sector=meta.get("sector"),
         iv_method=row.iv_method,
         delta_method=row.delta_method,
@@ -201,12 +214,23 @@ def db_to_record(row: OptionSkewRecordDB) -> TickerSkewRecord:
 def upsert_records(db: Session, records: List[TickerSkewRecord], *, only_missing: bool = False) -> None:
     if not records:
         return
-    for rec in records:
-        existing = db.query(OptionSkewRecordDB).filter_by(
-            symbol=rec.symbol,
-            valuation_date=rec.valuation_date
-        ).first()
+    # With autoflush disabled, duplicate keys in one batch could otherwise be
+    # inserted twice. Match the last-version overlay used for scoring.
+    pending = {(r.symbol, r.valuation_date): r for r in records}
+    keys = list(pending)
+    # Two bind parameters per key, below even the older SQLite limit of 999.
+    batch_size = 400
+    key_columns = tuple_(OptionSkewRecordDB.symbol, OptionSkewRecordDB.valuation_date)
+    for offset in range(0, len(keys), batch_size):
+        batch = keys[offset:offset + batch_size]
+        existing = db.query(OptionSkewRecordDB).filter(key_columns.in_(batch))
+        by_key = {(r.symbol, r.valuation_date): r for r in existing}
+        _merge_records(db, ((pending[k], by_key.get(k)) for k in batch), only_missing)
+    db.commit()
 
+
+def _merge_records(db, pairs, only_missing):
+    for rec, existing in pairs:
         db_item = record_to_db(rec)
         if existing:
             # Another writer may have filled the gap while the provider was busy.
@@ -216,12 +240,12 @@ def upsert_records(db: Session, records: List[TickerSkewRecord], *, only_missing
                     continue
             # A lightweight refresh or an offline rescore must not erase a
             # previously observed surface for the same pricing inputs.
-            if (existing.status == db_item.status == "valid"
+            if (existing.status == db_item.status == "valid" and existing.provider == db_item.provider
                     and all(getattr(existing, k) == getattr(db_item, k) for k in (
                         "expiration", "underlying_price", "risk_free_rate", "implied_carry", "atm_iv"))):
-                if existing.provider == db_item.provider and existing.chains_v2:
+                if existing.chains_v2:
                     merged = {c.expiration:c for c in decode_chains(existing.chains_v2)}
-                    merged.update({c.expiration:c for c in rec.chains})
+                    merged.update({c.expiration:c for c in rec.chains if c.quotes})
                     db_item.chains_v2 = encode_chains(list(merged.values()))
                 if valid_term(existing) and not valid_term(db_item):
                     for k in ("iv_90d", "term_slope_30_90", "term_expiration", "term_dte"):
@@ -275,7 +299,6 @@ def upsert_records(db: Session, records: List[TickerSkewRecord], *, only_missing
             existing.provider = db_item.provider
         else:
             db.add(db_item)
-    db.commit()
 
 
 def get_latest_valuation_date(db: Session, exclude_mock: bool = True) -> Optional[str]:
@@ -304,7 +327,8 @@ def get_records_for_date(
     valuation_date: str,
     exclude_mock: bool = True,
 ) -> List[TickerSkewRecord]:
-    q = db.query(OptionSkewRecordDB).filter(OptionSkewRecordDB.valuation_date == valuation_date)
+    q = db.query(OptionSkewRecordDB).options(defer(OptionSkewRecordDB.chains_v2)).filter(
+        OptionSkewRecordDB.valuation_date == valuation_date)
     if exclude_mock:
         q = q.filter(_is_not_mock_filter())
     rows = q.all()
@@ -342,7 +366,8 @@ def get_symbol_history(
     as_of_date: Optional[str] = None,
 ) -> List[TickerSkewRecord]:
     """Returns the most recent `limit` observations in ascending chronological order."""
-    q = db.query(OptionSkewRecordDB).filter(OptionSkewRecordDB.symbol == symbol.upper())
+    q = db.query(OptionSkewRecordDB).options(defer(OptionSkewRecordDB.chains_v2)).filter(
+        OptionSkewRecordDB.symbol == symbol.upper())
     if exclude_mock:
         q = q.filter(_is_not_mock_filter())
     if as_of_date:
@@ -373,8 +398,8 @@ def get_rolling_52w_bounds(
     db: Session,
     symbols: List[str],
     as_of_date: str,
-    lookback_days: int = 365,
-    min_samples: int = 60,
+    lookback_days: int = WINDOW_DAYS,
+    min_samples: Optional[int] = None,
     exclude_mock: bool = True,
 ) -> Dict[str, Dict[str, float]]:
     """
@@ -408,10 +433,13 @@ def get_rolling_52w_bounds(
 
     by_sym_iv: Dict[str, List[float]] = {}
     by_sym_skew: Dict[str, List[float]] = {}
+    policy = ScorePolicy.current()
+    if min_samples is None:
+        min_samples = policy.min_history
     for sym, atm_iv, skew_vol in q.all():
-        if atm_iv is not None and 0.01 <= atm_iv <= 5.0:
+        if policy.valid_iv(atm_iv):
             by_sym_iv.setdefault(sym, []).append(float(atm_iv))
-        if skew_vol is not None and abs(skew_vol) <= settings.SKEW_HISTORY_LIMIT_VOL:
+        if skew_vol is not None and abs(skew_vol) <= policy.limit:
             by_sym_skew.setdefault(sym, []).append(float(skew_vol))
 
     bounds: Dict[str, Dict[str, float]] = {}

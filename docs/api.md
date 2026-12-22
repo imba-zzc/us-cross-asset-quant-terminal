@@ -47,7 +47,7 @@ Run commands in the activated Python environment from `backend/`. Make a backup 
 | `python -m app.scripts.repair_options` | Plan missing sessions and surface repairs |
 | `python -m app.scripts.repair_options --audit` | Audit local coverage and database integrity |
 | `python -m app.scripts.maintain_db --dry-run` | Preview cleanup without applying it |
-| `python -m app.scripts.backfill_skew --rescore-only` | Recalculate stored ranks locally |
+| `python -m app.scripts.backfill_skew --rescore-only` | Optionally refresh diagnostic ranks, bounds, labels and scoring warnings. Ordinary reads already calculate scores from raw observations. |
 | `python -m app.scripts.test_thetadata NVDA` | Check one symbol against the configured Free EOD account. The diagnostic stops on missing rates or carry instead of inventing inputs |
 | `python -m app.scripts.backfill_cds --days 365` | Update DTCC trade history |
 | `python -m app.scripts.backfill_liquidity --help` | List macro data options |
@@ -65,7 +65,8 @@ Read the [recovery guide](methodology.md#eod-coverage-and-recovery) before using
 | `GET /api/analytics/cross-asset?symbol=ORCL&as_of_date=2025-05-02` | Optional evaluation date in Eastern time. Options stop at the prior session. `aligned_points` counts exact CDS/put pairs. `atm_aligned_points` counts separate CDS/ATM pairs. `cds_filled` labels display carry. |
 | `GET /api/analytics/breadth?as_of_date=2025-05-02` | Inclusive observation cutoff. Each daily row and sector has coverage counts and exclusion reasons. `metrics` splits denominators for skew, IV, term, Z and robust Z. Percentages can be null. Legacy sector median field names refer to historical percentiles in this endpoint. |
 | `GET /api/analytics/tri-pillar?as_of_date=2025-05-02` | Evaluation date in Eastern time. Delayed options stop at the prior session. Inspect `pillars`, indicator ages, `overall_coverage` (fraction), `valid_pillar_count`, `missing_pillars`, `stale_pillars`, `confidence` and `regime_clock`. Lag rows include `samples`. |
-| `GET /api/portfolio/risk?strict=true` | Disables ATM proxy. Each position includes `mark_method`, `iv_used` (decimal), date, confidence, warnings and available rate, carry, forward, quote and expiry inputs. Null dependent totals indicate incomplete coverage. |
+| `GET /api/portfolio/risk?strict=true` | Disables the ATM proxy. Each position includes `mark_method`, `iv_used` (local BSM, decimal), date, confidence, warnings and available rate, carry, forward and expiry inputs. Only `market_quote` has a target bid/ask. `quote_quality` distinguishes a filtered chain, original legacy quotes and single-contract legacy wings. For cross-expiry interpolation, `source_qualities` follows `source_expirations` in order. Null dependent totals indicate incomplete coverage. |
+| `GET /api/dashboard?valuation_date=2025-04-01` | `iv_rank`, `iv_52w_low`, `iv_52w_high`, `range_source`, `iv_classification` and `regime_key` reflect the selected day. IV Rank uses the [inclusive rolling window](methodology.md#ticker-iv-rank-and-historical-replay). CSV bounds use percentages and JSON bounds use decimals. |
 | `GET /api/analytics/data-health` | `storage.methods`, `legacy_excluded`, `legacy_quality` and `option_rows_without_chain` describe migration and refetch needs. |
 
 ## Upgrading a local database

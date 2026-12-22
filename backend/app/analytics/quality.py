@@ -15,6 +15,11 @@ def positive(value):
     return value is not None and math.isfinite(value) and value > 0
 
 
+def finite_or_none(value):
+    """Nonfinite SQLite inputs cannot be serialized as numbers. Preserve zero."""
+    return value if value is not None and math.isfinite(value) else None
+
+
 def rate_available(row):
     return (row is not None and row.risk_free_rate is not None and math.isfinite(row.risk_free_rate)
             and (row.rate_source or "").upper() not in {"MISSING_RATE", "FALLBACK_RATE", "FALLBACK"})
@@ -38,7 +43,7 @@ def carry_available(rec):
             return False
     return (rec is not None and rec.implied_carry is not None and math.isfinite(rec.implied_carry)
             and rec.forward_sample_count != 0 and not inconsistent_forward(rec)
-            and not set(warnings or []).intersection({"missing_call_put_pair_for_forward",
+            and not set(warnings or []).intersection({"unreadable_snapshot_warnings", "missing_call_put_pair_for_forward",
                 "forward_estimation_failed", "carry_calculation_error", "carry_clamped_fallback"}))
 
 

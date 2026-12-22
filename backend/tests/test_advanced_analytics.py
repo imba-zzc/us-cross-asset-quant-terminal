@@ -14,6 +14,7 @@ from app.analytics.volatility_metrics import (
     extract_iv_smile_points,
 )
 from app.db.cds_repository import upsert_cds_observations
+from app.config import settings
 from app.db.repository import upsert_records
 from app.models.cds import CdsDailyObservation, CdsEntityConfig
 from app.models.dashboard import ContractDetail, TickerSkewRecord
@@ -257,7 +258,10 @@ def _seed_rich_history(db_session):
     upsert_cds_observations(db_session, cds_records)
 
 
-def test_advanced_analytics_endpoints(api_client, db_session):
+def test_advanced_analytics_endpoints(api_client, db_session, monkeypatch):
+    # The ORCL raw IV rises from .346 to .380, crossing the high threshold.
+    monkeypatch.setattr(settings, "MIN_HISTORY_FOR_ROLLING_52W", 60)
+    monkeypatch.setattr(settings, "iv_ranges", {**settings.iv_ranges, "ORCL": {"low": .25, "high": .45}})
     _seed_rich_history(db_session)
 
     # 1. Enriched dashboard response (VRP, Butterfly, Movers, Regime Shift, CDS linkage)
@@ -271,6 +275,7 @@ def test_advanced_analytics_endpoints(api_client, db_session):
     assert orcl["normalized_skew"] is not None
     assert orcl["implied_move_pct"] is not None
     assert orcl["regime_shifted"] is True
+    assert (orcl["iv_rank"], orcl["iv_rank_chg_1d"]) == (65, 17)
     assert orcl["cds_symbol"] == "ORCL"
     assert orcl["cds_5y_bps"] is not None
 
@@ -279,6 +284,7 @@ def test_advanced_analytics_endpoints(api_client, db_session):
     assert ca_res.status_code == 200
     ca = ca_res.json()
     assert ca["focus_pair"]["option_symbol"] == "ORCL"
+    assert ca["focus_pair"]["iv_rank"] == ca["series"][-1]["iv_rank"] == 65
     assert len(ca["series"]) >= 20
 
     # 3. Matrix Trajectories API
@@ -316,6 +322,7 @@ def test_advanced_analytics_endpoints(api_client, db_session):
     assert orcl_cds["spread_vs_ig_bps"] is not None
     assert orcl_cds["is_curve_inverted"] is True
     assert orcl_cds["options_symbol"] == "ORCL"
+    assert orcl_cds["options_iv_rank"] == 65
     assert len(cds_data["basis_series"]) >= 20
 
     # 9. Event Annotations CRUD

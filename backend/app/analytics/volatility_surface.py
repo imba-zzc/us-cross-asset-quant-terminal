@@ -4,7 +4,7 @@ from bisect import bisect_left
 from math import exp, isfinite, log, sqrt, isclose
 
 from ..config import settings
-from ..models.dashboard import Chain
+from ..models.dashboard import Chain, ContractDetail
 from .pricing import bsm_price, bsm_price_bounds, year_fraction
 from .implied_vol import solve_implied_vol
 from .quality import positive, rate_available, carry_available
@@ -69,47 +69,60 @@ def _smile(nodes, target, spot, t, chain):
     return value
 
 
+# Only these side-specific buckets were serialized from one solved contract
+# by extract_iv_smile_points. "atm" can average both sides, even on a full smile.
+_WING_BUCKETS = {
+    side: {f"{delta}d_{side}" for delta in (10, 15, 25, 35, 45)}
+    for side in ("put", "call")
+}
+
+
 def _legacy_slice(record):
     if not (record.expiration and positive(record.implied_forward) and carry_available(record)):
         return []
     quotes = [
         q
-        for wing in (record.put_contract_details, record.call_contract_details)
+        for side, wing in (("put", record.put_contract_details), ("call", record.call_contract_details))
         if wing
         for q in wing.source_contracts
+        if q.option_type == side
     ]
-    # Legacy display-only smile points can be reconstructed anchors. Require real two-sided quotes.
-    from ..models.dashboard import ContractDetail
-
-    quotes.extend(
-        ContractDetail(**p.model_dump(), mid=(p.bid + p.ask) / 2)
-        for p in record.smile_points or []
-        if p.bid is not None and p.ask is not None and record.smile_source != "3pt_anchor"
-    )
-    return (
-        [
-            Chain(
-                expiration=record.expiration,
-                forward=record.implied_forward,
-                rate=record.risk_free_rate,
-                carry=record.implied_carry,
-                quotes=quotes,
-                quality="legacy_verified_quotes",
-            )
-        ]
-        if quotes
-        else []
-    )
+    # Do not let a rounded smile copy compete with the original (strike, side).
+    originals = {(q.strike, q.option_type) for q in quotes}
+    if record.smile_source in ("full_chain_smile", "partial_chain_smile"):
+        for p in record.smile_points:
+            if (p.bucket not in _WING_BUCKETS[p.option_type]
+                    or (p.strike, p.option_type) in originals
+                    or not (0 < abs(p.delta) <= 1 and (p.delta < 0) == (p.option_type == "put"))
+                    or p.bid is None or p.ask is None):
+                continue
+            quotes.append(ContractDetail(**p.model_dump(), mid=(p.bid + p.ask) / 2))
+    if not quotes:
+        return []
+    return [Chain(
+        expiration=record.expiration, forward=record.implied_forward, rate=record.risk_free_rate,
+        carry=record.implied_carry, quotes=quotes, quality="legacy_verified_quotes",
+    )]
 
 
-def resolve(record, strike, expiry, kind, as_of):
-    if not record or not rate_available(record) or record.valuation_date != as_of.isoformat():
-        return None
-    spot, t = record.underlying_price, year_fraction(as_of, expiry)
-    if not positive(spot) or not positive(strike) or t <= 0:
-        return None
-    slices = {}
-    chains = list(record.chains)
+def _direct_quality(record, chain, strike, kind):
+    if chain.quality != "legacy_verified_quotes":
+        return chain.quality
+    wing = record.put_contract_details if kind == "put" else record.call_contract_details
+    if wing and any(q.strike == strike and q.option_type == kind for q in wing.source_contracts):
+        return chain.quality
+    return "legacy_single_contract_wing"
+
+
+def _verified_slices(record, as_of):
+    """Yield independent quote evidence only, before any IV inversion or interpolation."""
+    # An unsuccessful 25-delta selection can still leave a usable observed chain.
+    if (not record or not rate_available(record)
+            or record.status not in {"valid", "missing_25d_call", "missing_25d_put", "delta_too_far"}
+            or record.valuation_date != as_of.isoformat() or not positive(record.underlying_price)):
+        return
+    spot = record.underlying_price
+    chains = [c for c in record.chains if c.quotes and c.quality == "filtered_nbbo_local_bsm"]
     if not any(c.expiration == record.expiration for c in chains):
         chains.extend(_legacy_slice(record))
     for chain in chains:
@@ -119,25 +132,51 @@ def resolve(record, strike, expiry, kind, as_of):
             continue
         if tau <= 0 or not positive(chain.forward) or not isfinite(chain.carry) or not isfinite(chain.rate):
             continue
+        if chain.expiration == record.expiration:
+            if record.dte is not None and record.dte / 365 != tau:
+                continue
+            if not carry_available(record):
+                continue
         if not isclose(chain.rate, record.risk_free_rate, abs_tol=settings.CARRY_RATE_TOLERANCE):
             continue
         if abs(log(chain.forward / spot) / tau + chain.carry - chain.rate) > settings.CARRY_RATE_TOLERANCE:
             continue
-        nodes, exact = {}, []
+        nodes, exact = {}, {}
         for q in chain.quotes:
             solved = quote_iv(q, spot, tau, chain.rate, chain.carry)
             if not solved:
                 continue
             iv, mid = solved
             spread = (q.ask - q.bid) / mid
-            if tau == t and q.strike == strike and q.option_type == kind:
-                exact.append((spread, mid, iv, q.bid, q.ask))
+            key = (q.strike, q.option_type)
+            candidate = (spread, mid, iv, q.bid, q.ask)
+            if key not in exact or candidate < exact[key]:
+                exact[key] = candidate
             otm = "call" if q.strike >= chain.forward else "put"
             rank = (q.option_type != otm, spread, iv)
             if q.strike not in nodes or rank < nodes[q.strike]:
                 nodes[q.strike] = rank
-        if exact:
-            _, mid, iv, bid, ask = min(exact)
+        if nodes:
+            yield tau, chain, {k: r[-1] for k, r in nodes.items()}, exact
+
+
+def primary_smile_nodes(record, as_of):
+    for _, chain, nodes, _ in _verified_slices(record, as_of):
+        if chain.expiration == record.expiration:
+            return [dict(strike=k, iv=iv) for k, iv in nodes.items()]
+    return []
+
+
+def resolve(record, strike, expiry, kind, as_of):
+    if not record or not positive(strike) or kind not in ("call", "put"):
+        return None
+    spot, t = record.underlying_price, year_fraction(as_of, expiry)
+    if t <= 0:
+        return None
+    slices = {}
+    for tau, chain, nodes, exact in _verified_slices(record, as_of):
+        if tau == t and (strike, kind) in exact:
+            _, mid, iv, bid, ask = exact[strike, kind]
             return dict(
                 mark_method="market_quote",
                 confidence="high",
@@ -149,9 +188,9 @@ def resolve(record, strike, expiry, kind, as_of):
                 quote_bid=bid,
                 quote_ask=ask,
                 source_expirations=[chain.expiration],
-                quote_quality=chain.quality,
+                quote_quality=_direct_quality(record, chain, strike, kind),
             )
-        slices[tau] = chain, {k: r[-1] for k, r in nodes.items()}
+        slices[tau] = chain, nodes
 
     if t in slices:
         c, nodes = slices[t]
@@ -189,5 +228,6 @@ def resolve(record, strike, expiry, kind, as_of):
         carry_used=record.risk_free_rate - log(f / spot) / t,
         forward_used=f,
         source_expirations=[left.expiration, right.expiration],
+        source_qualities=[left.quality, right.quality],
         quote_quality="local_static_calendar_checked",
     )

@@ -155,6 +155,9 @@ class Settings(BaseSettings):
     MIN_HISTORY_FOR_ROLLING_52W: int = Field(default=60, ge=1)
     SKEW_HISTORY_LIMIT_VOL: float = Field(default=60.0, gt=0)
     SKEW_BASELINE_PADDING_VOL: float = Field(default=0.5, ge=0)
+    IV_HISTORY_MIN: float = Field(default=0.01, gt=0)
+    IV_HISTORY_MAX: float = Field(default=5.0, gt=0)
+    IV_BASELINE_PADDING: float = Field(default=0.05, ge=0, lt=1)
 
     # IV Rank Thresholds (High Vol >= 60, Neutral 30-60, Low Vol < 30)
     IV_RANK_LOW_MAX: float = Field(default=30.0)

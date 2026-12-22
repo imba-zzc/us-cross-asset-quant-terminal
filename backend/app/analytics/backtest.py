@@ -37,6 +37,8 @@ class BacktestObs:
     divergence_z: Optional[float] = None
     # A rejected option chain may still have a perfectly usable underlying EOD mark.
     signal_valid: bool = True
+    # Only the first visible session may use an exact, pre-window comparison.
+    prev_regime_key: Optional[str] = None
 
 
 def _sessions(observations: Dict[str, List[BacktestObs]]) -> List[str]:
@@ -111,6 +113,8 @@ def run_regime_forward_backtest(
         prev_regime = None
         for i, day in enumerate(sessions[:-1]):
             obs = marks.get(day)
+            if i == 0 and obs is not None:
+                prev_regime = obs.prev_regime_key
             regime = (
                 classify_joint_regime(obs.skew_score, obs.iv_rank, skew_low_max, skew_high_min,
                                       iv_low_max, iv_high_min)

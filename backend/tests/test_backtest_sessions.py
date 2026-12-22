@@ -6,6 +6,7 @@ import statistics
 import pytest
 
 from app.analytics.backtest import BacktestObs, run_custom_signal_backtest, run_regime_forward_backtest
+from app.config import settings
 from app.db.repository import upsert_records
 from app.models.dashboard import TickerSkewRecord
 
@@ -109,9 +110,11 @@ def test_daily_sharpe_includes_cash_and_no_fake_profit_factor():
     assert short["profit_factor"] == 0
 
 
-def test_api_rejected_option_rows_are_prices_only_and_replay_is_bounded(api_client, db_session):
+def test_api_rejected_option_rows_are_prices_only_and_replay_is_bounded(api_client, db_session, monkeypatch):
+    monkeypatch.setattr(settings, "iv_ranges", {"AMD": {"low": .20, "high": .40}})
+    monkeypatch.setattr(settings, "MIN_HISTORY_FOR_ROLLING_52W", 3)
     records = [TickerSkewRecord(symbol="AMD", valuation_date=d, status="valid" if i == 0 else "delta_too_far",
-                                raw_put_skew_vol_points=5, iv_rank=20, underlying_price=px)
+                                raw_put_skew_vol_points=5, atm_iv=.24, iv_rank=99, underlying_price=px)
                for i, (d, px) in enumerate(zip(DAYS, [60, 100, 110, 115, 120]))]
     upsert_records(db_session, records)
     url = "/api/analytics/backtest/custom?symbol=AMD&horizon=2&cooldown_days=0"
@@ -123,6 +126,8 @@ def test_api_rejected_option_rows_are_prices_only_and_replay_is_bounded(api_clie
     assert replay["equity_curve"][-1]["date"] == DAYS[2]
     regime = api_client.get("/api/analytics/backtest?symbol=AMD&horizons=2").json()
     assert sum(r["horizons"]["2d"]["samples"] for r in regime["regimes"]) == 1
+    assert sum(r["horizons"]["2d"]["samples"] for r in regime["regimes"]
+               if r["regime_key"].startswith("low_")) == 1
     bounded = api_client.get("/api/analytics/backtest?symbol=AMD&horizons=2&as_of_date=" + DAYS[2]).json()
     assert sum(r["horizons"]["2d"]["samples"] for r in bounded["regimes"]) == 0
     assert api_client.get(url + "&direction=unknown").status_code == 422

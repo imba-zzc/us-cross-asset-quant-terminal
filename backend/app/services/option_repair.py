@@ -57,7 +57,7 @@ def patch_surface(row, provider, term=True):
     from ..models.dashboard import Chain
     chains = decode_chains(row.chains_v2)
     old_points = parse_smile(row.smile_points_json)
-    if not any(c.expiration == row.expiration for c in chains) or smile_source(old_points) != "full_chain_smile":
+    if not any(c.expiration == row.expiration and c.quotes for c in chains) or smile_source(old_points) != "full_chain_smile":
         chain = provider.get_option_chain_eod(sym, row.expiration, day)
         chain = [q for q in chain if q.valuation_date == day and q.expiration == row.expiration and q.underlying == sym]
         quotes = filter_valid_quotes(chain, settings.MIN_OPTION_MID, settings.MAX_RELATIVE_SPREAD)
@@ -70,7 +70,7 @@ def patch_surface(row, provider, term=True):
         pts = extract_iv_smile_points(contracts, row.implied_forward)
         if pts and (smile_source(pts) == "full_chain_smile" or len(pts) > len(old_points)):
             patch["smile_points_json"] = json.dumps([p.model_dump() for p in pts], allow_nan=False)
-    if term and (not valid_term(row) or not any(c.expiration == row.term_expiration for c in chains)):
+    if term and (not valid_term(row) or not any(c.expiration == row.term_expiration and c.quotes for c in chains)):
         iv, expiry, dte = refresh_service._compute_term_iv90(
             provider, sym, day, [row.term_expiration] if valid_term(row) else provider.get_expirations(sym, day),
             row.underlying_price, row.risk_free_rate, row.implied_carry, chains=chains)

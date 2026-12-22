@@ -1,24 +1,18 @@
 from __future__ import annotations
 import argparse
-import bisect
 import datetime
 import json
 import logging
-from collections import defaultdict
-from typing import Dict, List, Tuple
+from typing import Dict
 from sqlalchemy import text
+from sqlalchemy.orm import defer
 
 from ..analytics.market_calendar import is_us_equity_trading_day
-from ..analytics.scoring import (
-    calculate_iv_rank,
-    classify_iv_rank,
-    classify_skew_score,
-)
 from ..config import settings
 from ..db.database import SessionLocal, engine, init_db
 from ..db.models import OptionSkewRecordDB
 from ..db.repository import MOCK_PROVIDER_PREFIX
-from ..db.score_projection import EMPTY, score_book
+from ..db.score_projection import rescore_diagnostics
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("maintain_db")
@@ -93,6 +87,7 @@ def run_maintenance(dry_run: bool = False) -> Dict[str, int]:
         # 3. Audit valid rows for historical bid=0 stale-close mid leakage (mid outside [bid, ask])
         valid_rows = (
             db.query(OptionSkewRecordDB)
+            .options(defer(OptionSkewRecordDB.chains_v2))
             .filter(OptionSkewRecordDB.status == "valid")
             .all()
         )
@@ -127,85 +122,8 @@ def run_maintenance(dry_run: bool = False) -> Dict[str, int]:
         if not dry_run:
             db.commit()
 
-        # 4. Fast in-memory rolling 52W rescore across all real valid rows
-        all_real_valid = (
-            db.query(OptionSkewRecordDB)
-            .filter(
-                OptionSkewRecordDB.status == "valid",
-                ~OptionSkewRecordDB.provider.startswith(MOCK_PROVIDER_PREFIX),
-            )
-            .order_by(OptionSkewRecordDB.valuation_date.asc())
-            .all()
-        )
-
-        # Index valid (date_ord, atm_iv, skew_vol) series per symbol for O(log N) trailing 365d window slicing
-        iv_series: Dict[str, List[Tuple[int, float]]] = defaultdict(list)
-        by_date: Dict[str, List[OptionSkewRecordDB]] = defaultdict(list)
-
-        for row in all_real_valid:
-            try:
-                d_ord = datetime.date.fromisoformat(row.valuation_date).toordinal()
-            except ValueError:
-                continue
-            by_date[row.valuation_date].append(row)
-            if row.atm_iv is not None and 0.01 <= row.atm_iv <= 5.0:
-                iv_series[row.symbol].append((d_ord, float(row.atm_iv)))
-        iv_dates_idx = {sym: [p[0] for p in pts] for sym, pts in iv_series.items()}
-        book = score_book(db)
-        min_samples = settings.MIN_HISTORY_FOR_ROLLING_52W
-
-        for d_str in sorted(by_date.keys()):
-            d_ord = datetime.date.fromisoformat(d_str).toordinal()
-            start_ord = d_ord - 365
-            day_rows = by_date[d_str]
-
-            for row in day_rows:
-                sym = row.symbol
-                used_rolling = False
-
-                # Trailing 365d empirical IV window
-                iv_lo_idx = bisect.bisect_left(iv_dates_idx.get(sym, []), start_ord)
-                iv_hi_idx = bisect.bisect_right(iv_dates_idx.get(sym, []), d_ord)
-                iv_win = [p[1] for p in iv_series.get(sym, [])[iv_lo_idx:iv_hi_idx]]
-
-                if not dry_run:
-                    pair = book.pairs.get((d_str, sym), EMPTY)
-                    row.skew_52w_low, row.skew_52w_high = pair.low, pair.high
-                    row.skew_score = book.score(d_str, sym)
-                    row.historical_percentile_1y = pair.rank if pair.source == "db_rolling_52w" else None
-                    row.classification = classify_skew_score(row.skew_score, book.policy.low, book.policy.high)
-
-                # IV Rank
-                if row.atm_iv is not None:
-                    if len(iv_win) >= min_samples:
-                        low_iv = min(min(iv_win), row.atm_iv)
-                        high_iv = max(max(iv_win), row.atm_iv)
-                        used_rolling = True
-                    else:
-                        r_info = settings.iv_ranges.get(sym, {})
-                        low_iv = float(r_info.get("low", 0.0))
-                        high_iv = float(r_info.get("high", 0.0))
-                        if high_iv > low_iv > 0:
-                            if row.atm_iv < low_iv:
-                                low_iv = round(row.atm_iv * 0.95, 4)
-                            if row.atm_iv > high_iv:
-                                high_iv = round(row.atm_iv * 1.05, 4)
-                        else:
-                            low_iv, high_iv = 0.0, 0.0
-
-                    if high_iv > low_iv > 0:
-                        iv_r = calculate_iv_rank(row.atm_iv, low_iv, high_iv)
-                        if not dry_run:
-                            row.iv_52w_low = round(low_iv, 4)
-                            row.iv_52w_high = round(high_iv, 4)
-                            row.iv_rank = iv_r
-                            row.iv_classification = classify_iv_rank(
-                                iv_r, settings.IV_RANK_LOW_MAX, settings.IV_RANK_HIGH_MIN
-                            )
-
-                if not dry_run:
-                    row.range_source = "db_rolling_52w" if used_rolling else "config_baseline"
-                stats["rescored_rows"] += 1
+        # Use the same point-in-time projection as normal reads and --rescore-only.
+        stats["rescored_rows"] = rescore_diagnostics(db, dry_run=dry_run)
 
         if not dry_run:
             db.commit()

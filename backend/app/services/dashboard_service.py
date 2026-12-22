@@ -12,7 +12,7 @@ from ..analytics.advanced_vol import (
     estimate_risk_neutral_tail_probs,
 )
 from ..analytics.pricing import bsm_greeks
-from ..analytics.quality import rate_available, carry_available, valid_term, lag_day, positive
+from ..analytics.quality import rate_available, carry_available, finite_or_none, valid_term, lag_day, positive
 from ..analytics.market_calendar import previous_us_trading_day
 from ..db.score_projection import score_book
 from ..analytics.volatility_metrics import (
@@ -104,7 +104,6 @@ def _enrich_records_from_history(
             OptionSkewRecordDB.symbol,
             OptionSkewRecordDB.valuation_date,
             OptionSkewRecordDB.underlying_price,
-            OptionSkewRecordDB.iv_rank,
             OptionSkewRecordDB.raw_put_skew_vol_points,
             OptionSkewRecordDB.term_slope_30_90,
             OptionSkewRecordDB.put_volume,
@@ -130,8 +129,11 @@ def _enrich_records_from_history(
     for _ in range(4):
         fifth = previous_us_trading_day(fifth)
     for row in rows:
-        hist_by_sym[row[0]].append((*row[:3], book.score(row[1], row[0]), *row[3:5],
-                                    row[5] if valid_term(row) else None, *row[6:9]))
+        hist_by_sym[row.symbol].append((*row[:3], book.score(row.valuation_date, row.symbol),
+                                        book.iv_rank(row.valuation_date, row.symbol),
+                                        finite_or_none(row.raw_put_skew_vol_points),
+                                        row.term_slope_30_90 if valid_term(row) else None,
+                                        row.put_volume, row.call_volume, row.status))
 
     # Batch load recent 45D CDS observations for overlapping issuers
     cds_by_sym: Dict[str, List[Tuple[str, float]]] = defaultdict(list)
@@ -285,13 +287,14 @@ def _enrich_records_from_history(
         # Breeden-Litzenberger Risk-Neutral Tail Probabilities & Implied PDF (populated on detail view)
         if (include_tail_pdf and rec.status == "valid" and rec.smile_source == "full_chain_smile"
                 and rate_available(rec) and carry_available(rec)):
+            from ..analytics.volatility_surface import primary_smile_nodes
             rec.tail_probs = estimate_risk_neutral_tail_probs(
                 spot=rec.underlying_price,
                 forward=rec.implied_forward,
                 r=rec.risk_free_rate,
                 q=rec.implied_carry,
                 dte=rec.dte,
-                smile_points=rec.smile_points,
+                smile_points=primary_smile_nodes(rec, end_d),
             )
 
 

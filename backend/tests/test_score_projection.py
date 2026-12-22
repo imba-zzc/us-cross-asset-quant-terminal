@@ -28,6 +28,8 @@ def scoring(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "IV_RANK_HIGH_MIN", 60)
     monkeypatch.setattr(settings, "IV_RANK_LOW_MAX", 30)
     monkeypatch.setattr(settings, "skew_ranges", {"AMD": {"low": 0, "high": 10}})
+    # .30 maps to 45 at cold start. From day three the constant window scores 50.
+    monkeypatch.setattr(settings, "iv_ranges", {"AMD": {"low": .21, "high": .41}})
     monkeypatch.setattr(settings, "tickers", ["AMD", "NVDA", "SPY"])
     monkeypatch.setattr(refresh_service, "_mock_cache", {})
 
@@ -36,7 +38,7 @@ def row(sym, day, skew, **kwargs):
     # Deliberately stale legacy scores must never drive reads, labels or filters.
     return TickerSkewRecord(symbol=sym, valuation_date=day, raw_put_skew_vol_points=skew,
                             skew_score=99, historical_percentile_1y=99, classification="high",
-                            iv_classification="high", atm_iv=.3, iv_rank=45,
+                            iv_classification="high", atm_iv=.3, iv_rank=99,
                             underlying_price=100 + DAYS.index(day) if day in DAYS else 100, **kwargs)
 
 
@@ -65,6 +67,7 @@ def test_switch_reprojects_all_consumers_without_mutating_legacy_rows(scoring, d
         assert amd["skew_score_chg_1d"] == delta
         assert amd["skew_score_chg_5d"] == score
         assert amd["iv_classification"] == "neutral"
+        assert amd["iv_rank"] == 50
         assert dash["summary"]["high"] == (1 if method == CROSS else 0)
         assert api_client.get(f"/api/ticker/AMD?valuation_date={day}").json()["skew_score"] == score
         hist = api_client.get("/api/ticker/AMD/history").json()["history"]
@@ -94,6 +97,7 @@ def test_threshold_only_change_reclassifies_history_and_mock(scoring, api_client
     demo = api_client.get("/api/dashboard?force_mock=true").json()
     switch(api_client, CROSS, score_high_min=50, iv_rank_high_min=50, iv_rank_low_max=46)
     amd = api_client.get("/api/ticker/AMD").json()
+    assert amd["iv_rank"] == 45
     assert amd["skew_score"] == 50 and amd["regime_key"] == "low_high"
     assert amd["classification"] == "high" and amd["iv_classification"] == "low"
     switch(api_client, ROLLING)

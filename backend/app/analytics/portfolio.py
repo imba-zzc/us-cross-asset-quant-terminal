@@ -85,6 +85,7 @@ def mark_position(pos, rec, as_of, strict=None):
         from .volatility_surface import resolve
         mark = resolve(rec,pos.strike,expiration,pos.option_type,as_of) if rec and not errors else None
         if not mark:
+            attempted = rec is not None and not errors
             if strict or not rec or rec.status != "valid" or not positive(rec.atm_iv):
                 errors.append("missing_iv")
             if not rate_available(rec):
@@ -96,6 +97,8 @@ def mark_position(pos, rec, as_of, strict=None):
                             rate_used=rec.risk_free_rate, carry_used=rec.implied_carry,
                             source_expirations=[rec.expiration] if rec.expiration else [],quote_quality="proxy")
                 errors.append("atm_proxy")
+            elif attempted:
+                errors.append("no_verified_quote_or_surface")
         if mark:
             t = year_fraction(as_of, expiration)
             fields.update(mark)
@@ -150,6 +153,8 @@ def tail_hedge(rec, beta_delta, gross, as_of):
         shocked = bsm_greeks(.90 * spot, p.strike, (rec.dte - 5) / 365, rate, q, iv + .06, "put")
         gain = round(tail * 100 * (shocked["price"] - premium), 2)
     return dict(benchmark=rec.symbol, benchmark_spot=round(spot, 2), expiration=rec.expiration,
+                quote_date=rec.valuation_date, quote_source=rec.provider, quote_quality=observed["quote_quality"],
+                quote_bid=observed["quote_bid"], quote_ask=observed["quote_ask"],
                 dte=rec.dte, put_25d_strike=p.strike, put_25d_iv_pct=round(iv * 100, 2),
                 est_put_price=round(premium, 2), put_delta=g["delta"], contracts_tail_35pct=tail,
                 cost_tail_35pct_usd=round(cost, 2), cost_pct_of_exposure=round(cost / gross * 100, 2) if gross else None,

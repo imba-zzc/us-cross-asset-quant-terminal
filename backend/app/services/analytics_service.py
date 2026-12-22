@@ -13,8 +13,7 @@ from ..analytics.advanced_vol import calculate_implied_correlation_and_dispersio
 from ..analytics.market_calendar import is_us_equity_trading_day, previous_us_trading_day
 from ..analytics.pillars import assess
 from ..analytics.market_calendar import us_eastern_today
-from ..analytics.quality import valid_term
-from ..analytics.scoring import classify_skew_score, classify_iv_rank
+from ..analytics.quality import finite_or_none, valid_term
 from ..db.score_projection import score_book
 from ..analytics.backtest import BacktestObs, run_custom_signal_backtest, run_regime_forward_backtest
 from ..analytics.cds_pricing import (
@@ -134,7 +133,6 @@ def get_cross_asset_divergence(
         OptionSkewRecordDB.atm_iv,
         OptionSkewRecordDB.put_25d_iv,
         OptionSkewRecordDB.raw_put_skew_vol_points,
-        OptionSkewRecordDB.iv_rank,
         OptionSkewRecordDB.underlying_price,
     ).filter(
         OptionSkewRecordDB.symbol.in_(opt_syms),
@@ -153,10 +151,10 @@ def get_cross_asset_divergence(
             # Preserve observed precision for pair correlations and residuals.
             "atm_iv_pct": row[2] * 100 if row[2] is not None and math.isfinite(row[2]) and row[2] > 0 else None,
             "put_25d_iv_pct": row[3] * 100 if row[3] is not None and math.isfinite(row[3]) and row[3] > 0 else None,
-            "raw_skew_vol": round(float(row[4]), 2) if row[4] is not None else None,
-            "iv_rank": round(float(row[5]), 1) if row[5] is not None else None,
+            "raw_skew_vol": round(row[4], 2) if finite_or_none(row[4]) is not None else None,
+            "iv_rank": book.iv_rank(row.valuation_date, row.symbol),
             "skew_score": book.score(row[1], row[0]),
-            "spot": round(float(row[6]), 2) if row[6] is not None else None,
+            "spot": round(row.underlying_price, 2) if row.underlying_price is not None else None,
         }
 
     cds_obs = get_cds_observations(db, start_date=start_str, end_date=evaluation.isoformat(), include_sample_trades=False)
@@ -390,7 +388,6 @@ def get_matrix_trajectories(
         db.query(
             OptionSkewRecordDB.symbol,
             OptionSkewRecordDB.valuation_date,
-            OptionSkewRecordDB.iv_rank,
             OptionSkewRecordDB.raw_put_skew_vol_points,
             OptionSkewRecordDB.atm_iv,
         )
@@ -407,7 +404,8 @@ def get_matrix_trajectories(
 
     trajectories: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     book = score_book(db)
-    for sym, d_str, ivr, raw_sk, atm_iv in rows:
+    for sym, d_str, raw_sk, atm_iv in rows:
+        ivr = book.iv_rank(d_str, sym)
         sk = book.score(d_str, sym)
         if sk is None or ivr is None:
             continue
@@ -516,7 +514,6 @@ def get_peer_comparison(
         OptionSkewRecordDB.underlying_price,
         OptionSkewRecordDB.raw_put_skew_vol_points,
         OptionSkewRecordDB.atm_iv,
-        OptionSkewRecordDB.iv_rank,
         OptionSkewRecordDB.term_slope_30_90,
         OptionSkewRecordDB.put_25d_iv,
         OptionSkewRecordDB.call_25d_iv,
@@ -533,8 +530,11 @@ def get_peer_comparison(
     by_sym: Dict[str, List[Tuple]] = defaultdict(list)
     book = score_book(db)
     for row in q.order_by(OptionSkewRecordDB.valuation_date.asc()).all():
-        by_sym[row[0]].append((*row[:4], book.score(row[1], row[0]), *row[4:6],
-                               row[6] if valid_term(row) else None, *row[7:10]))
+        by_sym[row.symbol].append((*row[:3], finite_or_none(row.raw_put_skew_vol_points),
+                                   book.score(row.valuation_date, row.symbol), finite_or_none(row.atm_iv),
+                                   book.iv_rank(row.valuation_date, row.symbol),
+                                   row.term_slope_30_90 if valid_term(row) else None,
+                                   row.put_25d_iv, row.call_25d_iv, finite_or_none(row.raw_put_skew)))
 
     by_date: Dict[str, Dict[str, Any]] = {}
     latest_cards: List[Dict[str, Any]] = []
@@ -596,7 +596,7 @@ def _backtest_inputs(db, symbol, lookback_days, liquidity_filter, as_of_date=Non
     """Keep the price timeline independent of option quality and the scope of ranking."""
     row = OptionSkewRecordDB
     query = db.query(
-        row.symbol, row.valuation_date, row.underlying_price, row.status, row.iv_rank,
+        row.symbol, row.valuation_date, row.underlying_price, row.status,
         row.atm_iv, row.raw_put_skew_vol_points, row.term_slope_30_90, row.iv_90d, row.term_dte, row.term_expiration,
     ).filter(~row.provider.startswith(MOCK_PROVIDER_PREFIX))
     if symbol and symbol.upper() != "ALL":
@@ -621,24 +621,33 @@ def _backtest_inputs(db, symbol, lookback_days, liquidity_filter, as_of_date=Non
             continue
         sym, px = r.symbol, r.underlying_price
         history = prices[sym]
-        if previous.get(sym) != previous_us_trading_day(day) or not px or px <= 0:
+        prior_day = previous_us_trading_day(day)
+        if previous.get(sym) != prior_day or not px or px <= 0:
             history.clear()
         previous[sym] = day
         if px and px > 0:
             history.append(px)
         if start and day < start:
             continue
+        # Keep the prior regime for a transition on the first visible signal day.
+        # No pre-window mark is exposed as an entry, exit or signal.
+        prev_regime = None
+        if start and not obs_by_sym[sym] and len(history) >= 2 and math.isfinite(history[-2]):
+            prior = prior_day.isoformat()
+            p = book.policy
+            prev_regime = classify_joint_regime(
+                book.score(prior, sym), book.iv_rank(prior, sym), p.low, p.high, p.iv_low, p.iv_high)
         valid = r.status == "valid"
-        iv = r.atm_iv if valid else None
+        iv = finite_or_none(r.atm_iv) if valid else None
         hv = calculate_realized_volatility(history[-21:], window=20, min_returns=15)
         vrp, _ = calculate_vrp(iv, hv)
         obs_by_sym[sym].append(BacktestObs(
             symbol=sym, valuation_date=r.valuation_date, underlying_price=px,
             skew_score=book.score(r.valuation_date, sym) if valid else None,
-            iv_rank=r.iv_rank if valid else None, atm_iv=iv,
-            raw_put_skew_vol_points=r.raw_put_skew_vol_points if valid else None,
+            iv_rank=book.iv_rank(r.valuation_date, sym) if valid else None, atm_iv=iv,
+            raw_put_skew_vol_points=finite_or_none(r.raw_put_skew_vol_points) if valid else None,
             vrp_vol_points=vrp, term_slope_30_90=r.term_slope_30_90 if valid and valid_term(r) else None,
-            signal_valid=valid,
+            signal_valid=valid, prev_regime_key=prev_regime,
         ))
     regimes = None
     if liquidity_filter and liquidity_filter != "all":
@@ -825,6 +834,7 @@ def get_tri_pillar_overview(
     spy_by_date: Dict[str, Dict[str, Optional[float]]] = {}
     spy_prices: List[float] = []
     for d_str, atm_iv, px in spy_rows:
+        atm_iv = finite_or_none(atm_iv)
         if px is not None and px > 0:
             spy_prices.append(float(px))
         hv20 = calculate_realized_volatility(spy_prices[-25:], window=20, min_returns=15)
@@ -957,7 +967,6 @@ def get_dispersion_and_correlation(
         OptionSkewRecordDB.symbol,
         OptionSkewRecordDB.atm_iv,
         OptionSkewRecordDB.raw_put_skew_vol_points,
-        OptionSkewRecordDB.iv_rank,
     ).filter(
         OptionSkewRecordDB.status == "valid",
         OptionSkewRecordDB.symbol.in_(list(settings.tickers)),
@@ -968,11 +977,11 @@ def get_dispersion_and_correlation(
 
     by_date_sym: Dict[str, Dict[str, Dict[str, Optional[float]]]] = defaultdict(dict)
     book = score_book(db)
-    for d_str, sym, atm_iv, raw_sk, ivr in q.order_by(OptionSkewRecordDB.valuation_date.asc()).all():
+    for d_str, sym, atm_iv, raw_sk in q.order_by(OptionSkewRecordDB.valuation_date.asc()).all():
         by_date_sym[d_str][sym] = {
-            "atm_iv": float(atm_iv) if atm_iv is not None else None,
-            "raw_skew": float(raw_sk) if raw_sk is not None else None,
-            "iv_rank": float(ivr) if ivr is not None else None,
+            "atm_iv": finite_or_none(atm_iv),
+            "raw_skew": finite_or_none(raw_sk),
+            "iv_rank": book.iv_rank(d_str, sym),
             "skew_score": book.score(d_str, sym),
         }
 

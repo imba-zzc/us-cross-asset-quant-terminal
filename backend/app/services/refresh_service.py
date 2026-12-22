@@ -11,7 +11,6 @@ from ..db.database import SessionLocal
 from ..db.repository import (
     MOCK_PROVIDER_PREFIX,
     get_latest_valuation_date,
-    get_rolling_52w_bounds,
     pending_eod_symbols,
     upsert_records,
 )
@@ -39,7 +38,6 @@ from ..analytics.volatility_metrics import (
     calculate_normalized_skew,
     extract_iv_smile_points,
 )
-from ..analytics.scoring import calculate_iv_rank
 from ..db.score_projection import score_incoming
 
 logger = logging.getLogger(__name__)
@@ -60,55 +58,8 @@ def apply_universe_scoring(
     if not records:
         return
 
-    symbols = [r.symbol for r in records]
-    db_bounds: Dict[str, Dict[str, float]] = {}
-    if db is not None and not is_mock:
-        db_bounds = get_rolling_52w_bounds(
-            db,
-            symbols=symbols,
-            as_of_date=valuation_date,
-            lookback_days=365,
-            min_samples=settings.MIN_HISTORY_FOR_ROLLING_52W,
-            exclude_mock=True,
-        )
-
     book = score_incoming(None if is_mock else db, records, valuation_date, merge_existing_for_cross_sectional)
-
-    # 2. IV Rank (52-week rolling DB bounds preferred, config baseline fallback)
     for rec in records:
-        rec.range_source = None
-        if rec.status == "valid" and rec.atm_iv is not None:
-            b = db_bounds.get(rec.symbol, {})
-            if "iv_low" in b and "iv_high" in b and b["iv_low"] > 0:
-                low_iv = min(float(b["iv_low"]), rec.atm_iv)
-                high_iv = max(float(b["iv_high"]), rec.atm_iv)
-                if not rec.range_source:
-                    rec.range_source = "db_rolling_52w"
-            else:
-                range_info = settings.iv_ranges.get(rec.symbol)
-                low_iv = float(range_info.get("low", 0.0)) if range_info else 0.0
-                high_iv = float(range_info.get("high", 0.0)) if range_info else 0.0
-                if high_iv <= low_iv or low_iv <= 0:
-                    rec.iv_52w_low = None
-                    rec.iv_52w_high = None
-                    rec.iv_rank = None
-                    rec.iv_classification = "unavailable"
-                    if "insufficient_history_for_iv_rank" not in rec.warnings:
-                        rec.warnings.append("insufficient_history_for_iv_rank")
-                    book.apply(rec)
-                    continue
-                if rec.atm_iv < low_iv:
-                    low_iv = round(rec.atm_iv * 0.95, 4)
-                if rec.atm_iv > high_iv:
-                    high_iv = round(rec.atm_iv * 1.05, 4)
-                if not rec.range_source:
-                    rec.range_source = "config_baseline"
-
-            rec.iv_52w_low = round(low_iv, 4)
-            rec.iv_52w_high = round(high_iv, 4)
-            rec.iv_rank = calculate_iv_rank(rec.atm_iv, low_iv, high_iv)
-        else:
-            rec.iv_rank = None
         book.apply(rec)
 
 

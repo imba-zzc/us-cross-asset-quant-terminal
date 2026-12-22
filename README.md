@@ -91,6 +91,8 @@ A **baseline rank** uses a configured reference range during cold start. A **rol
 
 - **THETADATA FREE EOD · 1-DAY DELAYED** applies to observed option quotes. IV and Delta are local Black–Scholes–Merton estimates using put-call parity for carry. American-style exercise is approximated.
 - Missing or rejected observations display **N/A**. A measured zero remains zero. Review warnings and source coverage before comparing symbols.
+- Legacy ATM chart points may average a call and a put. Portfolio pricing uses the observed chain or independently identifiable single contracts from the same snapshot. If a quote is missing, strict mode permits supported interpolation and otherwise reports N/A. Only non-strict mode can use the low-confidence local BSM ATM proxy.
+- IV Rank uses each ticker's valid local ATM IV observations from D minus 365 calendar days through D, including D once. The default minimum is 60. A configured range can cover shorter histories. Backfills and corrections update affected historical ranks and signals on read. These two options fixes require no new migration, download or rescore. SQLite keeps the latest observation for each date, so a replay cannot reconstruct when earlier versions actually arrived.
 - Backtests enter at the next trading session’s closing mark. Returns exclude costs, slippage and borrowing. Current-constituent index reconstructions can have survivorship bias.
 
 ## Run, inspect or contribute

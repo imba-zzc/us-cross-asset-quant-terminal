@@ -233,3 +233,5 @@ $$\alpha = \frac{T_* - T_1}{T_2 - T_1},\quad w_* = w_1 + (w_2-w_1)\alpha,\quad \
 The common year divisor cancels in the implementation. The two time weights are $1-\alpha$ and $\alpha$. An inversion $w_2 < w_1$ or nonpositive target variance invalidates that metric with `calendar_variance_inversion`. Subtract the resulting call IV from the put IV for raw skew and multiply by 100 for vol points. No target strike, forward, q or tradable quote is inferred. Analyses requiring those inputs use verified actual expiries or remain unavailable.
 
 Each symbol's inclusive 365-day window is partitioned by `term_method`. A mixed window suppresses both historical ranks with `mixed_term_methods`, preserving the existing daily cross-sectional percentile. Constant maturity requires the configured minimum same-method history and cannot use the old single-expiry configured ranges.
+
+A thrown five-year Treasury lookup error leaves the CDS rate and rate-dependent valuations unavailable. Direct spreads do not require that rate. This changes failure handling only.

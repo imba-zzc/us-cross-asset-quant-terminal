@@ -60,14 +60,16 @@ def list_watchlist_groups(db: Session) -> List[Dict[str, Any]]:
         try:
             syms = json.loads(r.symbols_json) if r.symbols_json else []
             if not isinstance(syms, list):
-                syms = []
-        except Exception:
-            syms = []
+                raise ValueError("invalid_watchlist")
+        except (ValueError, TypeError, KeyError, AttributeError) as e:
+            logger.warning("list_watchlist_groups_failed: %s", type(e).__name__)
+            syms = None
         out.append(
             {
                 "id": r.group_id,
                 "name": r.name,
-                "symbols": [str(s).upper() for s in syms if s],
+                "symbols": [str(s).upper() for s in syms if s] if syms is not None else None,
+                **({"warnings": ["unreadable_watchlist"]} if syms is None else {}),
                 "updated_at": r.updated_at.isoformat() if r.updated_at else None,
             }
         )
@@ -646,12 +648,13 @@ class SingleSymbolBackfillManager:
                 self._jobs[sym]["finished_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
                 self._jobs[sym]["message"] = f"Completed {sym} backfill: {saved} valid trading days saved."
         except Exception as e:
-            logger.warning("Targeted backfill for %s failed: %s", sym, e)
+            logger.warning("Targeted backfill for %s failed: %s", sym, type(e).__name__)
             with self._lock:
+                self._jobs[sym]["warnings"] = ["backfill_failed"]
                 self._jobs[sym]["status"] = "error"
-                self._jobs[sym]["error"] = str(e)
+                self._jobs[sym]["error"] = type(e).__name__
                 self._jobs[sym]["finished_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
-                self._jobs[sym]["message"] = f"Backfill error: {e}"
+                self._jobs[sym]["message"] = f"Backfill error: {type(e).__name__}"
         finally:
             db.close()
 
@@ -697,8 +700,9 @@ def fetch_multi_tenor_term_structure(
         spot_obs = provider.get_underlying_eod(sym, target_date)
         rate_obs = provider.get_risk_free_rate(target_date)
         exps = provider.get_expirations(sym, target_date)
-    except Exception:
-        return {**result, "error": "EOD inputs unavailable"}
+    except Exception as e:
+        logger.warning("fetch_multi_tenor_term_structure_failed: %s", type(e).__name__)
+        return {**result, "error": "EOD inputs unavailable", "warnings": ["eod_inputs_failed"]}
     if not spot_obs or not positive(spot_obs.price) or spot_obs.valuation_date != target_date:
         return {**result, "error": "Missing EOD spot"}
     if not rate_obs or rate_obs.source in ("MISSING_RATE", "FALLBACK_RATE") or rate_obs.valuation_date > target_date:
@@ -717,7 +721,9 @@ def fetch_multi_tenor_term_structure(
         for exp, dte in [c for c in order if c[0] not in used][:settings.TERM_MAX_CANDIDATES]:
             try:
                 chain = provider.get_option_chain_eod(sym, exp, target_date)
-            except Exception:
+            except Exception as e:
+                result["warnings"].append(f"{label}:chain_fetch_failed")
+                logger.warning("fetch_multi_tenor_term_structure_failed: %s", type(e).__name__)
                 continue
             quotes = filter_valid_quotes(
                 [o for o in chain if o.underlying == sym and o.valuation_date == target_date

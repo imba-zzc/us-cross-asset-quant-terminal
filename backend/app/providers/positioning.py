@@ -67,7 +67,8 @@ def _safe_int(val: Any) -> Optional[int]:
         return None
     try:
         return int(round(num))
-    except Exception:
+    except (ValueError, TypeError, OverflowError) as e:
+        logger.debug("safe_int_failed: %s", type(e).__name__)
         return None
 
 
@@ -95,8 +96,8 @@ def parse_simplify_cta_xlsx(raw_bytes: bytes, source_url: Optional[str] = None) 
         return None
     try:
         zf = zipfile.ZipFile(io.BytesIO(raw_bytes))
-    except Exception as e:
-        logger.warning("Failed to open Simplify XLSX archive: %s", e)
+    except (OSError, zipfile.BadZipFile, ET.ParseError, KeyError, ValueError) as e:
+        logger.warning("Failed to open Simplify XLSX archive: %s", type(e).__name__)
         return None
 
     ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
@@ -106,8 +107,9 @@ def parse_simplify_cta_xlsx(raw_bytes: bytes, source_url: Optional[str] = None) 
             root_s = ET.fromstring(zf.read("xl/sharedStrings.xml"))
             for si in root_s.findall("m:si", ns):
                 sst.append("".join(t.text or "" for t in si.findall(".//m:t", ns)))
-        except Exception:
-            sst = []
+        except (OSError, zipfile.BadZipFile, ET.ParseError, KeyError, ValueError) as e:
+            logger.warning("parse_simplify_cta_xlsx_failed: %s", type(e).__name__)
+            return None
 
     def _read_sheet(sheet_path: str) -> List[List[str]]:
         if sheet_path not in zf.namelist():
@@ -147,8 +149,9 @@ def parse_simplify_cta_xlsx(raw_bytes: bytes, source_url: Optional[str] = None) 
             rid = sh.attrib.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
             if name and rid and rid in rid_to_target:
                 sheet_map[name.lower()] = rid_to_target[rid]
-    except Exception as e:
-        logger.debug("Workbook rel parse fallback: %s", e)
+    except (OSError, zipfile.BadZipFile, ET.ParseError, KeyError, ValueError) as e:
+        logger.warning("invalid_workbook_relationships: %s", type(e).__name__)
+        return None
 
     tracker_path = sheet_map.get("simplify portfolio tracker", "xl/worksheets/sheet1.xml")
     risk_path = sheet_map.get("cta est. risk profile", "xl/worksheets/sheet3.xml")
@@ -315,7 +318,8 @@ class PositioningDataProvider:
         try:
             if (time.time() - path.stat().st_mtime) <= ttl_sec:
                 return path.read_text(encoding="utf-8", errors="replace")
-        except Exception:
+        except (OSError, UnicodeError) as e:
+            logger.debug("read_cache_text_failed: %s", type(e).__name__)
             return None
         return None
 
@@ -326,7 +330,8 @@ class PositioningDataProvider:
         if path.exists():
             try:
                 return path.read_text(encoding="utf-8", errors="replace")
-            except Exception:
+            except (OSError, UnicodeError) as e:
+                logger.debug("read_stale_cache_text_failed: %s", type(e).__name__)
                 return None
         return None
 
@@ -335,8 +340,8 @@ class PositioningDataProvider:
             return
         try:
             (self.cache_dir / name).write_text(content, encoding="utf-8")
-        except Exception as e:
-            logger.debug("Cache write failed for %s: %s", name, e)
+        except (OSError, UnicodeError) as e:
+            logger.debug("Cache write failed for %s: %s", name, type(e).__name__)
 
     def _read_cache_bytes(self, name: str, ttl_sec: int, force_refresh: bool = False) -> Optional[bytes]:
         if force_refresh or not self.cache_dir:
@@ -347,7 +352,8 @@ class PositioningDataProvider:
         try:
             if (time.time() - path.stat().st_mtime) <= ttl_sec:
                 return path.read_bytes()
-        except Exception:
+        except (OSError, UnicodeError) as e:
+            logger.debug("read_cache_bytes_failed: %s", type(e).__name__)
             return None
         return None
 
@@ -356,8 +362,8 @@ class PositioningDataProvider:
             return
         try:
             (self.cache_dir / name).write_bytes(data)
-        except Exception as e:
-            logger.debug("Binary cache write failed for %s: %s", name, e)
+        except (OSError, UnicodeError) as e:
+            logger.debug("Binary cache write failed for %s: %s", name, type(e).__name__)
 
     # ------------------------------------------------------------------
     # 1. CFTC Official Socrata Public Reporting API
@@ -392,9 +398,9 @@ class PositioningDataProvider:
                         self._write_cache_text(cache_name, raw_json)
                     else:
                         warnings.append(f"CFTC {report_type}/{report_mode} ({dataset_id}) returned 0 rows.")
-                except Exception as e:
-                    logger.warning("CFTC fetch error (%s/%s): %s", report_type, report_mode, e)
-                    warnings.append(f"CFTC {report_type}/{report_mode} ({dataset_id}) fetch failed: {e}")
+                except (httpx.HTTPError, OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError) as e:
+                    logger.warning("CFTC fetch error (%s/%s): %s", report_type, report_mode, type(e).__name__)
+                    warnings.append(f"CFTC {report_type}/{report_mode} ({dataset_id}) fetch failed: {type(e).__name__}")
                     raw_json = self._read_stale_cache_text(cache_name)
                     if raw_json:
                         warnings.append(f"Used cached CFTC {report_type}/{report_mode} snapshot due to network error.")
@@ -404,8 +410,9 @@ class PositioningDataProvider:
 
             try:
                 rows = json.loads(raw_json)
-            except Exception as e:
-                warnings.append(f"CFTC {report_type}/{report_mode} JSON decode error: {e}")
+            except (ValueError, TypeError, KeyError, AttributeError) as e:
+                logger.debug("fetch_cftc_history_failed: %s", type(e).__name__)
+                warnings.append(f"CFTC {report_type}/{report_mode} JSON decode error: {type(e).__name__}")
                 continue
 
             for row in rows:
@@ -622,8 +629,8 @@ class PositioningDataProvider:
                     resp.raise_for_status()
                     raw_text = resp.text
                     self._write_cache_text(cache_name, raw_text)
-            except Exception as e:
-                logger.warning("Yahoo chart fetch failed for %s (%s): %s", internal_symbol, yahoo_symbol, e)
+            except (httpx.HTTPError, OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError) as e:
+                logger.warning("Yahoo chart fetch failed for %s (%s): %s", internal_symbol, yahoo_symbol, type(e).__name__)
                 raw_text = self._read_stale_cache_text(cache_name)
                 if not raw_text:
                     return None
@@ -631,8 +638,8 @@ class PositioningDataProvider:
         try:
             payload = json.loads(raw_text)
             result = payload["chart"]["result"][0]
-        except Exception as e:
-            logger.warning("Yahoo payload parse failed for %s: %s", yahoo_symbol, e)
+        except (ValueError, TypeError, KeyError, AttributeError) as e:
+            logger.warning("Yahoo payload parse failed for %s: %s", yahoo_symbol, type(e).__name__)
             return None
 
         meta = result.get("meta") or {}
@@ -680,7 +687,8 @@ class PositioningDataProvider:
                         bars.append(RawFuturesBar(obs_date=live_date, close=live_price))
                     elif live_date == bars[-1].obs_date:
                         bars[-1].close = live_price
-            except Exception:
+            except (ValueError, TypeError, OSError, OverflowError) as e:
+                logger.debug("fetch_yahoo_history_failed: %s", type(e).__name__)
                 live_ts_utc = None
 
         live_chg: Optional[float] = None
@@ -744,7 +752,8 @@ class PositioningDataProvider:
                     if progress_cb:
                         progress_cb(completed, total, sym)
                 except Exception as e:
-                    warnings.append(f"Yahoo fetch worker error: {e}")
+                    logger.warning("fetch_all_market_histories_failed: %s", type(e).__name__)
+                    warnings.append("yahoo_worker_failed")
 
         return results, warnings
 
@@ -766,7 +775,8 @@ class PositioningDataProvider:
             if meta_txt:
                 try:
                     source_url = json.loads(meta_txt).get("source_url")
-                except Exception:
+                except (ValueError, TypeError, KeyError, AttributeError) as e:
+                    logger.debug("fetch_simplify_cta_book_failed: %s", type(e).__name__)
                     source_url = None
         else:
             try:
@@ -787,9 +797,9 @@ class PositioningDataProvider:
                         raw_bytes = xlsx_resp.content
                         self._write_cache_bytes(cache_bin, raw_bytes)
                         self._write_cache_text(cache_meta, json.dumps({"source_url": source_url}))
-            except Exception as e:
-                logger.warning("Simplify CTA official holdings fetch failed: %s", e)
-                warnings.append(f"Simplify CTA official book fetch failed: {e}")
+            except (httpx.HTTPError, OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError) as e:
+                logger.warning("Simplify CTA official holdings fetch failed: %s", type(e).__name__)
+                warnings.append(f"Simplify CTA official book fetch failed: {type(e).__name__}")
                 # Fallback to stale cache if present
                 if self.cache_dir and (self.cache_dir / cache_bin).exists():
                     try:
@@ -797,14 +807,18 @@ class PositioningDataProvider:
                         meta_txt = self._read_stale_cache_text(cache_meta)
                         if meta_txt:
                             source_url = json.loads(meta_txt).get("source_url")
-                    except Exception:
+                    except (OSError, ValueError, AttributeError) as e:
+                        logger.debug("fetch_simplify_cta_book_failed: %s", type(e).__name__)
                         raw_bytes = None
 
         if not raw_bytes:
             return None, warnings
 
         book = parse_simplify_cta_xlsx(raw_bytes, source_url=source_url)
-        if not book or not book.holdings:
+        if book is None:
+            warnings.append("invalid_cta_workbook")
+            return None, warnings
+        if not book.holdings:
             warnings.append("Simplify CTA EOD workbook parsed with 0 futures holdings.")
             return book, warnings
         return book, warnings

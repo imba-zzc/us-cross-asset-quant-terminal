@@ -358,8 +358,8 @@ class Settings(BaseSettings):
             try:
                 with open(tickers_file, "r", encoding="utf-8") as f:
                     self.tickers = json.load(f)
-            except Exception as e:
-                logger.warning("Failed to parse %s: %s", tickers_file, e)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError) as e:
+                logger.warning("Failed to parse %s: %s", tickers_file, type(e).__name__)
         if not self.tickers:
             self.tickers = [
                 "AAPL", "AMD", "AMZN", "ANET", "APP", "ASML", "ASTS", "AVGO", "BAC", "BRK.B",
@@ -380,8 +380,8 @@ class Settings(BaseSettings):
                 if MAC_DESKTOP and metadata_file.name.endswith(".local.json"):
                     public = json.loads(default_config("ticker_metadata.json").read_text(encoding="utf-8"))
                     self.ticker_metadata = {**public, **self.ticker_metadata}
-            except Exception as e:
-                logger.warning("Failed to parse %s: %s", metadata_file, e)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError) as e:
+                logger.warning("Failed to parse %s: %s", metadata_file, type(e).__name__)
 
         thresholds_file = default_config("thresholds.json")
         local_file = CONFIG_DIR / "thresholds.local.json"
@@ -459,34 +459,34 @@ class Settings(BaseSettings):
                             for k, v in t_data["liquidity"].items()
                             if isinstance(v, dict)
                         }
-            except Exception as e:
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError) as e:
                 if MAC_DESKTOP:
                     raise ValueError("Invalid thresholds configuration") from e
-                logger.warning("Failed to parse %s: %s", thresholds_file, e)
+                logger.warning("Failed to parse %s: %s", thresholds_file, type(e).__name__)
 
         iv_ranges_file = default_config("iv_ranges.json")
         if iv_ranges_file.exists():
             try:
                 with open(iv_ranges_file, "r", encoding="utf-8") as f:
                     self.iv_ranges = json.load(f)
-            except Exception as e:
-                logger.warning("Failed to parse %s: %s", iv_ranges_file, e)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError) as e:
+                logger.warning("Failed to parse %s: %s", iv_ranges_file, type(e).__name__)
 
         skew_ranges_file = default_config("skew_ranges.json")
         if skew_ranges_file.exists():
             try:
                 with open(skew_ranges_file, "r", encoding="utf-8") as f:
                     self.skew_ranges = json.load(f)
-            except Exception as e:
-                logger.warning("Failed to parse %s: %s", skew_ranges_file, e)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError) as e:
+                logger.warning("Failed to parse %s: %s", skew_ranges_file, type(e).__name__)
 
         cds_entities_file = default_config("cds_entities.json")
         if cds_entities_file.exists():
             try:
                 with open(cds_entities_file, "r", encoding="utf-8") as f:
                     self.cds_entities = json.load(f)
-            except Exception as e:
-                logger.warning("Failed to parse %s: %s", cds_entities_file, e)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError) as e:
+                logger.warning("Failed to parse %s: %s", cds_entities_file, type(e).__name__)
 
 
 settings = Settings()

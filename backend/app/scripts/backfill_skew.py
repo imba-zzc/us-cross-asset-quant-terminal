@@ -28,8 +28,8 @@ def update_progress(data: dict):
         data["last_updated_at"] = datetime.datetime.now().isoformat()
         with open(PROGRESS_FILE, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2, ensure_ascii=False)
-    except Exception as e:
-        logger.debug("Failed to write progress file: %s", e)
+    except (OSError, TypeError, ValueError) as e:
+        logger.debug("Failed to write progress file: %s", type(e).__name__)
 
 
 def backfill_single_symbol(
@@ -152,15 +152,18 @@ def backfill_single_symbol(
             if rec.status == "valid":
                 success += 1
                 logger.info(
-                    "-> SUCCESS: %s %s Skew = %.1f vol, ATM IV = %.1f%% (%s)",
-                    symbol, d_str, rec.raw_put_skew_vol_points or 0.0,
-                    (rec.atm_iv or 0.0) * 100, rec.range_source or "n/a"
+                    "-> SUCCESS: %s %s Skew = %s vol, ATM IV = %s (%s)",
+                    symbol, d_str,
+                    f"{rec.raw_put_skew_vol_points:.1f}" if rec.raw_put_skew_vol_points is not None else "N/A",
+                    f"{rec.atm_iv * 100:.1f}%" if rec.atm_iv is not None else "N/A", rec.range_source or "N/A"
                 )
             else:
                 logger.warning("-> UNAVAILABLE: %s %s Status = %s (%s)", symbol, d_str, rec.status, ", ".join(rec.warnings))
 
         except Exception as e:
-            logger.error("Failed date %s for %s: %s", d_str, symbol, e)
+            if progress_state is not None:
+                progress_state.setdefault("warnings", []).append("backfill_date_failed")
+            logger.warning("Failed date %s for %s: %s", d_str, symbol, type(e).__name__)
 
         if progress_state is not None:
             progress_state["current_symbol"] = symbol
@@ -247,9 +250,10 @@ def run_backfill(
         progress_state["status"] = "interrupted"
         update_progress(progress_state)
     except Exception as e:
-        logger.error("Backfill encountered unexpected fatal error: %s", e)
+        logger.warning("Backfill encountered unexpected fatal error: %s", type(e).__name__)
         progress_state["status"] = "error"
-        progress_state["error"] = str(e)
+        progress_state["warnings"] = ["backfill_failed"]
+        progress_state["error"] = type(e).__name__
         update_progress(progress_state)
     finally:
         db.close()

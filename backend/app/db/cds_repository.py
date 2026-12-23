@@ -54,16 +54,18 @@ def db_to_cds_obs(row: CdsSpreadRecordDB, include_sample_trades: bool = True) ->
     if row.warnings:
         try:
             warnings = json.loads(row.warnings)
-        except Exception as e:
-            logger.debug("Could not parse CDS warnings for %s %s: %s", row.symbol, row.trade_date, e)
+        except (ValueError, TypeError, KeyError, AttributeError) as e:
+            warnings = ["unreadable_cds_warnings"]
+            logger.debug("Could not parse CDS warnings for %s %s: %s", row.symbol, row.trade_date, type(e).__name__)
 
     samples: List[CdsSampleTrade] = []
     if include_sample_trades and row.sample_trades_json:
         try:
             raw_list = json.loads(row.sample_trades_json)
             samples = [CdsSampleTrade.model_validate(item) for item in raw_list]
-        except Exception as e:
-            logger.debug("Could not parse CDS sample_trades for %s %s: %s", row.symbol, row.trade_date, e)
+        except (ValueError, TypeError, KeyError, AttributeError) as e:
+            warnings.append("unreadable_cds_trades")
+            logger.debug("Could not parse CDS sample_trades for %s %s: %s", row.symbol, row.trade_date, type(e).__name__)
 
     return CdsDailyObservation(
         **json.loads(row.resolution_json or "{}"),

@@ -15,6 +15,7 @@ from .cds_service import cds_service
 from .dashboard_service import get_dashboard_data
 from .liquidity_service import liquidity_service
 from .workspace_service import evaluate_alert_rules, get_all_watchlisted_symbols
+from http.client import HTTPException
 
 logger = logging.getLogger(__name__)
 
@@ -394,7 +395,8 @@ def send_webhook_notification(
             "status_code": e.code,
             "detail": f"Webhook HTTP error {e.code}",
         }
-    except Exception as e:
+    except (OSError, ValueError, HTTPException) as e:
+        logger.debug("send_webhook_notification_failed: %s", type(e).__name__)
         return {"sent": False, "channel": f"webhook:{fmt}", "detail": f"Webhook delivery error: {type(e).__name__}"}
 
 
@@ -426,9 +428,10 @@ def send_windows_toast(title: str, message: str) -> Dict[str, Any]:
         )
         if proc.returncode == 0:
             return {"sent": True, "channel": "desktop_toast", "detail": "Windows toast dispatched."}
-        return {"sent": False, "channel": "desktop_toast", "detail": proc.stderr.strip()[:200] or "Toast command failed."}
-    except Exception as e:
-        return {"sent": False, "channel": "desktop_toast", "detail": str(e)}
+        return {"sent": False, "channel": "desktop_toast", "detail": "toast_command_failed"}
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        logger.debug("send_windows_toast_failed: %s", type(e).__name__)
+        return {"sent": False, "channel": "desktop_toast", "detail": type(e).__name__}
 
 
 def send_desktop_notification(title: str, message: str, *, interactive=False) -> Dict[str, Any]:
@@ -761,9 +764,10 @@ def generate_grounded_ai_brief(db: Session, lang: str = "zh") -> Dict[str, Any]:
                 "note": None,
                 "valuation_date": brief.get("valuation_date"),
             }
-    except Exception as e:
-        logger.warning("Optional LLM brief call failed, falling back to deterministic brief: %s", e)
+    except (OSError, HTTPException, ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
+        logger.warning("Optional LLM brief call failed, falling back to deterministic brief: %s", type(e).__name__)
         return {
+            "warnings": ["llm_brief_unavailable"],
             "mode": "deterministic_fallback",
             "model": "rule-based-synthesis",
             "llm_configured": True,

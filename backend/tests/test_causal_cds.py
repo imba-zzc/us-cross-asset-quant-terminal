@@ -142,3 +142,18 @@ def test_as_of_correlation_uses_full_iv_precision_and_no_future_prints(db_sessio
     assert before["focus_pair"]["corr_cds_put_iv"] == -1
     save(days[11], 200)
     assert read() == before
+
+
+def test_failed_rate_keeps_only_independent_spreads(monkeypatch, caplog):
+    provider = DtccCdsProvider(load_cds_entity_configs())
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("opaque data source detail")
+
+    monkeypatch.setattr(provider.treasury_provider, "get_rate", fail)
+    assert provider._get_risk_free_rate("2025-04-01") == (None, "treasury_5y_failed")
+    direct, implied = provider.resolve_daily_observations([A, U])
+    assert direct.par_spread_bps == 110 and direct.upfront_pct is None
+    assert direct.risk_free_rate is implied.risk_free_rate is implied.par_spread_bps is None
+    assert implied.status == "unavailable" and "missing_cds_rate" in implied.warnings
+    assert "opaque data source detail" not in caplog.text

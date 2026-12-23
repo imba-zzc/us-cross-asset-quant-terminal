@@ -155,12 +155,13 @@ class LiquidityService:
                     self.progress.status_message = f"真实宏观流动性数据同步完成，共写入 {saved:,} 条观测记录{warn_suffix}。"
                     self.progress.status_message_en = f"Live macro liquidity sync completed: {saved:,} observations saved{warn_suffix_en}."
         except Exception as e:
-            logger.exception("Macro liquidity sync job failed")
+            logger.warning("liquidity_sync_failed: %s", type(e).__name__)
             with self._lock:
                 self.progress.status = "error"
-                self.progress.error = str(e)
-                self.progress.status_message = f"同步异常：{e}"
-                self.progress.status_message_en = f"Sync error: {e}"
+                self.progress.warnings.append("liquidity_sync_failed")
+                self.progress.error = type(e).__name__
+                self.progress.status_message = f"同步异常：{type(e).__name__}"
+                self.progress.status_message_en = f"Sync error: {type(e).__name__}"
                 self.progress.finished_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
         finally:
             db.close()

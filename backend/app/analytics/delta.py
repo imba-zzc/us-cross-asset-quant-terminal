@@ -1,6 +1,9 @@
 from __future__ import annotations
 from typing import Literal, Optional
 from .pricing import bsm_delta
+import logging
+
+logger = logging.getLogger(__name__)
 
 def calculate_delta(
     S: float,
@@ -19,5 +22,6 @@ def calculate_delta(
         return None
     try:
         return bsm_delta(S, K, T, r, q, sigma, option_type)
-    except Exception:
+    except (ArithmeticError, ValueError, TypeError) as e:
+        logger.debug("calculate_delta_failed: %s", type(e).__name__)
         return None

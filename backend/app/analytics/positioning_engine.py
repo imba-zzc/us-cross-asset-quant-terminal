@@ -725,12 +725,7 @@ def build_cftc_contract_card(
     day = max(reports)
     latest = reports[day]
     report_date = day.isoformat()
-    is_stale = False
-    try:
-        age = (datetime.date.today() - datetime.date.fromisoformat(report_date)).days
-        is_stale = age > stale_days
-    except Exception:
-        pass
+    is_stale = (datetime.date.today() - day).days > stale_days
 
     oi = _number(latest, "open_interest")
     f_net = _number(latest, "focus_net")

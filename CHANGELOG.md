@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Classify provider and worker exceptions, suppress vendor text and query strings, and keep failed counts, stale checks and rate-dependent CDS calculations unavailable.
+
 - Add opt-in constant-maturity total variance, audited per-expiry inputs, bilingual details and isolated rank histories. Back up SQLite before the additive schema upgrade.
 
 - Keep failed parity and single-pair dispersion null. Provide an opt-in, idempotent repair for legacy parity failures.

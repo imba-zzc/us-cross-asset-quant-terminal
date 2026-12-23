@@ -14,7 +14,7 @@ from ..models.positioning import (
     CtaHistoryResponse,
     PositioningDashboardResponse,
 )
-from ..services.positioning_service import positioning_service
+from ..services.positioning_service import InvalidHistoryAnchor, positioning_service
 
 router = APIRouter(prefix="/positioning", tags=["CTA & CFTC Leveraged Funds Positioning"])
 
@@ -41,7 +41,10 @@ def get_cta_history(
     report_mode: CftcReportMode = Query("futures_only"),
     db: Session = Depends(get_db),
 ):
-    res = positioning_service.get_cta_history(db, symbol=symbol, lookback_days=lookback_days, report_mode=report_mode)
+    try:
+        res = positioning_service.get_cta_history(db, symbol=symbol, lookback_days=lookback_days, report_mode=report_mode)
+    except InvalidHistoryAnchor:
+        raise HTTPException(status_code=422, detail="invalid_cta_anchor") from None
     if res is None:
         raise HTTPException(status_code=404, detail=f"CTA contract '{symbol}' is not configured.")
     return res
@@ -54,7 +57,10 @@ def get_cftc_history(
     report_mode: CftcReportMode = Query("futures_only"),
     db: Session = Depends(get_db),
 ):
-    res = positioning_service.get_cftc_history(db, symbol=symbol, lookback_days=lookback_days, report_mode=report_mode)
+    try:
+        res = positioning_service.get_cftc_history(db, symbol=symbol, lookback_days=lookback_days, report_mode=report_mode)
+    except InvalidHistoryAnchor:
+        raise HTTPException(status_code=422, detail="invalid_cftc_anchor") from None
     if res is None:
         raise HTTPException(status_code=404, detail=f"CFTC contract '{symbol}' is not configured.")
     return res

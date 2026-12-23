@@ -134,15 +134,17 @@ def db_to_record(row: OptionSkewRecordDB) -> TickerSkewRecord:
     if row.put_contract_details_json:
         try:
             put_details = OptionContractSummary.model_validate_json(row.put_contract_details_json)
-        except Exception as e:
-            logger.debug("Could not parse put_contract_details for %s: %s", row.symbol, e)
+        except (ValueError, TypeError, KeyError, AttributeError) as e:
+            warnings.append("invalid_put_evidence")
+            logger.debug("Could not parse put_contract_details for %s: %s", row.symbol, type(e).__name__)
 
     call_details = None
     if row.call_contract_details_json:
         try:
             call_details = OptionContractSummary.model_validate_json(row.call_contract_details_json)
-        except Exception as e:
-            logger.debug("Could not parse call_contract_details for %s: %s", row.symbol, e)
+        except (ValueError, TypeError, KeyError, AttributeError) as e:
+            warnings.append("invalid_call_evidence")
+            logger.debug("Could not parse call_contract_details for %s: %s", row.symbol, type(e).__name__)
 
     for wing in (put_details, call_details):
         if wing:

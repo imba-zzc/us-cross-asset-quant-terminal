@@ -8,6 +8,9 @@ from sqlalchemy.orm import Session
 
 from .models import MacroLiquidityRecordDB
 from ..models.liquidity import LiquidityRawPoint
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def upsert_liquidity_points(db: Session, points: Sequence[LiquidityRawPoint]) -> int:
@@ -90,8 +93,11 @@ def _row_to_point(row: MacroLiquidityRecordDB) -> LiquidityRawPoint:
             parsed = json.loads(row.meta_json)
             if isinstance(parsed, dict):
                 meta = parsed
-        except Exception:
-            meta = {}
+            else:
+                raise ValueError("invalid_metadata")
+        except (ValueError, TypeError, KeyError, AttributeError) as e:
+            logger.warning("row_to_point_failed: %s", type(e).__name__)
+            meta = {"warnings": ["unreadable_liquidity_metadata"]}
     return LiquidityRawPoint(
         series_id=row.series_id,
         obs_date=row.obs_date,

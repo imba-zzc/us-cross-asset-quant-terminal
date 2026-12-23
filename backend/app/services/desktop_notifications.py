@@ -4,6 +4,9 @@ import os
 import sys
 import threading
 import uuid
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def result(sent, detail):
@@ -79,5 +82,6 @@ def mac_notification(title, message, *, interactive=False):
         return deliver(center, kit, title, message, interactive=interactive)
     except TimeoutError:
         return result(False, "请求超时，请检查通知设置 / Timed out. Check notification settings.")
-    except Exception:
-        return result(False, "系统通知不可用 / System notifications unavailable.")
+    except Exception as e:
+        logger.warning("mac_notification_failed: %s", type(e).__name__)
+        return {**result(False, "系统通知不可用 / System notifications unavailable."), "warnings": ["mac_notification_failed"]}

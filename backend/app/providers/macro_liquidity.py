@@ -141,7 +141,8 @@ class MacroLiquidityProvider:
             age = time.time() - path.stat().st_mtime
             if age <= self.cache_ttl_seconds:
                 return path.read_text(encoding="utf-8", errors="replace")
-        except Exception:
+        except (OSError, UnicodeError) as e:
+            logger.debug("read_cache_failed: %s", type(e).__name__)
             return None
         return None
 
@@ -152,7 +153,8 @@ class MacroLiquidityProvider:
         if path.exists():
             try:
                 return path.read_text(encoding="utf-8", errors="replace")
-            except Exception:
+            except (OSError, UnicodeError) as e:
+                logger.debug("read_stale_cache_failed: %s", type(e).__name__)
                 return None
         return None
 
@@ -161,8 +163,8 @@ class MacroLiquidityProvider:
             return
         try:
             (self.cache_dir / cache_name).write_text(text, encoding="utf-8")
-        except Exception as e:
-            logger.debug("Failed writing liquidity cache %s: %s", cache_name, e)
+        except (OSError, UnicodeError) as e:
+            logger.debug("Failed writing liquidity cache %s: %s", cache_name, type(e).__name__)
 
     def _fetch_text(
         self,
@@ -185,11 +187,12 @@ class MacroLiquidityProvider:
                     if validator is None or validator(text):
                         self._write_cache(cache_name, text)
                         return text, None
-                    last_err = f"Unexpected payload format from {url}"
+                    last_err = "unexpected_payload"
                 else:
-                    last_err = f"HTTP {resp.status_code} from {url}"
-            except Exception as e:
-                last_err = f"{type(e).__name__}: {e}"
+                    last_err = f"HTTP {resp.status_code}"
+            except (httpx.HTTPError, OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError) as e:
+                logger.debug("fetch_text_failed: %s", type(e).__name__)
+                last_err = type(e).__name__
             if attempt == 0:
                 time.sleep(0.6)
 
@@ -321,7 +324,8 @@ class MacroLiquidityProvider:
             return points
         try:
             payload = json.loads(json_text)
-        except Exception:
+        except (ValueError, TypeError, KeyError, AttributeError) as e:
+            logger.debug("parse_nyfed_srf_json_failed: %s", type(e).__name__)
             return points
 
         ops = payload.get("repo", {}).get("operations", [])
@@ -404,7 +408,8 @@ class MacroLiquidityProvider:
             return points
         try:
             payload = json.loads(json_text)
-        except Exception:
+        except (ValueError, TypeError, KeyError, AttributeError) as e:
+            logger.debug("parse_nyfed_pd_json_failed: %s", type(e).__name__)
             return points
 
         rows = payload.get("pd", {}).get("timeseries", [])
@@ -561,7 +566,8 @@ class MacroLiquidityProvider:
             closes = quotes.get("close") or []
             highs = quotes.get("high") or []
             lows = quotes.get("low") or []
-        except Exception:
+        except (ValueError, TypeError, KeyError, AttributeError) as e:
+            logger.debug("parse_yahoo_move_json_failed: %s", type(e).__name__)
             return points
 
         by_date: Dict[str, LiquidityRawPoint] = {}
@@ -573,7 +579,8 @@ class MacroLiquidityProvider:
                 continue
             try:
                 obs_date = datetime.datetime.fromtimestamp(int(ts), tz=datetime.timezone.utc).strftime("%Y-%m-%d")
-            except Exception:
+            except (ValueError, TypeError, OSError, OverflowError) as e:
+                logger.debug("parse_yahoo_move_json_failed: %s", type(e).__name__)
                 continue
             if start_date and obs_date < start_date:
                 continue
@@ -607,7 +614,8 @@ class MacroLiquidityProvider:
         """
         try:
             payload = json.loads(json_text)
-        except Exception:
+        except (ValueError, TypeError, KeyError, AttributeError) as e:
+            logger.debug("parse_nyfed_sofr_dist_json_failed: %s", type(e).__name__)
             return []
         rates = payload.get("refRates") if isinstance(payload, dict) else None
         if not isinstance(rates, list):
@@ -815,8 +823,8 @@ class MacroLiquidityProvider:
                         if err:
                             warnings[label] = err
                     except Exception as e:
-                        logger.warning("Liquidity fetch task '%s' crashed: %s", label, e)
-                        warnings[label] = str(e)
+                        logger.warning("Liquidity fetch task '%s' crashed: %s", label, type(e).__name__)
+                        warnings[label] = "liquidity_fetch_failed"
                     if progress_cb:
                         progress_cb(completed, total, f"Synced {label} ({completed}/{total})")
 

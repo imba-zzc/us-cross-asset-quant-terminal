@@ -680,8 +680,9 @@ class PositioningMetadata(BaseModel):
     cftc_as_of_date: Optional[str] = None
     simplify_as_of_date: Optional[str] = None
     cftc_report_mode: CftcReportMode = "futures_only"
-    is_cftc_stale: bool = False
-    is_cta_stale: bool = False
+    warnings: List[str] = Field(default_factory=list)
+    is_cftc_stale: Optional[bool] = False
+    is_cta_stale: Optional[bool] = False
     model_etf_validation_corr: Optional[float] = None
     model_cftc_validation_corr: Optional[float] = None
 

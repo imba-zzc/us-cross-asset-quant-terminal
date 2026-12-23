@@ -580,7 +580,8 @@ class IndexValuationProvider:
         try:
             if time.time() - path.stat().st_mtime <= ttl_s:
                 return path.read_bytes()
-        except Exception:
+        except (OSError, UnicodeError) as e:
+            logger.debug("read_cache_bytes_failed: %s", type(e).__name__)
             return None
         return None
 
@@ -591,7 +592,8 @@ class IndexValuationProvider:
         if path.exists():
             try:
                 return path.read_bytes()
-            except Exception:
+            except (OSError, UnicodeError) as e:
+                logger.debug("read_stale_cache_bytes_failed: %s", type(e).__name__)
                 return None
         return None
 
@@ -602,8 +604,8 @@ class IndexValuationProvider:
             path = self.cache_dir / rel_path
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-        except Exception as e:
-            logger.debug("Failed writing valuation cache %s: %s", rel_path, e)
+        except (OSError, UnicodeError) as e:
+            logger.debug("Failed writing valuation cache %s: %s", rel_path, type(e).__name__)
 
     def _http_get_cached(
         self,
@@ -631,9 +633,10 @@ class IndexValuationProvider:
                     return resp.content, None
                 if resp.status_code == 429:
                     time.sleep(1.5 * (attempt + 1))
-                last_err = f"HTTP {resp.status_code} from {url}"
-            except Exception as e:
-                last_err = f"{type(e).__name__}: {e}"
+                last_err = f"HTTP {resp.status_code}"
+            except (httpx.HTTPError, OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError) as e:
+                logger.debug("http_get_cached_failed: %s", type(e).__name__)
+                last_err = type(e).__name__
             if attempt == 0:
                 time.sleep(0.5)
 
@@ -671,8 +674,9 @@ class IndexValuationProvider:
                     mapping[t] = cik
                     mapping[_normalize_ticker(t)] = cik
             return mapping, err
-        except Exception as e:
-            return {}, f"SEC company_tickers parse error: {e}"
+        except (ValueError, TypeError, KeyError, AttributeError) as e:
+            logger.debug("fetch_sec_ticker_map_failed: %s", type(e).__name__)
+            return {}, f"SEC company_tickers parse error: {type(e).__name__}"
 
     def fetch_all_index_holdings(
         self,
@@ -748,8 +752,8 @@ class IndexValuationProvider:
         if cached is not None:
             try:
                 return CompanyFundamentals.model_validate_json(cached.decode("utf-8")), None
-            except Exception:
-                pass
+            except (ValueError, TypeError, KeyError, AttributeError) as e:
+                logger.debug("fetch_company_fundamentals_cached_failed: %s", type(e).__name__)
 
         url = SEC_COMPANY_FACTS_URL.format(cik=cik_pad)
         last_err: Optional[str] = None
@@ -764,8 +768,9 @@ class IndexValuationProvider:
                 if resp.status_code == 429:
                     time.sleep(1.5 * (attempt + 1))
                 last_err = f"HTTP {resp.status_code}"
-            except Exception as e:
-                last_err = f"{type(e).__name__}: {e}"
+            except (httpx.HTTPError, OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError) as e:
+                logger.debug("fetch_company_fundamentals_cached_failed: %s", type(e).__name__)
+                last_err = type(e).__name__
             if attempt == 0:
                 time.sleep(0.5)
 
@@ -773,8 +778,8 @@ class IndexValuationProvider:
         if stale is not None:
             try:
                 return CompanyFundamentals.model_validate_json(stale.decode("utf-8")), f"CIK{cik_pad} cached fallback ({last_err})"
-            except Exception:
-                pass
+            except (ValueError, TypeError, KeyError, AttributeError) as e:
+                logger.debug("fetch_company_fundamentals_cached_failed: %s", type(e).__name__)
         return None, f"CIK{cik_pad}: {last_err}"
 
     def fetch_price_history_cached(
@@ -792,8 +797,8 @@ class IndexValuationProvider:
         if cached is not None:
             try:
                 return StockPriceHistory.model_validate_json(cached.decode("utf-8")), None
-            except Exception:
-                pass
+            except (ValueError, TypeError, KeyError, AttributeError) as e:
+                logger.debug("fetch_price_history_cached_failed: %s", type(e).__name__)
 
         yf_sym = ticker.replace(".", "-") if not ticker.startswith("^") and "=" not in ticker else ticker
         url = YAHOO_CHART_URL.format(symbol=yf_sym.replace("^", "%5E"), range_str=range_str, interval=interval)
@@ -813,8 +818,9 @@ class IndexValuationProvider:
                     last_err = "HTTP 429"
                 else:
                     last_err = f"HTTP {resp.status_code}"
-            except Exception as e:
-                last_err = f"{type(e).__name__}: {e}"
+            except (httpx.HTTPError, OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError) as e:
+                logger.debug("fetch_price_history_cached_failed: %s", type(e).__name__)
+                last_err = type(e).__name__
             if attempt == 0:
                 time.sleep(0.4)
 
@@ -822,8 +828,8 @@ class IndexValuationProvider:
         if stale is not None:
             try:
                 return StockPriceHistory.model_validate_json(stale.decode("utf-8")), f"{ticker} cached fallback ({last_err})"
-            except Exception:
-                pass
+            except (ValueError, TypeError, KeyError, AttributeError) as e:
+                logger.debug("fetch_price_history_cached_failed: %s", type(e).__name__)
         return StockPriceHistory(ticker=ticker), f"{ticker}: {last_err}"
 
     def fetch_full_universe_bundle(
@@ -967,7 +973,8 @@ class IndexValuationProvider:
                     try:
                         fut.result()
                     except Exception as exc:
-                        logger.warning("Valuation worker error: %s", exc)
+                        warnings.append("valuation_worker_failed")
+                        logger.warning("Valuation worker error: %s", type(exc).__name__)
 
             if sec_fail_count > 0:
                 warnings.append(f"{sec_fail_count} issuers had unavailable SEC XBRL facts")

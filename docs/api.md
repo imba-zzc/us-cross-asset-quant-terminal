@@ -156,3 +156,7 @@ Keep an independent backup before replay or a source refresh. Legacy aggregate-o
 The additive SQLite upgrade supplies `term_method` (legacy default `single_expiry`) and nullable `term_inputs_json`. The integrity upgrade plan lists `missing_term_columns`. Use `--apply` before startup for a verified backup. Startup adds columns without repricing snapshots. A refresh still replaces the same symbol/date. Preserve a separate database if comparing both runs side by side.
 
 Dashboard and ticker details expose `term_method` and `term_inputs`. Each entry includes expiration, DTE, weight, r, F, q, sample count and dispersion, ATM and wing IVs, raw skew, status, warnings and both bracket summaries with original quotes. The aggregate wing summaries reference the same inputs and use `selection_method=total_variance`. With `constant_maturity_total_variance`, top-level DTE describes the target. Actual pricing inputs reside on each leg. History identifies the method. A mixed-method window returns null historical ranks and `mixed_term_methods`.
+
+### Failure diagnostics
+
+See the [exception audit](exception-audit.md) for the reviewed handlers. Earnings job failures report null scanned and saved counts. Invalid positioning anchors return HTTP 422 for history and null stale flags for unreadable dates. Corrupt watchlist groups carry null symbols and a diagnostic. A failed Treasury lookup during CDS processing leaves rate-dependent estimates unavailable. Independent direct spreads remain usable.

@@ -17,7 +17,8 @@ from ..models.market_data import (
 from .base import MarketDataProvider
 
 # Never relay SDK info/debug logs that can include authentication payloads.
-logging.getLogger("thetadata").setLevel(logging.WARNING)
+logging.getLogger("thetadata").disabled = True
+logging.getLogger("thetadata.client").disabled = True
 
 try:
     from thetadata import ThetaClient
@@ -70,12 +71,21 @@ class ThetaDataMarketDataProvider(MarketDataProvider):
         self.rate_limiter = ThetaDataRateLimiter(requests_per_minute)
         self.rate_fallback_enabled = rate_fallback_enabled
         self.rate_fallback_value = rate_fallback_value
+        self._diagnostics = threading.local()
         self._client = None
         self._init_lock = threading.Lock()
         self._cache_lock = threading.Lock()
         self._expirations_cache: Dict[str, Tuple[float, List[str]]] = {}
         self._stock_cache: Dict[str, Dict[str, StockEODObservation]] = {}
         self._latest_date_cache: Optional[Tuple[float, str]] = None
+
+    def _warn(self, code: str) -> None:
+        self._diagnostics.codes = list(dict.fromkeys([*getattr(self._diagnostics, "codes", []), code]))
+
+    def take_warnings(self) -> list[str]:
+        codes = getattr(self._diagnostics, "codes", [])
+        self._diagnostics.codes = []
+        return codes
 
     def is_configured(self) -> bool:
         has_key = bool(self.api_key and self.api_key.strip())
@@ -99,8 +109,9 @@ class ThetaDataMarketDataProvider(MarketDataProvider):
                     else:
                         self._client = ThetaClient(email=clean_email, password=clean_password, dataframe_type="pandas")
                 except Exception as e:
-                    logger.error("Failed to initialize ThetaClient: %s", type(e).__name__)
-                    raise
+                    logger.warning("Failed to initialize ThetaClient: %s", type(e).__name__)
+                    self._warn("client_init_failed")
+                    raise RuntimeError("client_init_failed") from None
             return self._client
 
     def _execute_with_retry(self, func, *args, max_retries: int = 3, **kwargs) -> Any:
@@ -112,6 +123,8 @@ class ThetaDataMarketDataProvider(MarketDataProvider):
                 client = self._get_client()
                 return func(client, *args, **kwargs)
             except Exception as e:
+                self._warn("eod_request_failed")
+                logger.debug("eod_request_failed: %s", type(e).__name__)
                 # Never propagate vendor exception text to API warnings, logs or SQLite.
                 last_err = RuntimeError("EOD request failed (" + type(e).__name__ + ")")
                 err_str = str(e).lower()
@@ -135,6 +148,7 @@ class ThetaDataMarketDataProvider(MarketDataProvider):
 
     def get_provider_metadata(self) -> ProviderMetadata:
         return ProviderMetadata(
+            warnings=list(getattr(self._diagnostics, "codes", [])),
             name="ThetaData",
             plan="Free",
             feed="EOD",
@@ -187,6 +201,7 @@ class ThetaDataMarketDataProvider(MarketDataProvider):
                         self._latest_date_cache = (time.monotonic(), latest)
                     return latest
         except Exception as e:
+            self._warn("eod_discovery_failed")
             logger.warning("Could not auto-detect latest EOD date from ThetaData: %s", type(e).__name__)
 
         return None
@@ -267,6 +282,7 @@ class ThetaDataMarketDataProvider(MarketDataProvider):
         except NoEODData:
             return {}
         except Exception as e:
+            self._warn("history_preload_failed")
             logger.warning("Could not preload stock history for %s: %s", symbol, type(e).__name__)
 
     def get_underlying_eod(self, symbol: str, valuation_date: str) -> StockEODObservation:
@@ -341,7 +357,10 @@ class ThetaDataMarketDataProvider(MarketDataProvider):
                 right="both"
             )
 
-        df = self._execute_with_retry(_fetch)
+        try:
+            df = self._execute_with_retry(_fetch)
+        except NoEODData:
+            return []
         if df is None or df.empty:
             return []
 
@@ -476,6 +495,7 @@ class ThetaDataMarketDataProvider(MarketDataProvider):
                 if obs is not None:
                     return obs
             except Exception as e:
+                self._warn("treasury_rate_failed")
                 logger.warning("U.S. Treasury rate fetch failed, falling back to ThetaData SOFR: %s", type(e).__name__)
 
         # 2. Secondary fallback: ThetaData SOFR rate
@@ -490,8 +510,10 @@ class ThetaDataMarketDataProvider(MarketDataProvider):
             if df is not None and not df.empty:
                 obs = self._sofr_as_of(df, val_d)
                 if obs is not None:
+                    obs.warnings.extend(self.take_warnings())
                     return obs
         except Exception as e:
+            self._warn("sofr_fetch_failed")
             logger.warning("Could not fetch SOFR from ThetaData: %s", type(e).__name__)
 
         # 3. Tertiary fallback: Static rate if enabled
@@ -499,6 +521,7 @@ class ThetaDataMarketDataProvider(MarketDataProvider):
             return InterestRateObservation(
                 valuation_date=valuation_date,
                 rate=self.rate_fallback_value,
+                warnings=self.take_warnings(),
                 source="FALLBACK_RATE"
             )
 

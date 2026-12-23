@@ -100,7 +100,7 @@ def test_off_switch_demo_unconfigured_and_failing_module(db_session, jobs, monke
         status="error", finished_at=(NOW - dt.timedelta(minutes=1)).isoformat())
     result = open_sync.sync_on_open(db_session)
     assert result["options"]["status"] == "unconfigured"
-    assert result["cds"] == {"status": "error"}
+    assert result["cds"] == {"status": "error", "warnings": ["open_sync_failed"]}
     assert result["liquidity"]["status"] == "cooldown"
     assert result["positioning"]["status"] == result["valuation"]["status"] == "started"
     jobs["liquidity"].trigger_refresh_async.assert_not_called()

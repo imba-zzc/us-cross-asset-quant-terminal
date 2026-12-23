@@ -220,13 +220,14 @@ class ValuationService:
                         f"Live index valuation sync completed: {pts:,} weekly valuation records & {cons:,} constituent snapshots saved."
                     )
         except Exception as e:
-            logger.exception("Index valuation sync job failed")
+            logger.warning("valuation_sync_failed: %s", type(e).__name__)
             with self._lock:
                 self.progress.status = "error"
                 self.progress.phase = "error"
-                self.progress.error = str(e)
-                self.progress.status_message = f"同步异常：{e}"
-                self.progress.status_message_en = f"Sync error: {e}"
+                self.progress.warnings.append("valuation_sync_failed")
+                self.progress.error = type(e).__name__
+                self.progress.status_message = f"同步异常：{type(e).__name__}"
+                self.progress.status_message_en = f"Sync error: {type(e).__name__}"
                 self.progress.finished_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
         finally:
             db.close()

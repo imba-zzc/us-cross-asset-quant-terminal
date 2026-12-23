@@ -247,8 +247,9 @@ export interface PositioningMetadata {
   cftc_as_of_date: string | null;
   simplify_as_of_date: string | null;
   cftc_report_mode: CftcReportMode;
-  is_cftc_stale: boolean;
-  is_cta_stale: boolean;
+  warnings?: string[];
+  is_cftc_stale: boolean | null;
+  is_cta_stale: boolean | null;
   model_etf_validation_corr: number | null;
   model_cftc_validation_corr: number | null;
 }

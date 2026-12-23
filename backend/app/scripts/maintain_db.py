@@ -18,7 +18,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger("maintain_db")
 
 
-def _has_nbbo_mid_violation(details_json: str | None) -> bool:
+def _has_nbbo_mid_violation(details_json: str | None) -> bool | None:
     if not details_json:
         return False
     try:
@@ -31,9 +31,21 @@ def _has_nbbo_mid_violation(details_json: str | None) -> bool:
                 continue
             if mid < bid - 1e-6 or mid > ask + 1e-6 or ask <= 0 or ask < bid:
                 return True
-    except Exception:
-        return False
+    except (ValueError, TypeError, KeyError, AttributeError) as e:
+        logger.warning("unreadable_quote_audit: %s", type(e).__name__)
+        return None
     return False
+
+
+def _audit_warnings(raw):
+    try:
+        warnings = json.loads(raw) if raw else []
+        if not isinstance(warnings, list):
+            raise ValueError("invalid_warnings")
+        return warnings
+    except (ValueError, TypeError) as e:
+        logger.warning("unreadable_snapshot_warnings: %s", type(e).__name__)
+        return ["unreadable_snapshot_warnings"]
 
 
 def run_maintenance(dry_run: bool = False) -> Dict[str, int]:
@@ -43,6 +55,7 @@ def run_maintenance(dry_run: bool = False) -> Dict[str, int]:
     stats = {
         "mock_deleted": 0,
         "holiday_deleted": 0,
+        "unreadable_quote_audit": 0,
         "nbbo_corrupted_flagged": 0,
         "rescored_rows": 0,
     }
@@ -92,9 +105,11 @@ def run_maintenance(dry_run: bool = False) -> Dict[str, int]:
             .all()
         )
         for row in valid_rows:
-            if _has_nbbo_mid_violation(row.put_contract_details_json) or _has_nbbo_mid_violation(
-                row.call_contract_details_json
-            ):
+            checks = [_has_nbbo_mid_violation(raw) for raw in (
+                row.put_contract_details_json, row.call_contract_details_json)]
+            if None in checks:
+                stats["unreadable_quote_audit"] += 1
+            if True in checks:
                 stats["nbbo_corrupted_flagged"] += 1
                 logger.info(
                     "Flagging NBBO-violating historical row: %s %s (old skew=%s)",
@@ -111,10 +126,7 @@ def run_maintenance(dry_run: bool = False) -> Dict[str, int]:
                     row.classification = "unavailable"
                     row.iv_rank = None
                     row.iv_classification = "unavailable"
-                    try:
-                        warns = json.loads(row.warnings) if row.warnings else []
-                    except Exception:
-                        warns = []
+                    warns = _audit_warnings(row.warnings)
                     if "audit_invalid_quote_mid_outside_nbbo" not in warns:
                         warns.append("audit_invalid_quote_mid_outside_nbbo")
                     row.warnings = json.dumps(warns)

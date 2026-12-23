@@ -11,6 +11,9 @@ from ..analytics.option_selection import (
     select_25delta_iv,
 )
 from ..analytics.skew import calculate_raw_put_skew
+import logging
+
+logger = logging.getLogger(__name__)
 
 def test_symbol(symbol: str = "NVDA"):
     provider = ThetaDataMarketDataProvider(
@@ -39,8 +42,9 @@ def test_symbol(symbol: str = "NVDA"):
         print("Plan: Free")
         print(f"Latest EOD: {val_date}")
     except Exception as e:
+        logger.warning("eod_probe_failed: %s", type(e).__name__)
         print("ThetaData authentication: FAILED")
-        print(f"Error: {type(e).__name__}")
+        print(f"eod_probe_failed: {type(e).__name__}")
         return
 
     print(f"\nProcessing {symbol}...")
@@ -48,7 +52,8 @@ def test_symbol(symbol: str = "NVDA"):
         underlying = provider.get_underlying_eod(symbol, val_date)
         print(f"Underlying: {symbol} @ ${underlying.price:.2f} ({underlying.price_source})")
     except Exception as e:
-        print(f"Underlying: FAILED ({type(e).__name__})")
+        logger.warning("eod_probe_failed: %s", type(e).__name__)
+        print(f"Underlying: FAILED (eod_probe_failed, {type(e).__name__})")
         return
 
     try:
@@ -59,7 +64,8 @@ def test_symbol(symbol: str = "NVDA"):
         rate = rate_obs.rate
         print(f"Risk-Free Rate: {rate * 100:.2f}% ({rate_obs.source})")
     except Exception as e:
-        print(f"Risk-Free Rate: FAILED ({type(e).__name__})")
+        logger.warning("eod_probe_failed: %s", type(e).__name__)
+        print(f"Risk-Free Rate: FAILED (eod_probe_failed, {type(e).__name__})")
         return
 
     try:
@@ -72,14 +78,16 @@ def test_symbol(symbol: str = "NVDA"):
             return
         print(f"Expiration: {exp} (DTE: {dte})")
     except Exception as e:
-        print(f"Expiration: FAILED ({type(e).__name__})")
+        logger.warning("eod_probe_failed: %s", type(e).__name__)
+        print(f"Expiration: FAILED (eod_probe_failed, {type(e).__name__})")
         return
 
     try:
         chain = provider.get_option_chain_eod(symbol, exp, val_date)
         print(f"Raw Chain Quotes: {len(chain)} contracts")
     except Exception as e:
-        print(f"Option Chain: FAILED ({type(e).__name__})")
+        logger.warning("eod_probe_failed: %s", type(e).__name__)
+        print(f"Option Chain: FAILED (eod_probe_failed, {type(e).__name__})")
         return
 
     valid_quotes = filter_valid_quotes(

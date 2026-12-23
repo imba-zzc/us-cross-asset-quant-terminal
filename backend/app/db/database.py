@@ -3,6 +3,8 @@ import logging
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker, declarative_base
 from ..config import VALUATION_METHOD_VERSION, settings
+import sqlite3
+from sqlalchemy.exc import SQLAlchemyError
 
 logger = logging.getLogger(__name__)
 
@@ -23,8 +25,8 @@ if is_sqlite:
             cursor.execute("PRAGMA synchronous=NORMAL")
             cursor.execute("PRAGMA busy_timeout=15000")
             cursor.execute("PRAGMA foreign_keys=ON")
-        except Exception as e:
-            logger.debug("SQLite PRAGMA setup skipped: %s", e)
+        except sqlite3.Error as e:
+            logger.debug("SQLite PRAGMA setup skipped: %s", type(e).__name__)
         finally:
             cursor.close()
 
@@ -91,6 +93,6 @@ def init_db(target_engine=None):
                         conn.execute(text(f"ALTER TABLE option_skew_records ADD COLUMN {col_name} {col_type}"))
 
                 conn.commit()
-        except Exception as e:
-            logger.error("SQLite schema migration failed: %s", type(e).__name__)
+        except SQLAlchemyError as e:
+            logger.warning("SQLite schema migration failed: %s", type(e).__name__)
             raise

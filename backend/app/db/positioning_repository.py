@@ -11,6 +11,9 @@ from .models import (
     CtaPositioningRecordDB,
     CtaReferenceSnapshotDB,
 )
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def upsert_cftc_records(db: Session, rows: Sequence[Dict[str, Any]]) -> int:
@@ -176,7 +179,8 @@ def get_latest_cta_reference_snapshot(
         return None
     try:
         payload = json.loads(row.payload_json)
-    except Exception:
+    except (ValueError, TypeError, KeyError, AttributeError) as e:
+        logger.debug("get_latest_cta_reference_snapshot_failed: %s", type(e).__name__)
         payload = None
     return {
         "as_of_date": row.as_of_date,

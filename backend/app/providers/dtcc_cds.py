@@ -25,6 +25,7 @@ from ..analytics.cds_pricing import (
 from ..analytics.market_calendar import us_eastern_today
 from ..models.cds import CdsDailyObservation, CdsEntityConfig, CdsSampleTrade
 from .treasury import TreasuryRateProvider, get_treasury_provider
+from http.client import HTTPException
 
 logger = logging.getLogger(__name__)
 
@@ -116,8 +117,8 @@ class DtccCdsProvider:
                     # Stale negative sentinel on a recent date: retry network
                 elif len(raw) > 22:
                     return raw
-            except Exception:
-                pass
+            except OSError as e:
+                logger.debug("download_zip_failed: %s", type(e).__name__)
 
         headers = {
             "User-Agent": f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) QuantCDSMonitor/{__version__}",
@@ -130,8 +131,8 @@ class DtccCdsProvider:
                 if cache_path and len(data) > 22:
                     try:
                         cache_path.write_bytes(data)
-                    except Exception:
-                        pass
+                    except OSError as e:
+                        logger.debug("download_zip_failed: %s", type(e).__name__)
                 return data
         except urllib.error.HTTPError as e:
             # Only cache HTTP 404 (confirmed absent archive) for dates safely past long holiday weekends (>7d).
@@ -139,20 +140,20 @@ class DtccCdsProvider:
             if e.code == 404 and cache_path and allow_negative_cache and not is_recent:
                 try:
                     cache_path.write_bytes(b"MISSING")
-                except Exception:
-                    pass
-            logger.debug("DTCC HTTP %s for %s", e.code, url)
+                except OSError as e:
+                    logger.debug("download_zip_failed: %s", type(e).__name__)
+            logger.debug("DTCC HTTP %s", e.code)
             return None
-        except Exception as e:
-            logger.warning("Failed fetching DTCC feed %s: %s", url, e)
+        except (OSError, ValueError, HTTPException) as e:
+            logger.warning("dtcc_fetch_failed: %s", type(e).__name__)
             # Fall back to cached copy if recent re-fetch failed
             if cache_path and cache_path.exists():
                 try:
                     raw = cache_path.read_bytes()
                     if raw != b"MISSING" and len(raw) > 22:
                         return raw
-                except Exception:
-                    pass
+                except OSError as e:
+                    logger.debug("download_zip_failed: %s", type(e).__name__)
             return None
 
     def _iter_csv_rows_from_zip(self, zip_bytes: bytes) -> Iterator[Dict[str, str]]:
@@ -165,8 +166,8 @@ class DtccCdsProvider:
                     reader = csv.DictReader(io.TextIOWrapper(f, encoding="utf-8-sig", errors="replace"))
                     for row in reader:
                         yield row
-        except Exception as e:
-            logger.warning("Failed parsing DTCC ZIP payload: %s", e)
+        except (OSError, zipfile.BadZipFile, csv.Error, ValueError, KeyError, RuntimeError) as e:
+            logger.warning("Failed parsing DTCC ZIP payload: %s", type(e).__name__)
             return
 
     def _match_entity(
@@ -195,13 +196,14 @@ class DtccCdsProvider:
         except ValueError:
             return None
 
-    def _get_risk_free_rate(self, trade_date_str: str) -> Tuple[float, str]:
+    def _get_risk_free_rate(self, trade_date_str: str) -> Tuple[Optional[float], str]:
         try:
             obs = self.treasury_provider.get_rate(trade_date_str, tenor="5Y")
             if obs and obs.valuation_date <= trade_date_str and math.isfinite(obs.rate):
                 return obs.rate, obs.source
         except Exception as e:
-            logger.debug("Treasury 5Y lookup failed for %s: %s", trade_date_str, e)
+            logger.debug("Treasury 5Y lookup failed for %s: %s", trade_date_str, type(e).__name__)
+            return None, "treasury_5y_failed"
         return self.fallback_rf_rate, "FALLBACK_5Y"
 
     def parse_sec_rows(
@@ -468,9 +470,9 @@ class DtccCdsProvider:
             by_symbol_date[tr.symbol][tr.trade_date].append(tr)
 
         # Cache risk-free rate per date
-        rf_cache: Dict[str, Tuple[float, str]] = dict(saved_rates or {})
+        rf_cache: Dict[str, Tuple[Optional[float], str]] = dict(saved_rates or {})
 
-        def get_rf(dt: datetime.date) -> Tuple[float, str]:
+        def get_rf(dt: datetime.date) -> Tuple[Optional[float], str]:
             ds = dt.isoformat()
             if ds not in rf_cache:
                 rf_cache[ds] = self._get_risk_free_rate(ds)
@@ -545,6 +547,8 @@ class DtccCdsProvider:
                 sample_prints: List[CdsSampleTrade] = []
                 warnings: List[str] = []
 
+                if r_val is None:
+                    warnings.append("missing_cds_rate")
                 if tenor_label != "5Y":
                     warnings.append(f"fallback_tenor_{tenor_label}_no_5y_prints")
 
@@ -560,7 +564,7 @@ class DtccCdsProvider:
                         sp_bps = tr.direct_spread_dec * 10000.0
                         method = "direct_spread"
                         direct_cnt += 1
-                    elif tr.clean_upfront_from_quote is not None:
+                    elif r_val is not None and tr.clean_upfront_from_quote is not None:
                         cu_key = (tr.maturity_date, tr.coupon_dec, tr.clean_upfront_from_quote, "cu")
                         if cu_key not in inv_cache:
                             inv_cache[cu_key] = clean_upfront_to_par_spread(
@@ -577,7 +581,7 @@ class DtccCdsProvider:
                             clean_uf_pct = tr.clean_upfront_from_quote * 100.0
                             method = "isda_clean_upfront"
                             ufro_cnt += 1
-                    elif tr.ufro_abs_ratio is not None:
+                    elif r_val is not None and tr.ufro_abs_ratio is not None:
                         ratio_r = tr.ufro_abs_ratio
                         k_pos = (tr.maturity_date, tr.coupon_dec, ratio_r, "pos")
                         k_neg = (tr.maturity_date, tr.coupon_dec, ratio_r, "neg")
@@ -680,15 +684,17 @@ class DtccCdsProvider:
                 rep_coupon = round(statistics.median(t.coupon_dec * 10000.0 for t in active_trades), 1)
 
                 # Compute exact ISDA clean upfront once on the daily median par spread
-                _, cu_med, _ = par_spread_to_upfront(
-                    final_spread / 10000.0,
-                    rep_coupon / 10000.0,
-                    dt,
-                    rep_mat,
-                    r=r_val,
-                    recovery=self.recovery_rate,
-                )
-                med_upfront = round(cu_med * 100.0, 3)
+                med_upfront = None
+                if r_val is not None:
+                    _, cu_med, _ = par_spread_to_upfront(
+                        final_spread / 10000.0,
+                        rep_coupon / 10000.0,
+                        dt,
+                        rep_mat,
+                        r=r_val,
+                        recovery=self.recovery_rate,
+                    )
+                    med_upfront = round(cu_med * 100.0, 3)
 
                 if direct_cnt > 0 and ufro_cnt > 0:
                     pricing_method = "direct_and_isda_implied"
@@ -708,7 +714,7 @@ class DtccCdsProvider:
                         b_sp: Optional[float] = None
                         if bt.direct_spread_dec is not None:
                             b_sp = bt.direct_spread_dec * 10000.0
-                        elif bt.clean_upfront_from_quote is not None:
+                        elif r_val is not None and bt.clean_upfront_from_quote is not None:
                             b_dec = clean_upfront_to_par_spread(
                                 bt.clean_upfront_from_quote,
                                 bt.coupon_dec,
@@ -719,7 +725,7 @@ class DtccCdsProvider:
                             )
                             if b_dec is not None:
                                 b_sp = b_dec * 10000.0
-                        elif bt.ufro_abs_ratio is not None:
+                        elif r_val is not None and bt.ufro_abs_ratio is not None:
                             sp_p = dirty_upfront_to_par_spread(
                                 +bt.ufro_abs_ratio,
                                 bt.coupon_dec,

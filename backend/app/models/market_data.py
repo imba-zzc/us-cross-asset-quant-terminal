@@ -35,8 +35,10 @@ class InterestRateObservation(BaseModel):
     valuation_date: str  # YYYY-MM-DD
     rate: Optional[float]  # None for MISSING_RATE, e.g. 0.052 for 5.2%
     source: str = "SOFR"
+    warnings: list[str] = Field(default_factory=list)
 
 class ProviderMetadata(BaseModel):
+    warnings: list[str] = Field(default_factory=list)
     name: str = "ThetaData"
     plan: str = "Free"
     feed: str = "EOD"

@@ -65,6 +65,10 @@ def apply_universe_scoring(
         book.apply(rec)
 
 
+class PublicationUnavailable(RuntimeError):
+    """A failed discovery leaves the current snapshot untouched."""
+
+
 class RefreshProgress:
     def __init__(self):
         self.status: str = "idle"  # "idle" | "running" | "completed" | "error"
@@ -76,6 +80,7 @@ class RefreshProgress:
         self.status_message: str = "Idle"
         self.started_at: Optional[str] = None
         self.finished_at: Optional[str] = None
+        self.warnings: List[str] = []
         self.error: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
@@ -89,6 +94,7 @@ class RefreshProgress:
             "status_message": self.status_message,
             "started_at": self.started_at,
             "finished_at": self.finished_at,
+            "warnings": list(self.warnings),
             "error": self.error,
         }
 
@@ -119,7 +125,7 @@ class RefreshService:
             return target_date, records
 
         rate_obs = provider.get_risk_free_rate(target_date) or InterestRateObservation(
-            valuation_date=target_date, rate=0.038, source="US_TREASURY_1M (MOCK)"
+            valuation_date=target_date, rate=None, source="MISSING_RATE"
         )
         records = [self.process_symbol(provider, sym, target_date, rate_obs) for sym in settings.tickers]
         apply_universe_scoring(None, records, target_date, is_mock=True)
@@ -169,11 +175,13 @@ class RefreshService:
             else:
                 self.run_refresh_sync(db, provider, valuation_date, persist=True)
         except Exception as e:
-            logger.exception("Error in refresh thread: %s", e)
+            logger.warning("Error in refresh thread: %s", type(e).__name__)
             with self._lock:
                 self.progress.status = "error"
-                self.progress.error = str(e)
-                self.progress.status_message = f"Refresh failed: {e}"
+                self.progress.warnings.append("refresh_failed")
+                self.progress.error = ("Could not verify EOD publication. Cached data retained."
+                                       if isinstance(e, PublicationUnavailable) else type(e).__name__)
+                self.progress.status_message = f"Refresh failed: {type(e).__name__}"
                 self.progress.finished_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
         finally:
             db.close()
@@ -186,7 +194,7 @@ class RefreshService:
             self.progress.status_message = "Checking the latest published EOD session..."
         published = provider.get_confirmed_latest_date()
         if not published:
-            raise RuntimeError("Could not verify the latest EOD publication. Cached data retained.")
+            raise PublicationUnavailable("eod_discovery_failed")
         latest = get_latest_valuation_date(db)
         symbols = [] if latest and latest > published else pending_eod_symbols(db, published, settings.tickers)
         if not symbols:
@@ -242,6 +250,9 @@ class RefreshService:
                     source="MISSING_RATE",
                 )
 
+        if hasattr(provider, "take_warnings"):
+            rate_obs.warnings.extend(provider.take_warnings())
+
         max_workers = max(1, min(settings.MAX_CONCURRENT_REQUESTS, 4))
         results_by_symbol: Dict[str, TickerSkewRecord] = {}
 
@@ -256,13 +267,13 @@ class RefreshService:
                     try:
                         rec = fut.result()
                     except Exception as e:
-                        logger.warning("Unexpected error processing %s: %s", sym, e)
+                        logger.warning("Unexpected error processing %s: %s", sym, type(e).__name__)
                         rec = TickerSkewRecord(
                             symbol=sym,
                             valuation_date=valuation_date,
                             provider=provider.get_provider_metadata().name,
                             status="processing_error",
-                            warnings=[f"unexpected_error: {e}"],
+                            warnings=[f"unexpected_error: {type(e).__name__}"],
                         )
                     results_by_symbol[sym] = rec
                     with self._lock:
@@ -366,7 +377,10 @@ class RefreshService:
                         chain = chain_cache[cand_exp]
                     else:
                         chain = provider.get_option_chain_eod(symbol, cand_exp, valuation_date)
-                except Exception:
+                except Exception as e:
+                    if diagnostics is not None:
+                        diagnostics.append(f"term:{cand_exp}:chain_fetch_failed")
+                    logger.warning("compute_term_iv90_failed: %s", type(e).__name__)
                     continue
                 if not chain:
                     continue
@@ -417,10 +431,21 @@ class RefreshService:
                 if atm_iv_90 is not None:
                     return float(atm_iv_90), cand_exp, cand_dte
         except Exception as e:
-            logger.debug("90D term structure skipped for %s on %s: %s", symbol, valuation_date, e)
+            if diagnostics is not None:
+                diagnostics.append("term_computation_failed")
+            logger.debug("90D term structure skipped for %s on %s: %s", symbol, valuation_date, type(e).__name__)
         return None, None, None
 
     def process_symbol(
+        self, provider: MarketDataProvider, symbol: str, valuation_date: str,
+        rate_obs: InterestRateObservation, fetch_term_structure: Optional[bool] = None,
+    ) -> TickerSkewRecord:
+        record = self._process_symbol(provider, symbol, valuation_date, rate_obs, fetch_term_structure)
+        if hasattr(provider, "take_warnings"):
+            record.warnings.extend(provider.take_warnings())
+        return record
+
+    def _process_symbol(
         self,
         provider: MarketDataProvider,
         symbol: str,
@@ -438,7 +463,7 @@ class RefreshService:
             provider=prov_meta.name,
             sector=meta.get("sector"),
             status="valid",
-            warnings=[],
+            warnings=list(getattr(rate_obs, "warnings", [])),
         )
 
         if settings.CONSTANT_MATURITY_ENABLED:
@@ -461,6 +486,7 @@ class RefreshService:
             if underlying.price_source == "close_fallback":
                 record.warnings.append("underlying_close_fallback")
         except Exception as e:
+            logger.warning("process_symbol_failed: %s", type(e).__name__)
             record.status = "missing_underlying"
             record.warnings.append(f"underlying_fetch_failed: {type(e).__name__}")
             return record
@@ -475,6 +501,7 @@ class RefreshService:
         try:
             expirations = provider.get_expirations(symbol, valuation_date)
         except Exception as e:
+            logger.warning("process_symbol_failed: %s", type(e).__name__)
             record.status = "no_option_data"
             if settings.CONSTANT_MATURITY_ENABLED:
                 record.warnings.append("constant_maturity_unavailable")
@@ -558,10 +585,9 @@ class RefreshService:
                     dte = cand_dte
                     break
             except Exception as e:
+                logger.warning("single_expiry_failed: %s", type(e).__name__)
+                record.warnings.append("chain_candidate_failed")
                 last_chain_err = e
-                err_str = str(e).lower()
-                if "not found" in err_str or "no data found" in err_str:
-                    continue
                 break
 
         if not chain or not exp or not dte:

@@ -15,6 +15,10 @@ export async function fetchWatchlistGroups(): Promise<WatchlistGroup[]> {
   const res = await fetch(`${BASE_URL}/api/watchlists`, { cache: 'no-store' });
   if (!res.ok) throw new Error(`Failed to fetch watchlists: ${res.status}`);
   const data = await res.json();
+  // Let the caller use its offline copy without migrating over corrupt server state.
+  if (data.groups?.some((group: WatchlistGroup) => !Array.isArray(group.symbols))) {
+    throw new Error('unreadable_watchlist');
+  }
   return data.groups || [];
 }
 
@@ -167,7 +171,7 @@ export interface EarningsRefreshStatus {
   status: 'idle' | 'running' | 'completed' | 'error';
   started_at?: string;
   finished_at?: string;
-  synced_earnings_count?: number;
+  synced_earnings_count?: number | null;
   warnings?: string[];
 }
 
@@ -178,8 +182,8 @@ export async function fetchEarningsRefreshStatus(): Promise<EarningsRefreshStatu
 }
 
 export async function syncUpcomingEarningsApi(daysAhead: number = 45): Promise<{
-  synced_earnings_count: number;
-  days_scanned: number;
+  synced_earnings_count: number | null;
+  days_scanned: number | null;
   warnings: string[];
 }> {
   const res = await fetch(`${BASE_URL}/api/calendar/sync-earnings?days_ahead=${daysAhead}`, {

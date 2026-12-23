@@ -21,6 +21,8 @@ from ..providers.factory import get_market_data_provider
 from ..services.option_repair import repair_window
 from ..services.option_health import get_option_health
 
+logger = logging.getLogger(__name__)
+
 
 @contextmanager
 def single_writer():
@@ -68,7 +70,7 @@ def main():
     mode.add_argument("--audit", action="store_true", help="Inspect current database coverage and integrity offline")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
-    logging.disable(logging.CRITICAL)
+    # Preserve warning diagnostics and the caller’s logging configuration.
     if args.audit:
         print(json.dumps(audit()))
         return
@@ -155,7 +157,9 @@ def run_plan(parser, args):
                     entry["counts"] = future.result()
                     totals.update(entry["counts"])
                 except Exception as exc:
+                    logger.warning("run_plan_failed: %s", type(exc).__name__)
                     failures += 1
+                    entry["warnings"] = ["repair_window_failed"]
                     entry["error"] = type(exc).__name__
                 with journal.open("a", encoding="utf-8") as f:
                     f.write(json.dumps(entry) + "\n")
@@ -171,9 +175,10 @@ def run_plan(parser, args):
                 counts=dict(totals), coverage=results))
             if results.get("quick_check", "ok") != "ok":
                 failures += 1
-        except Exception:
+        except Exception as e:
+            logger.warning("run_plan_failed: %s", type(e).__name__)
             report("verification_failed")
-            raise
+            raise RuntimeError("verification_failed") from None
         report("finished_with_errors" if failures else "finished")
     print(json.dumps(dict(windows=completed, errors=failures, **totals)))
     if failures:

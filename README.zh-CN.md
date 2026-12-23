@@ -127,3 +127,5 @@ IV Rank 按标的使用从 D 往前 365 个自然日至 D 的有效本地 ATM IV
 `CONSTANT_MATURITY_ENABLED=true` 开启 ATM 和两侧 25Δ 本地 BSM IV 的总方差插值，默认关闭。`CONSTANT_MATURITY_TARGET_DTE` 默认沿用 `TARGET_DTE`（30），前后端共用 `MIN_DTE` 至 `MAX_DTE`（21–45）。缺端不回退，混合历史停算 IV Rank 和 Skew Rank。参见[方法](docs/methodology.md#optional-constant-maturity-at-fixed-delta)与[升级](docs/api.md#constant-maturity-upgrade)。
 
 60 个标的、每分钟 25 次请求，每个标的按现货、到期日列表、两条近端链估算，冷刷新约 240 次、9.6 分钟。加上 90D 链约 300 次、12 分钟。相比单近端链多约 60 次、2.4 分钟。精确命中或到期日重叠时复用链，日历、利率、缓存、重试和网络延迟另计。
+
+5 年期国债查询抛错时，依赖该利率的 CDS 估值为 N/A。参见[异常诊断](docs/api.md#failure-diagnostics)。

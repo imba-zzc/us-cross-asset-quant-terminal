@@ -51,7 +51,7 @@ export const CalendarPanel: React.FC = () => {
       const res = await syncUpcomingEarningsApi(45);
       setRefreshStatus({
         ...res,
-        status: res.days_scanned === 0 ? 'error' : 'completed',
+        status: res.days_scanned == null || res.days_scanned === 0 ? 'error' : 'completed',
       });
     } catch {
       setRefreshStatus({ status: 'error' });
@@ -157,7 +157,7 @@ export const CalendarPanel: React.FC = () => {
           </button>
         </form>
 
-        {refreshStatus.status === 'completed' && (
+        {refreshStatus.status === 'completed' && refreshStatus.synced_earnings_count != null && (
           <div className="text-xs text-emerald-600 dark:text-emerald-400">
             {t(`已更新 ${refreshStatus.synced_earnings_count} 条财报日程。`,
               `Updated ${refreshStatus.synced_earnings_count} earnings dates.`)}

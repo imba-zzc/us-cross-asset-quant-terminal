@@ -31,6 +31,10 @@ from ..db.repository import (
 )
 from ..models.dashboard import DashboardResponse, DashboardSummary, TickerSkewRecord
 from ..providers.factory import get_market_data_provider
+from sqlalchemy.exc import SQLAlchemyError
+import logging
+
+logger = logging.getLogger(__name__)
 
 # Reverse alias: Options symbol -> CDS entity symbol
 OPTIONS_TO_CDS_ALIAS: Dict[str, str] = {
@@ -164,16 +168,16 @@ def _enrich_records_from_history(
             for co in cds_obs:
                 if co.status == "valid" and co.confidence != "low" and co.par_spread_bps is not None:
                     cds_by_sym[co.symbol].append((co.trade_date, float(co.par_spread_bps)))
-    except Exception:
-        pass
+    except SQLAlchemyError as e:
+        logger.debug("enrich_records_from_history_failed: %s", type(e).__name__)
 
     # Batch load upcoming earnings dates strictly from persisted calendar_events (zero fabrication)
     earnings_map: Dict[str, Tuple[str, int]] = {}
     if include_calendar:
         try:
             earnings_map = get_upcoming_earnings_map(db, symbols, as_of_date=target_date, max_days_ahead=90)
-        except Exception:
-            pass
+        except SQLAlchemyError as e:
+            logger.debug("enrich_records_from_history_failed: %s", type(e).__name__)
 
     for rec in records:
         series = hist_by_sym.get(rec.symbol, [])

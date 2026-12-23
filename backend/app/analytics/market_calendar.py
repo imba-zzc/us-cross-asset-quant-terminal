@@ -1,13 +1,24 @@
 from __future__ import annotations
 import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from functools import lru_cache
 from typing import Optional, Set
+import logging
 
-try:
-    from zoneinfo import ZoneInfo
-    US_EASTERN = ZoneInfo("America/New_York")
-except Exception:
-    US_EASTERN = datetime.timezone(datetime.timedelta(hours=-5))
+logger = logging.getLogger(__name__)
+
+
+def _eastern_zone():
+    try:
+        return ZoneInfo("America/New_York")
+    except ZoneInfoNotFoundError as e:
+        logger.warning("eastern_zone_unavailable: %s", type(e).__name__)
+        return None
+
+
+US_EASTERN = _eastern_zone()
+if US_EASTERN is None:
+    raise RuntimeError("eastern_zone_unavailable")
 
 
 def us_eastern_now() -> datetime.datetime:

@@ -11,6 +11,7 @@ from typing import Dict, Optional, Tuple, Any
 
 from .. import __version__
 from ..models.market_data import InterestRateObservation
+from http.client import HTTPException
 
 logger = logging.getLogger(__name__)
 
@@ -44,8 +45,8 @@ class TreasuryRateProvider:
                 content = response.read().decode("utf-8-sig", errors="replace")
                 if content and "Date" in content:
                     return content
-        except Exception as e:
-            logger.warning("Failed to fetch U.S. Treasury CSV for year %d from %s: %s", year, url, e)
+        except (OSError, ValueError, HTTPException) as e:
+            logger.warning("Failed to fetch U.S. Treasury CSV for year %d: %s", year, type(e).__name__)
 
         # Fallback to local disk cache if available
         if self.cache_dir:
@@ -54,8 +55,8 @@ class TreasuryRateProvider:
                 try:
                     logger.info("Falling back to local disk cache: %s", cache_file)
                     return cache_file.read_text(encoding="utf-8")
-                except Exception as e:
-                    logger.warning("Failed to read disk cache %s: %s", cache_file, e)
+                except (OSError, UnicodeError) as e:
+                    logger.warning("Failed to read disk cache %s: %s", cache_file, type(e).__name__)
 
         return None
 
@@ -138,8 +139,8 @@ class TreasuryRateProvider:
             if self.cache_dir:
                 try:
                     (self.cache_dir / f"treasury_{year}.csv").write_text(csv_text, encoding="utf-8")
-                except Exception:
-                    pass
+                except (OSError, UnicodeError) as e:
+                    logger.debug("get_year_data_failed: %s", type(e).__name__)
 
             data = self._parse_csv(csv_text)
             self._memory_cache[year] = (now, data)

@@ -247,7 +247,8 @@ def sync_upcoming_earnings(
                             )
                         )
                     saved += 1
-            except Exception as e:
+            except (httpx.HTTPError, OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError) as e:
+                logger.debug("sync_upcoming_earnings_failed: %s", type(e).__name__)
                 errors.append(f"{d_str}: {type(e).__name__}")
                 if len(errors) >= 5:
                     break
@@ -301,8 +302,9 @@ class EarningsRefreshService:
             result = sync_upcoming_earnings(db, days_ahead=days_ahead)
         except Exception as exc:
             logger.warning("Earnings sync failed (%s)", type(exc).__name__)
-            result = {"synced_earnings_count": 0, "days_scanned": 0, "warnings": [type(exc).__name__]}
-        failed = result["days_scanned"] == 0
+            result = {"synced_earnings_count": None, "days_scanned": None,
+                      "warnings": ["earnings_sync_failed", type(exc).__name__]}
+        failed = result["days_scanned"] in (None, 0)
         with self._lock:
             self._progress.update(
                 **result, status="error" if failed else "completed",

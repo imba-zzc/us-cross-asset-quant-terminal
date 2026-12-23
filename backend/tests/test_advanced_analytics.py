@@ -129,7 +129,10 @@ def test_dtcc_multi_tenor_curve_and_inversion():
         default_regime="above_coupon",
         match_patterns=["oracle corporation"],
     )
-    provider = DtccCdsProvider(entities=[ent], cache_dir=None, fallback_rf_rate=0.042)
+    from unittest.mock import Mock
+    treasury = Mock()
+    treasury.get_rate.return_value = None
+    provider = DtccCdsProvider(entities=[ent], cache_dir=None, treasury_provider=treasury, fallback_rf_rate=0.042)
     td = datetime.date(2026, 6, 15)
     rows = [
         {

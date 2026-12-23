@@ -74,9 +74,14 @@ def _lookup_prior_price(
         gap = (datetime.date.fromisoformat(target_date) - datetime.date.fromisoformat(cand_date)).days
         if 0 <= gap <= max_lag_days:
             return prices_by_date[cand_date]
-    except Exception:
+    except (ValueError, TypeError, OverflowError) as e:
+        logger.debug("lookup_prior_price_failed: %s", type(e).__name__)
         return None
     return None
+
+
+class InvalidHistoryAnchor(ValueError):
+    """The requested window cannot be determined from a corrupt snapshot date."""
 
 
 class PositioningService:
@@ -153,14 +158,15 @@ class PositioningService:
                     update_state=True,
                 )
             except Exception as exc:
-                logger.exception("Background positioning sync failed: %s", exc)
+                logger.warning("Background positioning sync failed: %s", type(exc).__name__)
                 with self._lock:
                     self._state["status"] = "error"
                     self._state["phase"] = "error"
-                    self._state["error"] = str(exc)
+                    self._state["warnings"] = ["positioning_sync_failed"]
+                    self._state["error"] = type(exc).__name__
                     self._state["finished_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
-                    self._state["status_message"] = f"同步失败：{exc}"
-                    self._state["status_message_en"] = f"Sync failed: {exc}"
+                    self._state["status_message"] = f"同步失败：{type(exc).__name__}"
+                    self._state["status_message_en"] = f"Sync failed: {type(exc).__name__}"
             finally:
                 db.close()
 
@@ -461,8 +467,8 @@ class PositioningService:
                         gap = (datetime.date.fromisoformat(r.obs_date) - datetime.date.fromisoformat(cftc_dates[idx])).days
                         if 0 <= gap <= 14 and cftc_vals[idx] is not None:
                             cftc_overlay = round(cftc_vals[idx], 2)
-                    except Exception:
-                        pass
+                    except (ValueError, TypeError, OverflowError) as e:
+                        logger.debug("build_cta_history_points_failed: %s", type(e).__name__)
             pts.append(
                 CtaHistoryPoint(
                     obs_date=r.obs_date,
@@ -520,13 +526,15 @@ class PositioningService:
         cta_map = get_cta_series_map(db)
         cftc_map = get_cftc_series_map(db, report_mode=report_mode)
 
+        diagnostics = []
         anchor_date = cta_as_of or cftc_as_of
         cutoff_date: Optional[str] = None
         if lookback_days > 0 and anchor_date:
             try:
                 cutoff_date = (datetime.date.fromisoformat(anchor_date) - datetime.timedelta(days=lookback_days)).isoformat()
-            except Exception:
-                cutoff_date = None
+            except (ValueError, TypeError, OverflowError) as e:
+                logger.warning("invalid_history_anchor: %s", type(e).__name__)
+                diagnostics.append("invalid_history_anchor")
 
         # Build CTA contract cards & composite card
         cta_comp_rows = cta_map.get("US_EQ_COMP", [])
@@ -568,14 +576,18 @@ class PositioningService:
                 cutoff_date=cutoff_date,
             )
 
+        if "invalid_history_anchor" in diagnostics:
+            cta_default_history, cftc_default_history, eq_agg_sliced = {}, {}, []
+
         # Load Simplify CTA live book & Benchmark CTA ETFs
         simp_snap = get_latest_cta_reference_snapshot(db, "simplify_cta_book")
         simplify_book: Optional[SimplifyCtaBook] = None
         if simp_snap and simp_snap.get("payload"):
             try:
                 simplify_book = SimplifyCtaBook(**simp_snap["payload"])
-            except Exception as e:
-                logger.warning("Failed to deserialize Simplify CTA snapshot: %s", e)
+            except (ValueError, TypeError, KeyError, AttributeError) as e:
+                diagnostics.append("invalid_cta_snapshot")
+                logger.warning("Failed to deserialize Simplify CTA snapshot: %s", type(e).__name__)
 
         etf_snap = get_latest_cta_reference_snapshot(db, "cta_benchmark_etfs")
         benchmark_etfs = build_benchmark_etf_cards(
@@ -603,14 +615,18 @@ class PositioningService:
         if cftc_as_of:
             try:
                 is_cftc_stale = (today - datetime.date.fromisoformat(cftc_as_of)).days > settings.POSITIONING_CFTC_STALE_DAYS
-            except Exception:
-                pass
+            except (ValueError, TypeError, OverflowError) as e:
+                logger.warning("invalid_cftc_date: %s", type(e).__name__)
+                is_cftc_stale = None
+                diagnostics.append("invalid_cftc_date")
         is_cta_stale = False
         if cta_as_of:
             try:
                 is_cta_stale = (today - datetime.date.fromisoformat(cta_as_of)).days > settings.POSITIONING_CTA_STALE_DAYS
-            except Exception:
-                pass
+            except (ValueError, TypeError, OverflowError) as e:
+                logger.warning("invalid_cta_date: %s", type(e).__name__)
+                is_cta_stale = None
+                diagnostics.append("invalid_cta_date")
 
         diagnosis = build_executive_diagnosis(cta_comp_card, cta_cards, cftc_cards, eq_agg_full)
         asset_classes = build_asset_class_summaries(cta_cards, cftc_cards, eq_agg_full[-1] if eq_agg_full else None)
@@ -622,6 +638,7 @@ class PositioningService:
             empty_msg_en = "Local database has no CTA or CFTC positioning records yet. Click 'Sync Live Data' to pull official CFTC reports and live futures data."
 
         metadata = PositioningMetadata(
+            warnings=diagnostics,
             cta_as_of_date=cta_as_of,
             cta_live_timestamp=cta_comp_card.quote_timestamp,
             cftc_as_of_date=cftc_as_of,
@@ -669,8 +686,9 @@ class PositioningService:
         if lookback_days > 0 and cta_rows:
             try:
                 cutoff = (datetime.date.fromisoformat(cta_rows[-1].obs_date) - datetime.timedelta(days=lookback_days)).isoformat()
-            except Exception:
-                cutoff = None
+            except (ValueError, TypeError, OverflowError) as e:
+                logger.warning("invalid_cta_anchor: %s", type(e).__name__)
+                raise InvalidHistoryAnchor from None
 
         card = build_cta_contract_card(sym, cta_rows, cftc_rows=cftc_rows)
         pts = self._build_cta_history_points(cta_rows, cftc_rows, cutoff_date=cutoff)
@@ -692,8 +710,9 @@ class PositioningService:
         if lookback_days > 0 and cftc_rows:
             try:
                 cutoff = (datetime.date.fromisoformat(cftc_rows[-1].report_date) - datetime.timedelta(days=lookback_days)).isoformat()
-            except Exception:
-                cutoff = None
+            except (ValueError, TypeError, OverflowError) as e:
+                logger.warning("invalid_cftc_anchor: %s", type(e).__name__)
+                raise InvalidHistoryAnchor from None
         card = build_cftc_contract_card(
             spec,
             cftc_rows,

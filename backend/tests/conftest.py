@@ -8,6 +8,16 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+# No external DNS or outgoing network, including background provider threads.
+def _offline(event, args):
+    if event in ("socket.connect", "socket.getaddrinfo"):
+        address = args[1] if event == "socket.connect" else (args[0],)
+        if isinstance(address, tuple) and address[0] not in ("127.0.0.1", "::1", "localhost", None):
+            raise AssertionError("External network disabled during offline tests")
+
+
+sys.addaudithook(_offline)
+
 # Ensure backend root is in sys.path
 backend_dir = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(backend_dir))

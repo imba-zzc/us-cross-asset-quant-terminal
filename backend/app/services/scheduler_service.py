@@ -23,6 +23,7 @@ class AutoSyncScheduler:
         self._thread: Optional[threading.Thread] = None
         self._last_run_date: Optional[str] = None
         self._last_run_at: Optional[str] = None
+        self._warnings: set[str] = set()
         self._lock = threading.Lock()
 
     def start(self) -> None:
@@ -69,7 +70,9 @@ class AutoSyncScheduler:
 
                 self._run_daily_jobs(today_str)
             except Exception as e:
-                logger.warning("Auto-sync scheduler tick error: %s", e)
+                with self._lock:
+                    self._warnings.add("scheduler_tick_failed")
+                logger.warning("Auto-sync scheduler tick error: %s", type(e).__name__)
 
     def _run_daily_jobs(self, today_str: str) -> None:
         from .refresh_service import refresh_service
@@ -113,7 +116,9 @@ class AutoSyncScheduler:
                     res = dispatch_post_sync_notifications(db, force=False)
                     logger.info("Post-sync notifications dispatched: %s", res.get("deliveries"))
                 except Exception as exc:
-                    logger.warning("Post-sync notification error: %s", exc)
+                    with self._lock:
+                        self._warnings.add("notification_failed")
+                    logger.warning("Post-sync notification error: %s", type(exc).__name__)
                 finally:
                     db.close()
 
@@ -122,6 +127,7 @@ class AutoSyncScheduler:
     def get_status(self) -> Dict[str, Any]:
         with self._lock:
             return {
+                "warnings": sorted(self._warnings),
                 "enabled": settings.AUTO_SYNC_ENABLED,
                 "on_open": settings.AUTO_SYNC_ON_OPEN,
                 "schedule_et": f"{settings.AUTO_SYNC_HOUR_ET:02d}:{settings.AUTO_SYNC_MINUTE_ET:02d} ET",

@@ -37,6 +37,7 @@ from ..models.cds import (
     CdsSparkPoint,
 )
 from ..providers.dtcc_cds import DtccCdsProvider
+from sqlalchemy.exc import SQLAlchemyError
 
 logger = logging.getLogger(__name__)
 
@@ -58,8 +59,8 @@ def load_cds_entity_configs() -> List[CdsEntityConfig]:
     for raw in settings.cds_entities:
         try:
             entities.append(CdsEntityConfig.model_validate(raw))
-        except Exception as e:
-            logger.warning("Invalid CDS entity config entry %s: %s", raw, e)
+        except (ValueError, TypeError, KeyError, AttributeError) as e:
+            logger.warning("invalid_cds_entity: %s", type(e).__name__)
     return entities
 
 
@@ -77,6 +78,7 @@ def build_dtcc_provider(entities: Optional[List[CdsEntityConfig]] = None) -> Dtc
 
 class CdsRefreshProgress:
     def __init__(self) -> None:
+        self.warnings: List[str] = []
         self.status: str = "idle"  # idle | running | completed | error
         self.completed_days: int = 0
         self.total_days: int = 0
@@ -89,6 +91,7 @@ class CdsRefreshProgress:
 
     def to_dict(self) -> Dict[str, Any]:
         return {
+            "warnings": list(self.warnings),
             "status": self.status,
             "completed_days": self.completed_days,
             "total_days": self.total_days,
@@ -118,6 +121,7 @@ class CdsService:
             self.progress.status = "running"
             self.progress.started_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
             self.progress.finished_at = None
+            self.progress.warnings.clear()
             self.progress.error = None
             self.progress.completed_days = 0
             self.progress.total_days = 0
@@ -141,11 +145,12 @@ class CdsService:
         try:
             self.run_refresh_sync(db, lookback_days=lookback_days, force_recompute=force_recompute)
         except Exception as e:
-            logger.exception("Error during CDS DTCC refresh: %s", e)
+            logger.warning("Error during CDS DTCC refresh: %s", type(e).__name__)
             with self._lock:
                 self.progress.status = "error"
-                self.progress.error = str(e)
-                self.progress.status_message = f"DTCC CDS sync failed: {e}"
+                self.progress.warnings.append("cds_refresh_failed")
+                self.progress.error = type(e).__name__
+                self.progress.status_message = f"DTCC CDS sync failed: {type(e).__name__}"
                 self.progress.finished_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
         finally:
             db.close()
@@ -202,7 +207,8 @@ class CdsService:
                     day_trades = fut.result()
                     all_raw_trades.extend(day_trades)
                 except Exception as e:
-                    logger.warning("Failed processing DTCC date %s: %s", dt, e)
+                    self.progress.warnings.append("dtcc_date_failed")
+                    logger.warning("Failed processing DTCC date %s: %s", dt, type(e).__name__)
                 finally:
                     with self._lock:
                         self.progress.completed_days += 1
@@ -400,7 +406,7 @@ class CdsService:
         merton_fair: Optional[float] = None
         merton_resid: Optional[float] = None
         merton_lev: Optional[float] = None
-        if opt_rec and opt_rec.atm_iv and opt_rec.atm_iv > 0 and spreads:
+        if opt_rec and opt_rec.atm_iv and opt_rec.atm_iv > 0 and spreads and latest.risk_free_rate is not None:
             med_cds = statistics.median(spreads)
             # Use 52W mid-range IV if available as reference vol anchor, else current ATM IV
             ref_iv = (
@@ -408,7 +414,7 @@ class CdsService:
                 if (opt_rec.iv_52w_low and opt_rec.iv_52w_high and opt_rec.iv_52w_low > 0)
                 else opt_rec.atm_iv
             )
-            rf_val = latest.risk_free_rate or settings.CDS_FALLBACK_RISK_FREE_RATE
+            rf_val = latest.risk_free_rate
             rec_rate = latest.recovery_rate or settings.CDS_RECOVERY_RATE
             merton_lev = calibrate_merton_leverage(med_cds, ref_iv, risk_free_rate=rf_val, recovery=rec_rate)
             if merton_lev is not None:
@@ -504,8 +510,8 @@ class CdsService:
                 for rec in get_records_for_date(db, latest_opt_date, exclude_mock=True):
                     if rec.status == "valid":
                         options_map[rec.symbol.upper()] = rec
-        except Exception as e:
-            logger.debug("Cross-asset options lookup skipped on CDS dashboard: %s", e)
+        except SQLAlchemyError as e:
+            logger.debug("Cross-asset options lookup skipped on CDS dashboard: %s", type(e).__name__)
 
         overviews = [
             self._build_entity_overview(
@@ -637,8 +643,8 @@ class CdsService:
                     if rec.symbol.upper() == opt_sym and rec.status == "valid":
                         options_map[opt_sym] = rec
                         break
-        except Exception:
-            pass
+        except SQLAlchemyError as e:
+            logger.debug("get_entity_history_failed: %s", type(e).__name__)
 
         overview = self._build_entity_overview(
             ent,

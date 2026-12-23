@@ -110,5 +110,5 @@ def sync_on_open(db: Session) -> dict[str, dict[str, Any]]:
             except Exception as exc:
                 db.rollback()
                 logger.warning("Could not start %s on open (%s)", name, type(exc).__name__)
-                result[name] = {"status": "error"}
+                result[name] = {"status": "error", "warnings": ["open_sync_failed"]}
     return result

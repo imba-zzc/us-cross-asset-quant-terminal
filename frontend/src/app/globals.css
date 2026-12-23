@@ -90,3 +90,14 @@ body {
   box-shadow: 0 0 15px rgba(14, 165, 233, 0.15);
   transform: translateY(-2px);
 }
+
+/* The compact Mac window must leave room to scroll past the dashboard controls. */
+@media (max-width: 1150px), (max-height: 760px) {
+  html[data-uqt="macos"] body {
+    overflow-x: auto;
+  }
+  html[data-uqt="macos"] header.sticky {
+    position: relative;
+    top: auto;
+  }
+}

@@ -49,6 +49,10 @@ const CDS_QUICK_ENTITIES = [
 export const CommandPalette: React.FC = () => {
   const router = useRouter();
   const { isZh, locale, t } = useLanguage();
+  const [shortcut, setShortcut] = useState('Ctrl+K');
+  useEffect(() => {
+    if (document.documentElement.dataset.uqt === 'macos') setShortcut('⌘K');
+  }, []);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [tickers, setTickers] = useState<string[]>([]);
@@ -57,6 +61,7 @@ export const CommandPalette: React.FC = () => {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setOpen((prev) => !prev);
@@ -237,12 +242,12 @@ export const CommandPalette: React.FC = () => {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        title={t('全局快捷命令面板 (Ctrl+K)', 'Global Command Palette (Ctrl+K)')}
+        title={t('全局快捷命令面板', 'Global Command Palette') + ' (' + shortcut + ')'}
         className="fixed bottom-4 right-4 z-40 px-3 py-2 rounded-full bg-slate-900/90 dark:bg-sky-950/90 text-slate-100 border border-sky-500/50 shadow-lg hover:bg-sky-700 transition-all font-mono text-xs flex items-center gap-2 backdrop-blur"
       >
         <Search className="w-3.5 h-3.5 text-sky-400" />
         <span className="hidden sm:inline">{t('快捷跳转', 'Jump')}</span>
-        <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-sky-300 border border-slate-700">Ctrl+K</kbd>
+        <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-sky-300 border border-slate-700">{shortcut}</kbd>
       </button>
     );
   }
@@ -278,6 +283,7 @@ export const CommandPalette: React.FC = () => {
               setActiveIdx(0);
             }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
               if (e.key === 'ArrowDown') {
                 e.preventDefault();
                 setActiveIdx((i) => Math.min(filtered.length - 1, i + 1));

@@ -77,6 +77,7 @@ export const SkewGauge: React.FC<SkewGaugeProps> = ({
       role="button"
       tabIndex={0}
       aria-label={`${record.symbol} ${scoreLabel} ${isUnavailable ? 'N/A' : Math.round(score!)}`}
+      data-uqt-symbol={record.symbol}
       onClick={() => onClick(record)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {

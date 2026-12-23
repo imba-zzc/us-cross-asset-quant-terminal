@@ -66,6 +66,9 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const setTheme = useCallback((next: Theme) => {
     setThemeState(next);
     applyThemeToDom(next);
+    if (document.documentElement.dataset.uqt === 'macos') {
+      window.dispatchEvent(new CustomEvent('uqt-preference', { detail: { theme: next } }));
+    }
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, next);
     } catch {

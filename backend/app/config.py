@@ -13,6 +13,9 @@ from . import __version__
 logger = logging.getLogger(__name__)
 
 
+MAC_DESKTOP = sys.platform == "darwin" and os.environ.get("UQT_MAC_DESKTOP") == "1"
+
+
 def _resolve_runtime_paths() -> Tuple[Path, Path, Path, Path, Optional[Path]]:
     """
     Resolve (root_dir, bundle_dir, config_dir, data_dir, frontend_dist_dir) cleanly
@@ -44,7 +47,7 @@ def _resolve_runtime_paths() -> Tuple[Path, Path, Path, Path, Optional[Path]]:
     else:
         root_dir = exe_dir
 
-    if (root_dir / "config").is_dir():
+    if MAC_DESKTOP or (root_dir / "config").is_dir():
         config_dir = root_dir / "config"
     elif (exe_dir / "config").is_dir():
         config_dir = exe_dir / "config"
@@ -59,11 +62,14 @@ def _resolve_runtime_paths() -> Tuple[Path, Path, Path, Path, Optional[Path]]:
     candidates: List[Path] = []
     if override_frontend:
         candidates.append(Path(override_frontend).resolve())
-    candidates.extend([
-        bundle_dir / "frontend_dist",
-        exe_dir / "frontend_dist",
-        root_dir / "frontend" / "out",
-    ])
+    if MAC_DESKTOP:
+        candidates.append(bundle_dir / "frontend_dist" if is_frozen else bundle_dir / "frontend" / "out")
+    else:
+        candidates.extend([
+            bundle_dir / "frontend_dist",
+            exe_dir / "frontend_dist",
+            root_dir / "frontend" / "out",
+        ])
     for cand in candidates:
         if (cand / "index.html").is_file():
             frontend_dist_dir = cand
@@ -75,12 +81,19 @@ def _resolve_runtime_paths() -> Tuple[Path, Path, Path, Path, Optional[Path]]:
 ROOT_DIR, BUNDLE_DIR, CONFIG_DIR, DATA_DIR, FRONTEND_DIST_DIR = _resolve_runtime_paths()
 
 
+CACHE_DIR = Path(os.environ["UQT_CACHE_DIR"]) if MAC_DESKTOP else DATA_DIR
+
+
+def default_config(name: str) -> Path:
+    return (BUNDLE_DIR / "config" if MAC_DESKTOP else CONFIG_DIR) / name
+
+
 VALUATION_METHOD_VERSION = "filings-v2.1"
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=(str(ROOT_DIR / ".env"), str(ROOT_DIR / "backend" / ".env")),
+        env_file=str(ROOT_DIR / ".env") if MAC_DESKTOP else (str(ROOT_DIR / ".env"), str(ROOT_DIR / "backend" / ".env")),
         env_file_encoding="utf-8",
         hide_input_in_errors=True,
         extra="ignore"
@@ -204,7 +217,7 @@ class Settings(BaseSettings):
     AUTO_SYNC_HOUR_ET: int = Field(default=9)
     AUTO_SYNC_MINUTE_ET: int = Field(default=30)
 
-    # Post-Sync Notifications (Webhook + Windows Native Desktop Toast)
+    # Post-Sync Notifications (Webhook + native desktop notifications)
     NOTIFICATION_WEBHOOK_URL: Optional[str] = Field(default=None)
     NOTIFICATION_WEBHOOK_FORMAT: str = Field(default="auto")  # auto | discord | slack | feishu | dingtalk | generic
     NOTIFICATION_DESKTOP_ENABLED: bool = Field(default=False)
@@ -219,7 +232,7 @@ class Settings(BaseSettings):
     CDS_TARGET_TENOR_MIN_YEARS: float = Field(default=3.75)
     CDS_TARGET_TENOR_MAX_YEARS: float = Field(default=5.75)
     CDS_FALLBACK_RISK_FREE_RATE: float = Field(default=0.041)
-    CDS_CACHE_DIR: str = Field(default=str(DATA_DIR / "dtcc_cache"))
+    CDS_CACHE_DIR: str = Field(default=str(CACHE_DIR / "dtcc_cache"))
     CDS_FETCH_MAX_WORKERS: int = Field(default=8)
     BREADTH_WINDOW_DAYS: int = Field(365, ge=1)
     BREADTH_MIN_HISTORY: int = Field(60, ge=2)
@@ -245,7 +258,7 @@ class Settings(BaseSettings):
 
     # Macro Market Liquidity Monitor settings (FRED / NY Fed / OFR / Fed Board / MOVE)
     LIQUIDITY_DEFAULT_LOOKBACK_DAYS: int = Field(default=365)
-    LIQUIDITY_CACHE_DIR: str = Field(default=str(DATA_DIR / "liquidity_cache"))
+    LIQUIDITY_CACHE_DIR: str = Field(default=str(CACHE_DIR / "liquidity_cache"))
     LIQUIDITY_CACHE_TTL_HOURS: int = Field(default=6)
     LIQUIDITY_HTTP_TIMEOUT_SECONDS: int = Field(default=25)
     LIQUIDITY_STALE_DAILY_DAYS: int = Field(default=7)
@@ -253,7 +266,7 @@ class Settings(BaseSettings):
     LIQUIDITY_STALE_MONTHLY_DAYS: int = Field(default=45)
 
     # US Major Index Valuation Monitor settings (NDX / SPX / DJI via SEC EDGAR XBRL + Official ETF Holdings + Yahoo Prices)
-    VALUATION_CACHE_DIR: str = Field(default=str(DATA_DIR / "valuation_cache"))
+    VALUATION_CACHE_DIR: str = Field(default=str(CACHE_DIR / "valuation_cache"))
     VALUATION_SEC_CACHE_TTL_HOURS: int = Field(default=168)  # 7 days (10-Q/10-K filings are quarterly)
     VALUATION_PRICE_CACHE_TTL_HOURS: int = Field(default=12)
     VALUATION_HOLDINGS_CACHE_TTL_HOURS: int = Field(default=24)
@@ -268,7 +281,7 @@ class Settings(BaseSettings):
     VALUATION_SHARE_CONFIRM_FACTOR: float = Field(default=2.0, gt=1.0)
 
     # Market Positioning Monitor settings (CFTC Official TFF/Disagg + Live Futures Systematic CTA + Simplify CTA Book)
-    POSITIONING_CACHE_DIR: str = Field(default=str(DATA_DIR / "positioning_cache"))
+    POSITIONING_CACHE_DIR: str = Field(default=str(CACHE_DIR / "positioning_cache"))
     POSITIONING_CFTC_CACHE_TTL_HOURS: int = Field(default=6)
     POSITIONING_CTA_CACHE_TTL_MINUTES: int = Field(default=10)
     POSITIONING_SIMPLIFY_CACHE_TTL_HOURS: int = Field(default=6)
@@ -333,7 +346,7 @@ class Settings(BaseSettings):
 
         tickers_file = CONFIG_DIR / "tickers.local.json"
         if not tickers_file.exists():
-            tickers_file = CONFIG_DIR / "tickers.json"
+            tickers_file = default_config("tickers.json")
         if tickers_file.exists():
             try:
                 with open(tickers_file, "r", encoding="utf-8") as f:
@@ -352,15 +365,18 @@ class Settings(BaseSettings):
 
         metadata_file = CONFIG_DIR / "ticker_metadata.local.json"
         if not metadata_file.exists():
-            metadata_file = CONFIG_DIR / "ticker_metadata.json"
+            metadata_file = default_config("ticker_metadata.json")
         if metadata_file.exists():
             try:
                 with open(metadata_file, "r", encoding="utf-8") as f:
                     self.ticker_metadata = json.load(f)
+                if MAC_DESKTOP and metadata_file.name.endswith(".local.json"):
+                    public = json.loads(default_config("ticker_metadata.json").read_text(encoding="utf-8"))
+                    self.ticker_metadata = {**public, **self.ticker_metadata}
             except Exception as e:
                 logger.warning("Failed to parse %s: %s", metadata_file, e)
 
-        thresholds_file = CONFIG_DIR / "thresholds.json"
+        thresholds_file = default_config("thresholds.json")
         local_file = CONFIG_DIR / "thresholds.local.json"
         if thresholds_file.exists() or local_file.exists():
             try:
@@ -372,7 +388,11 @@ class Settings(BaseSettings):
                             if isinstance(values, dict):
                                 t_data.setdefault(section, {}).update(values)
                     except (ValueError, OSError, AttributeError):
+                        if MAC_DESKTOP:
+                            raise
                         logger.warning("Local settings unreadable. Using project defaults.")
+                # Apply bundled defaults even when the Mac user's override directory is empty.
+                if MAC_DESKTOP or local_file.exists():
                     if "score" in t_data:
                         self._set_if_not_env("SCORE_LOW_MAX", float(t_data["score"].get("low_max", self.SCORE_LOW_MAX)))
                         self._set_if_not_env("SCORE_HIGH_MIN", float(t_data["score"].get("high_min", self.SCORE_HIGH_MIN)))
@@ -433,9 +453,11 @@ class Settings(BaseSettings):
                             if isinstance(v, dict)
                         }
             except Exception as e:
+                if MAC_DESKTOP:
+                    raise ValueError("Invalid thresholds configuration") from e
                 logger.warning("Failed to parse %s: %s", thresholds_file, e)
 
-        iv_ranges_file = CONFIG_DIR / "iv_ranges.json"
+        iv_ranges_file = default_config("iv_ranges.json")
         if iv_ranges_file.exists():
             try:
                 with open(iv_ranges_file, "r", encoding="utf-8") as f:
@@ -443,7 +465,7 @@ class Settings(BaseSettings):
             except Exception as e:
                 logger.warning("Failed to parse %s: %s", iv_ranges_file, e)
 
-        skew_ranges_file = CONFIG_DIR / "skew_ranges.json"
+        skew_ranges_file = default_config("skew_ranges.json")
         if skew_ranges_file.exists():
             try:
                 with open(skew_ranges_file, "r", encoding="utf-8") as f:
@@ -451,7 +473,7 @@ class Settings(BaseSettings):
             except Exception as e:
                 logger.warning("Failed to parse %s: %s", skew_ranges_file, e)
 
-        cds_entities_file = CONFIG_DIR / "cds_entities.json"
+        cds_entities_file = default_config("cds_entities.json")
         if cds_entities_file.exists():
             try:
                 with open(cds_entities_file, "r", encoding="utf-8") as f:

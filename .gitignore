@@ -61,3 +61,14 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# macOS packaging and local signing
+.venv-mac*/
+*.dmg
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.keychain-db
+*.notary.json
+*.p8
+!scripts/macos.spec

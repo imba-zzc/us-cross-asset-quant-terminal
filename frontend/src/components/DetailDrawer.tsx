@@ -330,6 +330,8 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
       className="fixed inset-0 z-50 overflow-hidden bg-slate-900/45 dark:bg-black/60 backdrop-blur-sm flex justify-end transition-opacity"
     >
       <div
+        data-uqt-detail={record.symbol}
+        data-date={record.valuation_date}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-3xl sm:max-w-4xl bg-white dark:bg-[#090e1a] border-l border-terminal-border h-full overflow-y-auto flex flex-col shadow-2xl"
       >
@@ -1297,6 +1299,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                 <div className="pt-2">
                   <button
                     type="button"
+                    data-uqt-wing="put"
                     onClick={() => setShowPutSources(!showPutSources)}
                     className="flex items-center gap-1 text-[13px] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
                   >
@@ -1348,6 +1351,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                 <div className="pt-2">
                   <button
                     type="button"
+                    data-uqt-wing="call"
                     onClick={() => setShowCallSources(!showCallSources)}
                     className="flex items-center gap-1 text-[13px] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
                   >

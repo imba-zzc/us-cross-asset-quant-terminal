@@ -1,5 +1,7 @@
 name: Windows desktop
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       publish:
@@ -13,6 +15,7 @@ permissions:
 
 jobs:
   desktop:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build desktop]')
     runs-on: windows-latest
     outputs:
       version: ${{ steps.manifest.outputs.version }}
@@ -55,6 +58,7 @@ jobs:
           if ($unexpected) { throw 'Unexpected runtime files in package' }
           Compress-Archive -Path dist/USQuantTerminal -DestinationPath $env:ARCHIVE
           $hash = (Get-FileHash $env:ARCHIVE -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Output "Windows ZIP SHA-256 $hash"
           [IO.File]::WriteAllText((Join-Path $PWD "SHA256.txt"), "$hash  $env:ARCHIVE`n")
       - name: Verify the extracted app in a clean directory
         shell: pwsh
@@ -96,7 +100,7 @@ jobs:
             SHA256.txt
 
   release:
-    if: inputs.publish && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
     needs: desktop
     runs-on: ubuntu-latest
     timeout-minutes: 10

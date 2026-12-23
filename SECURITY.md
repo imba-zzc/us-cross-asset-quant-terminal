@@ -28,3 +28,12 @@ A model client can log or transmit tool arguments and results to a cloud service
 ## Report a problem
 
 For a suspected security issue, use **Security → Report a vulnerability** on GitHub if available. If private reporting is unavailable, request a private channel without posting details. Keep personal data, credentials, sensitive logs and reproduction material out of public issues. If a credential has been disclosed, revoke it at the provider before cleanup.
+
+
+## Apple Silicon builds
+
+Keep `~/Library/Application Support/USQuantTerminal`, its `run/quant-terminal-instance.json`, `~/Library/Logs/USQuantTerminal` and provider caches private. The application creates new state directories with user-only permissions. Backups of the user root can contain credentials. Treat exported HTML, Markdown and CSV as private. Review external destinations before enabling Webhooks. Notification delivery is optional and macOS may suppress the banner after accepting a request.
+
+The Mac web view accepts only the six same-instance pages. Reports and CSV use fixed loopback routes and a user-selected save destination. No generic file or shell bridge is provided. An ad-hoc signature checks integrity but provides no Developer ID assurance. Respect Gatekeeper decisions. Only an authorized maintainer should use the [separate signing and notarization path](docs/macos.md#developer-id). Never commit signing material, an authentication profile, temporary notarization output or a used application directory.
+
+Mac 用户请保护本地配置、数据库、发现文件、日志和导出文件。下载后如被系统拦截，请向维护者索取已公证版本。不要关闭或绕过系统保护。

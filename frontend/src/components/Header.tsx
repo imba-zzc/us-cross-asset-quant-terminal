@@ -304,6 +304,7 @@ export const Header: React.FC<HeaderProps> = ({
 
           <button
             type="button"
+            data-uqt-demo
             onClick={onToggleMock}
             disabled={config?.provider?.plan === 'Demo'}
             className={`px-3 py-1.5 text-xs font-mono rounded border transition-colors flex items-center gap-1.5 ${

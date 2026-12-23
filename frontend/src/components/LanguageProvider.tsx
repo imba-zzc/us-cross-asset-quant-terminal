@@ -61,6 +61,9 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const setLocale = useCallback((next: Locale) => {
     setLocaleState(next);
     applyLocaleToDom(next);
+    if (document.documentElement.dataset.uqt === 'macos') {
+      window.dispatchEvent(new CustomEvent('uqt-preference', { detail: { language: next } }));
+    }
     try {
       window.localStorage.setItem(LANGUAGE_STORAGE_KEY, next);
     } catch {

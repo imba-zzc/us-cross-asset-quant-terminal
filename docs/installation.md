@@ -42,6 +42,12 @@ When enabled, opening the desktop window or loading any web page shows the SQLit
 Set `AUTO_SYNC_ON_OPEN=true` in `.env` and restart to enable this check. `DATA_PROVIDER=mock` also disables it. Missing ThetaData credentials skip only the options job. Repeated openings on the same backend share running jobs and observe a cooldown after each job finishes (`AUTO_SYNC_RETRY_MINUTES`, default 10). The optional daily scheduler (`AUTO_SYNC_ENABLED`) and its notifications remain separate. An opening check sends no notifications.
 
 
+## Apple Silicon macOS desktop
+
+See the [bilingual installation, backup and build guide](macos.md) for the local DMG and manual GitHub workflow. Quit the app before replacing it. macOS keeps the database and local overrides under `~/Library/Application Support/USQuantTerminal/`. Default builds use ad-hoc signatures without notarization.
+
+Mac 用户请按[中文安装与升级说明](macos.md)核验镜像并拖入「应用程序」。退出后备份用户目录，再替换应用，个人配置与历史独立保存。
+
 ## Windows desktop
 
 [Download the v0.2.0 Windows x64 ZIP](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/download/v0.2.0/USQuantTerminal-v0.2.0-windows-x64.zip) and [SHA256.txt](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/download/v0.2.0/SHA256.txt) to the same folder. In that folder, run the following PowerShell commands before extracting the archive.

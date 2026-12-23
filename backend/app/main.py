@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .config import settings, FRONTEND_DIST_DIR
-from .db.database import init_db
+from .db.database import engine, init_db
 from .services.scheduler_service import scheduler_service
 from .api import (
     health_router,
@@ -52,6 +52,8 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         scheduler_service.stop()
+        if getattr(app.state, "desktop_instance", None):
+            engine.dispose()
 
 
 app = FastAPI(

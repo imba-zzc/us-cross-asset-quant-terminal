@@ -7,7 +7,7 @@ from threading import Lock
 from typing import Literal, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from ..config import CONFIG_DIR, settings
+from ..config import CONFIG_DIR, MAC_DESKTOP, settings
 from ..providers.factory import get_market_data_provider
 from ..services.scheduler_service import scheduler_service
 
@@ -129,6 +129,8 @@ def _save_runtime_config(req: RuntimeConfigUpdateRequest):
         except (OSError, ValueError) as exc:
             raise HTTPException(500, "Cannot read thresholds.local.json. Settings unchanged.") from exc
 
+    # Preserve untouched bundled defaults on upgrades, including when the UI posts the full form.
+    previous = {k: dict(v) for k, v in t_data.items()} if MAC_DESKTOP else {}
     t_data.setdefault("score", {})
     t_data["score"]["low_max"] = pending.SCORE_LOW_MAX
     t_data["score"]["high_min"] = pending.SCORE_HIGH_MIN
@@ -154,6 +156,17 @@ def _save_runtime_config(req: RuntimeConfigUpdateRequest):
         "desktop_enabled": pending.NOTIFICATION_DESKTOP_ENABLED,
         "on_auto_sync": pending.NOTIFICATION_ON_AUTO_SYNC,
     }
+
+    if MAC_DESKTOP:
+        prefixes = {"score": "SCORE_", "iv_rank": "IV_RANK_", "alerts": "ALERT_",
+                    "scoring": "SKEW_SCORE_", "notifications": "NOTIFICATION_"}
+        for section, prefix in prefixes.items():
+            for key, value in t_data[section].items():
+                field = prefix + key.upper()
+                if field in changes and (changes[field] != getattr(settings, field)
+                                         or field == "NOTIFICATION_WEBHOOK_URL"):
+                    previous.setdefault(section, {})[key] = value
+        t_data = previous
 
     tmp = None
     try:

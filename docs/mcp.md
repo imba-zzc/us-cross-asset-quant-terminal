@@ -86,6 +86,8 @@ UQT_MCP_PORT = "8000"
 
 ### Desktop discovery · 桌面端口发现
 
+On Apple Silicon use the absolute user path shown in [Mac MCP](macos.md#mac-mcp). The following example is for Windows.
+
 With a Windows build made from **this source**, open the terminal and wait until ready. In the TOML environment block replace the port line with the following single line, adapted to the terminal's actual data directory.
 
 ~~~toml
@@ -104,7 +106,7 @@ codex mcp add quant_terminal --env "UQT_MCP_DISCOVERY_FILE=C:\Quant Terminal\dat
 - For older builds including the v0.2.0 download, manually set `UQT_MCP_PORT` to the port of the current instance if known. For example, use the port from the browser address in fallback mode. Otherwise start the standalone backend. Older builds without strategy snapshot provider evidence cannot pass the strict strategy check. Use current source for all ten tools.
 - To disconnect, stop the client or remove the entry with `codex mcp remove quant_terminal`. Close the desktop or use Ctrl+C in the standalone backend shell. To uninstall, run `mcp_server/.venv/bin/python -m pip uninstall quant-terminal-mcp` or `.\mcp_server\.venv\Scripts\python.exe -m pip uninstall quant-terminal-mcp`. Local history stays in place.
 
-桌面发现仅适用于含此改动的源码构建。运行信息位于实际应用根目录的 `data` 下。便携版可能使用可执行文件目录，在源码树中也可能共用仓库的数据目录。请把端口变量整行换成上述发现文件变量，两者互斥。旧版可在已知实际端口时手动连接，每次重启后核实端口。缺少来源字段的旧策略接口会被拒绝。退出桌面会停服，重新打开后可重试。发现失败不会扫描端口或回退。关闭客户端或移除注册即可断开，上述卸载命令保留历史库。
+桌面发现仅适用于含此改动的源码构建。Windows 运行信息位于实际应用根目录的 `data` 下。Mac 使用用户根目录的 `run` 子目录，见 [macOS 指南](macos.md#mac-mcp)。便携版可能使用可执行文件目录，在源码树中也可能共用仓库的数据目录。请把端口变量整行换成上述发现文件变量，两者互斥。旧版可在已知实际端口时手动连接，每次重启后核实端口。缺少来源字段的旧策略接口会被拒绝。退出桌面会停服，重新打开后可重试。发现失败不会扫描端口或回退。关闭客户端或移除注册即可断开，上述卸载命令保留历史库。
 
 ## Tool contract · 工具契约
 

@@ -13,7 +13,9 @@
 
 </div>
 
-Explore option volatility across 60 US stocks and ETFs, then compare it with credit spreads, funding conditions, index valuations and futures positioning. Run the terminal locally in a browser or as a Windows desktop app. Both interfaces support English and 简体中文.
+Explore option volatility across 60 US stocks and ETFs, then compare it with credit spreads, funding conditions, index valuations and futures positioning. Run the terminal locally in a browser or as a Windows or Apple Silicon macOS desktop app. All interfaces support English and 简体中文.
+
+**[Apple Silicon macOS desktop](docs/macos.md)** · Build an arm64 DMG locally or through the manual GitHub workflow. The test build uses ad-hoc signing without Apple notarization.
 
 ![Options skew radar with synthetic quotes and locally estimated IV and Delta](docs/assets/radar.png)
 

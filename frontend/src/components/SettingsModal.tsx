@@ -197,8 +197,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     try {
       const res = await sendTestNotification({
         channel,
-        webhook_url: webhookUrl.trim() || undefined,
-        webhook_format: webhookFormat,
+        ...(channel === 'webhook' && { webhook_url: webhookUrl.trim() || undefined, webhook_format: webhookFormat }),
       });
       const first = res.deliveries?.[0];
       setFeedback({
@@ -707,7 +706,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="flex flex-wrap items-center gap-4 pt-1">
                   <label className="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300">
                     <input type="checkbox" checked={desktopEnabled} onChange={(e) => setDesktopEnabled(e.target.checked)} />
-                    <span>{t('启用 Windows 原生桌面通知弹窗', 'Enable Windows Native Toast')}</span>
+                    <span>{t('启用桌面通知（macOS 应用请先点击测试授权）', 'Enable desktop notifications (test first to authorize on macOS)')}</span>
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300">
                     <input type="checkbox" checked={onAutoSync} onChange={(e) => setOnAutoSync(e.target.checked)} />
@@ -728,7 +727,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                   <button type="button" disabled={testing} onClick={() => handleTest('desktop')} className="px-3 py-1.5 rounded bg-amber-600/15 hover:bg-amber-600/25 border border-amber-500/40 text-amber-700 dark:text-amber-300 font-semibold flex items-center gap-1.5">
                     <Bell className="w-3.5 h-3.5" />
-                    {t('测试桌面弹窗', 'Test Toast')}
+                    {t('测试桌面通知', 'Test desktop notification')}
                   </button>
                   <a
                     href={getQuantTearsheetUrl('markdown', locale)}

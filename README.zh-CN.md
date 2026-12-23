@@ -8,7 +8,9 @@
 
 </div>
 
-在浏览器或 Windows 桌面端查看 60 只美股及 ETF 的期权偏度，并结合信用利差、美元流动性、指数估值和期货仓位进行研究。支持中英文切换和深浅色主题。
+在浏览器、Windows 或 Apple Silicon Mac 桌面端查看 60 只美股及 ETF 的期权偏度，并结合信用利差、美元流动性、指数估值和期货仓位进行研究。支持中英文切换和深浅色主题。
+
+**[Apple Silicon macOS 客户端](docs/macos.md)** · 可在本机或 GitHub Actions 手动构建 arm64 安装镜像。测试包仅有本地 ad-hoc 签名，未经 Apple 公证。
 
 ![使用合成演示报价的美股期权偏度雷达，IV 和 Delta 由本地模型估算](docs/assets/radar-zh.png)
 

@@ -431,9 +431,19 @@ def send_windows_toast(title: str, message: str) -> Dict[str, Any]:
         return {"sent": False, "channel": "desktop_toast", "detail": str(e)}
 
 
+def send_desktop_notification(title: str, message: str, *, interactive=False) -> Dict[str, Any]:
+    import sys
+    if sys.platform == "darwin":
+        from .desktop_notifications import mac_notification
+        return mac_notification(title, message, interactive=interactive)
+    if os.name == "nt":
+        return send_windows_toast(title, message)
+    return {"sent": False, "channel": "desktop", "detail": "当前平台不支持桌面通知 / Desktop notifications unavailable."}
+
+
 def dispatch_post_sync_notifications(db: Session, force: bool = False) -> Dict[str, Any]:
     """
-    Dispatches Daily EOD Brief to configured notification channels (Webhook and/or Windows Toast)
+    Dispatches Daily EOD Brief to configured notification channels (Webhook and/or native desktop)
     and logs triggered custom alert rules into SQLite AlertHistoryDB.
     """
     brief = build_daily_eod_brief(db, persist_alert_hits=True)
@@ -448,7 +458,7 @@ def dispatch_post_sync_notifications(db: Session, force: bool = False) -> Dict[s
             f"{c['extreme_regimes']} Extreme, {c['regime_shifts']} Shifts, "
             f"{c['cds_alerts']} CDS, {c['liquidity_alerts']} Liq, {c['custom_rule_hits']} Rules"
         )
-        results.append(send_windows_toast("US Cross-Asset Quant Terminal — EOD Brief", short_msg))
+        results.append(send_desktop_notification("US Cross-Asset Quant Terminal — EOD Brief", short_msg))
 
     return {"brief": brief, "deliveries": results}
 

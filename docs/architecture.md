@@ -14,6 +14,7 @@ flowchart LR
     N --> G
     G --> H[Next.js dashboard]
     G --> I[Windows WebView2]
+    G --> J[macOS Cocoa / WKWebView]
 ```
 
 The demo runs the option analytics on synthetic inputs. Production refreshes preserve quote inputs and rejection reasons. The read path can recompute historical rankings without retrieving a new chain.
@@ -53,3 +54,11 @@ The [breadth calculation](../backend/app/analytics/breadth.py) projects raw snap
 The [volatility surface](../backend/app/analytics/volatility_surface.py) consumes normalized slices. Refresh and repair reuse chains fetched for selection, including term candidates. Each non-demo symbol/date has one optional zlib-compressed JSON blob `chains_v2` in SQLite. The parent supplies date, symbol, spot and feed. Each slice stores expiry, risk-free rate, forward, carry, quality and solved contracts with strike, side, bid, ask, mid, local IV and Delta. Invalid unsolved contracts are excluded. The full blob stays out of frontend payloads. Portfolio valuation exposes the chosen inputs. Previously archived compatible slices survive partial updates.
 
 Unversioned `cds_spread_records`, `index_valuation_series` and `index_constituent_snapshots` are retained. Active tables use the suffix `_v2`. The application only creates new tables and adds nullable columns during startup. [Migration and replay](api.md#upgrading-a-local-database) explain the explicit backup step and recovery boundary.
+
+## macOS desktop lifecycle
+
+[The macOS client](macos.md) and Windows use the same FastAPI app, static routes and calculation services. The launcher reserves a loopback socket before starting Uvicorn. It checks the version, random instance ID and home page before advertising the port. The backend owns one lifespan. Closing the window removes its own discovery record, stops Uvicorn, stops scheduling, disposes the SQLAlchemy pool and releases the user lock.
+
+`desktop/macos.py` installs the Cocoa navigation and save-panel policy on the main thread. WebKit uses an ephemeral store. A main-frame handler accepts two preference enums from this instance and restores them before React mounts. [Origins include the port](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy), so the user override file holds these preferences across launches. Watchlists remain in SQLite. The Windows adapter retains the existing mutex, title bar, Edge profile and packaged entry point.
+
+Mac uses the bundled public defaults and writable per-user files. API updates save changed settings and sector overrides without copying untouched defaults. A customized ticker list replaces the default universe. No schema or analytical formula changes are needed for Mac.

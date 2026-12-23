@@ -26,7 +26,7 @@ from ..services.notification_service import (
     dispatch_post_sync_notifications,
     generate_grounded_ai_brief,
     send_webhook_notification,
-    send_windows_toast,
+    send_desktop_notification,
 )
 
 router = APIRouter(tags=["Quantitative Analytics"])
@@ -305,9 +305,10 @@ def test_notification(req: Optional[TestNotificationRequest] = None, db: Session
     if channel in ("all", "desktop"):
         c = brief["counts"]
         deliveries.append(
-            send_windows_toast(
+            send_desktop_notification(
                 "US Cross-Asset Quant Terminal — EOD Brief",
                 f"Date {brief['valuation_date'] or 'N/A'}: {c['extreme_regimes']} Extreme, {c['regime_shifts']} Shifts, {c['cds_alerts']} CDS Alerts",
+                interactive=True,
             )
         )
     if channel == "dispatch":

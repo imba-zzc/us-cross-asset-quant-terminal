@@ -8,7 +8,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 from ..analytics.advanced_vol import StrategyUnavailable, build_strategy_template, evaluate_option_strategy
-from ..config import CONFIG_DIR, settings
+from ..config import CONFIG_DIR, MAC_DESKTOP, settings
+from ..local_files import replace_json
 from ..db.database import get_db
 from ..db.repository import (
     MOCK_PROVIDER_PREFIX,
@@ -31,6 +32,17 @@ router = APIRouter(prefix="/ticker", tags=["Ticker"])
 
 DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
 SYMBOL_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,9}$")
+
+
+def _save_sector(symbol, entry):
+    path = CONFIG_DIR / "ticker_metadata.local.json"
+    metadata = settings.ticker_metadata.copy()
+    if MAC_DESKTOP:
+        # A sector edit must not freeze unrelated symbols at this release's defaults.
+        metadata = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    metadata[symbol] = entry
+    replace_json(path, metadata)
+    settings.ticker_metadata[symbol] = entry
 
 
 class AdHocAnalyzeRequest(BaseModel):
@@ -89,19 +101,12 @@ def analyze_custom_ticker(req: AdHocAnalyzeRequest, db: Session = Depends(get_db
         if sym not in settings.tickers:
             updated_tickers = sorted(set(settings.tickers + [sym]))
             tickers_file = CONFIG_DIR / "tickers.local.json"
-            with open(tickers_file, "w", encoding="utf-8") as f:
-                json.dump(updated_tickers, f, indent=2)
+            replace_json(tickers_file, updated_tickers)
             settings.tickers = updated_tickers
             added_to_universe = True
 
             if req.sector:
-                meta_file = CONFIG_DIR / "ticker_metadata.local.json"
-                settings.ticker_metadata[sym] = {
-                    "sector": req.sector,
-                    "label": req.sector.replace("_", " ").title(),
-                }
-                with open(meta_file, "w", encoding="utf-8") as f:
-                    json.dump(settings.ticker_metadata, f, indent=2)
+                _save_sector(sym, {"sector": req.sector, "label": req.sector.replace("_", " ").title()})
 
         if record.status == "valid":
             upsert_records(db, [record])
@@ -121,8 +126,7 @@ def remove_from_universe(symbol: str):
         raise HTTPException(status_code=404, detail=f"Ticker '{sym}' is not in the configured universe.")
     updated = [t for t in settings.tickers if t != sym]
     tickers_file = CONFIG_DIR / "tickers.local.json"
-    with open(tickers_file, "w", encoding="utf-8") as f:
-        json.dump(updated, f, indent=2)
+    replace_json(tickers_file, updated)
     settings.tickers = updated
     return {"removed": sym, "universe_size": len(settings.tickers)}
 
@@ -146,13 +150,7 @@ def update_ticker_sector(symbol: str, req: SectorUpdateRequest):
         "value_health": "Financials & Health",
     }
     sec = req.sector.strip().lower()
-    settings.ticker_metadata[sym] = {
-        "sector": sec,
-        "label": sector_labels.get(sec, sec.replace("_", " ").title()),
-    }
-    meta_file = CONFIG_DIR / "ticker_metadata.local.json"
-    with open(meta_file, "w", encoding="utf-8") as f:
-        json.dump(settings.ticker_metadata, f, indent=2)
+    _save_sector(sym, {"sector": sec, "label": sector_labels.get(sec, sec.replace("_", " ").title())})
     return {"symbol": sym, "sector": sec, "label": settings.ticker_metadata[sym]["label"]}
 
 

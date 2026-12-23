@@ -17,7 +17,7 @@ PACKAGED_EXE = BASE_DIR / "dist" / "USQuantTerminal" / "USQuantTerminal.exe"
 
 
 def main() -> int:
-    if PACKAGED_EXE.is_file():
+    if os.name == "nt" and PACKAGED_EXE.is_file():
         subprocess.Popen([str(PACKAGED_EXE)], cwd=str(PACKAGED_EXE.parent))
         return 0
 

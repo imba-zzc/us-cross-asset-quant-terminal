@@ -221,3 +221,15 @@ Tracks both **model-derived Systematic CTA Trend-Following Positioning** and **o
 ### Rate units and observation dates
 
 After Treasury, select the latest SOFR publication on or before valuation. Divide percent reports by 100 unconditionally, pass explicit decimal input through, and reject nonfinite or out-of-range values. DTCC SDR Fixed rate-Leg 1 is a decimal. Out-of-band coupons retain the entity standard under the SNAC guard.
+
+### Optional constant maturity at fixed delta
+
+`CONSTANT_MATURITY_ENABLED=false` preserves Friday-prioritized single-expiry research. When enabled, the target defaults to `TARGET_DTE`. Within the inclusive `MIN_DTE` to `MAX_DTE` window, choose the latest expiry at or below the target and the earliest at or above it. A listed target alone has weight 1. For each real expiry independently filter and deduplicate NBBO, estimate parity F and q, invert local BSM IVs, compute Delta, then apply the existing ATM and ±25Δ selection rules. A missing bracket or failed endpoint returns N/A with `constant_maturity_unavailable`. There is no single-expiry fallback.
+
+For ATM, 25Δ put and 25Δ call separately, use calendar years on ACT/365. Let $T_1 \le T_* \le T_2$ and $w_i = \sigma_i^2 T_i$. For distinct dates,
+
+$$\alpha = \frac{T_* - T_1}{T_2 - T_1},\quad w_* = w_1 + (w_2-w_1)\alpha,\quad \sigma_* = \sqrt{w_*/T_*}.$$
+
+The common year divisor cancels in the implementation. The two time weights are $1-\alpha$ and $\alpha$. An inversion $w_2 < w_1$ or nonpositive target variance invalidates that metric with `calendar_variance_inversion`. Subtract the resulting call IV from the put IV for raw skew and multiply by 100 for vol points. No target strike, forward, q or tradable quote is inferred. Analyses requiring those inputs use verified actual expiries or remain unavailable.
+
+Each symbol's inclusive 365-day window is partitioned by `term_method`. A mixed window suppresses both historical ranks with `mixed_term_methods`, preserving the existing daily cross-sectional percentile. Constant maturity requires the configured minimum same-method history and cannot use the old single-expiry configured ranges.

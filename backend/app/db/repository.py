@@ -1,6 +1,9 @@
 from __future__ import annotations
 import datetime
 import json
+from pydantic import TypeAdapter
+from ..models.dashboard import TermInput
+
 import logging
 from typing import Dict, List, Optional
 from sqlalchemy.orm import Session, defer
@@ -18,6 +21,7 @@ from ..analytics.volatility_metrics import (
 )
 
 logger = logging.getLogger(__name__)
+_TERM_INPUTS = TypeAdapter(list[TermInput])
 
 
 
@@ -59,6 +63,8 @@ def record_to_db(r: TickerSkewRecord) -> OptionSkewRecordDB:
         valuation_date=r.valuation_date,
         underlying_price=r.underlying_price,
         underlying_price_source=r.underlying_price_source,
+        term_method=r.term_method,
+        term_inputs_json=_TERM_INPUTS.dump_json(r.term_inputs).decode() if r.term_inputs else None,
         expiration=r.expiration,
         dte=r.dte,
         risk_free_rate=r.risk_free_rate,
@@ -101,8 +107,8 @@ def record_to_db(r: TickerSkewRecord) -> OptionSkewRecordDB:
         warnings=json.dumps(r.warnings),
         forward_sample_count=r.forward_sample_count,
         forward_dispersion=r.forward_dispersion,
-        put_contract_details_json=r.put_contract_details.model_dump_json() if r.put_contract_details else None,
-        call_contract_details_json=r.call_contract_details.model_dump_json() if r.call_contract_details else None,
+        put_contract_details_json=r.put_contract_details.model_dump_json(exclude={"term_inputs"}) if r.put_contract_details else None,
+        call_contract_details_json=r.call_contract_details.model_dump_json(exclude={"term_inputs"}) if r.call_contract_details else None,
         provider=r.provider,
     )
 
@@ -118,6 +124,12 @@ def db_to_record(row: OptionSkewRecordDB) -> TickerSkewRecord:
         except (ValueError, TypeError):
             warnings.append("unreadable_snapshot_warnings")
 
+    try:
+        inputs = _TERM_INPUTS.validate_json(row.term_inputs_json or "[]")
+    except ValueError:
+        inputs = []
+        warnings.append("unreadable_term_inputs")
+
     put_details = None
     if row.put_contract_details_json:
         try:
@@ -131,6 +143,10 @@ def db_to_record(row: OptionSkewRecordDB) -> TickerSkewRecord:
             call_details = OptionContractSummary.model_validate_json(row.call_contract_details_json)
         except Exception as e:
             logger.debug("Could not parse call_contract_details for %s: %s", row.symbol, e)
+
+    for wing in (put_details, call_details):
+        if wing:
+            wing.term_inputs = inputs
 
     if row.status == "valid":
         anomaly, _ = source_check(row)
@@ -172,6 +188,8 @@ def db_to_record(row: OptionSkewRecordDB) -> TickerSkewRecord:
         valuation_date=row.valuation_date,
         underlying_price=spot,
         underlying_price_source=row.underlying_price_source,
+        term_method=row.term_method or "single_expiry",
+        term_inputs=inputs,
         expiration=row.expiration,
         dte=row.dte,
         risk_free_rate=row.risk_free_rate,
@@ -244,7 +262,7 @@ def _merge_records(db, pairs, only_missing):
             # previously observed surface for the same pricing inputs.
             if (existing.status == db_item.status == "valid" and existing.provider == db_item.provider
                     and all(getattr(existing, k) == getattr(db_item, k) for k in (
-                        "expiration", "underlying_price", "risk_free_rate", "implied_carry", "atm_iv"))):
+                        "term_method", "term_inputs_json", "expiration", "underlying_price", "risk_free_rate", "implied_carry", "atm_iv"))):
                 if existing.chains_v2:
                     incoming = [c for c in rec.chains if c.quotes]
                     replaced = {c.expiration for c in incoming}
@@ -263,6 +281,8 @@ def _merge_records(db, pairs, only_missing):
                     db_item.smile_points_json = existing.smile_points_json
             existing.underlying_price = db_item.underlying_price
             existing.underlying_price_source = db_item.underlying_price_source
+            existing.term_method = db_item.term_method
+            existing.term_inputs_json = db_item.term_inputs_json
             existing.expiration = db_item.expiration
             existing.dte = db_item.dte
             existing.risk_free_rate = db_item.risk_free_rate
@@ -432,6 +452,7 @@ def get_rolling_52w_bounds(
     q = (
         db.query(
             OptionSkewRecordDB.symbol,
+            OptionSkewRecordDB.term_method,
             OptionSkewRecordDB.atm_iv,
             OptionSkewRecordDB.raw_put_skew_vol_points,
         )
@@ -450,7 +471,9 @@ def get_rolling_52w_bounds(
     policy = ScorePolicy.current()
     if min_samples is None:
         min_samples = policy.min_history
-    for sym, atm_iv, skew_vol in q.all():
+    methods = {}
+    for sym, method, atm_iv, skew_vol in q.all():
+        methods.setdefault(sym, set()).add(method)
         if policy.valid_iv(atm_iv):
             by_sym_iv.setdefault(sym, []).append(float(atm_iv))
         if skew_vol is not None and abs(skew_vol) <= policy.limit:
@@ -458,6 +481,8 @@ def get_rolling_52w_bounds(
 
     bounds: Dict[str, Dict[str, float]] = {}
     for sym in symbols:
+        if len(methods.get(sym, ())) > 1:
+            continue
         ivs = by_sym_iv.get(sym, [])
         skews = by_sym_skew.get(sym, [])
         entry: Dict[str, float] = {}

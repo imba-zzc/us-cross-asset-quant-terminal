@@ -36,7 +36,7 @@ def _smile_quality(raw, min_strikes):
 def get_option_health(db, as_of=None, *, include_repair=True):
     tickers = list(dict.fromkeys(settings.tickers))
     query = db.query(Row.symbol, Row.valuation_date, Row.status, Row.atm_iv, Row.iv_90d, Row.term_slope_30_90,
-                     Row.dte, Row.risk_free_rate, Row.implied_forward, Row.implied_carry, Row.put_contract_details_json, Row.call_contract_details_json,
+                     Row.term_method, Row.term_inputs_json, Row.dte, Row.risk_free_rate, Row.implied_forward, Row.implied_carry, Row.put_contract_details_json, Row.call_contract_details_json,
                      Row.term_expiration, Row.term_dte, Row.smile_points_json, Row.put_volume, Row.call_volume,
                      Row.underlying_price, Row.raw_put_skew_vol_points, Row.put_25d_iv, Row.call_25d_iv).filter(
         ~Row.provider.startswith(MOCK_PROVIDER_PREFIX), Row.symbol.in_(tickers))

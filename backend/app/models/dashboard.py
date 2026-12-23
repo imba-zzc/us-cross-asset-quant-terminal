@@ -24,12 +24,41 @@ class SmilePoint(BaseModel):
     bucket: Optional[str] = None
 
 
-class OptionContractSummary(BaseModel):
+TermMethod = Literal["single_expiry", "constant_maturity_total_variance"]
+
+
+class WingEvidence(BaseModel):
     target_delta: float
     effective_delta: Optional[float] = None
     iv: Optional[float] = None
     selection_method: Literal["interpolated", "nearest", "none"] = "none"
     source_contracts: List[ContractDetail] = Field(default_factory=list)
+
+
+class TermInput(BaseModel):
+    expiration: str
+    dte: int
+    weight: float
+    implied_forward: Optional[float]
+    implied_carry: Optional[float]
+    risk_free_rate: Optional[float]
+    atm_iv: Optional[float]
+    put_25d_iv: Optional[float]
+    call_25d_iv: Optional[float]
+    put_contract_details: Optional[WingEvidence]
+    call_contract_details: Optional[WingEvidence]
+    forward_sample_count: Optional[int]
+    forward_dispersion: Optional[float]
+    raw_put_skew: Optional[float]
+    status: str
+    warnings: List[str]
+
+
+class OptionContractSummary(WingEvidence):
+    selection_method: Literal["interpolated", "nearest", "none", "total_variance"] = "none"
+    term_method: TermMethod = "single_expiry"
+    term_inputs: List[TermInput] = Field(default_factory=list)
+
 
 class Chain(BaseModel):
     expiration: str
@@ -44,6 +73,8 @@ class Chain(BaseModel):
 
 
 class TickerSkewRecord(BaseModel):
+    term_method: TermMethod = "single_expiry"
+    term_inputs: List[TermInput] = Field(default_factory=list)
     chains: List[Chain] = Field(default_factory=list, exclude=True)
     symbol: str
     valuation_date: str
@@ -185,6 +216,7 @@ class DashboardResponse(BaseModel):
     status_message: Optional[str] = None
 
 class HistoricalSkewPoint(BaseModel):
+    term_method: TermMethod = "single_expiry"
     valuation_date: str
     expiration: Optional[str] = None
     dte: Optional[int] = None

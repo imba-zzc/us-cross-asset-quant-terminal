@@ -22,6 +22,8 @@ class OptionSkewRecordDB(Base):
     underlying_price = Column(Float, nullable=True)
     underlying_price_source = Column(String(32), nullable=True)
 
+    term_method = Column(String(40), nullable=False, default="single_expiry", server_default="single_expiry")
+    term_inputs_json = Column(Text, nullable=True)
     expiration = Column(String(10), nullable=True)
     dte = Column(Integer, nullable=True)
 

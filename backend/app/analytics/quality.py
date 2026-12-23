@@ -150,6 +150,21 @@ def quote_audit(spot, dte, rate, carry, puts, calls, tolerance):
 
 
 def source_check(row):
+    if getattr(row, "term_method", None) == "constant_maturity_total_variance":
+        try:
+            legs = json.loads(row.term_inputs_json or "[]")
+            if not legs:
+                return "missing_source_quotes", 0
+            for leg in legs:
+                reason, count = quote_audit(
+                    row.underlying_price, leg["dte"], leg["risk_free_rate"], leg["implied_carry"],
+                    json.dumps(leg["put_contract_details"]), json.dumps(leg["call_contract_details"]),
+                    settings.QUOTE_REPRICE_TOLERANCE_USD)
+                if reason:
+                    return reason, count
+        except (ValueError, KeyError, TypeError):
+            return "invalid_source_quotes", 0
+        return None, 0
     reason, mismatches = quote_audit(
         row.underlying_price, row.dte, row.risk_free_rate, row.implied_carry,
         row.put_contract_details_json, row.call_contract_details_json, settings.QUOTE_REPRICE_TOLERANCE_USD)

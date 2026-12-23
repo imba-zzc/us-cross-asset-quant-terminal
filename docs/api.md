@@ -150,3 +150,9 @@ python -m app.scripts.rebuild_integrity --apply --resume
 ```
 
 Keep an independent backup before replay or a source refresh. Legacy aggregate-only inputs cannot be recovered by this offline command. Missing source disclosures, absent trade files, rejected quotes and unobserved IV wings remain unavailable.
+
+### Constant maturity upgrade
+
+The additive SQLite upgrade supplies `term_method` (legacy default `single_expiry`) and nullable `term_inputs_json`. The integrity upgrade plan lists `missing_term_columns`. Use `--apply` before startup for a verified backup. Startup adds columns without repricing snapshots. A refresh still replaces the same symbol/date. Preserve a separate database if comparing both runs side by side.
+
+Dashboard and ticker details expose `term_method` and `term_inputs`. Each entry includes expiration, DTE, weight, r, F, q, sample count and dispersion, ATM and wing IVs, raw skew, status, warnings and both bracket summaries with original quotes. The aggregate wing summaries reference the same inputs and use `selection_method=total_variance`. With `constant_maturity_total_variance`, top-level DTE describes the target. Actual pricing inputs reside on each leg. History identifies the method. A mixed-method window returns null historical ranks and `mixed_term_methods`.

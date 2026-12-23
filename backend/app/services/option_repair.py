@@ -48,7 +48,7 @@ def _supported_term(row, chains):
 
 
 def needs_surface(row, term=True):
-    if row.status != "valid":
+    if row.status != "valid" or row.term_method != "single_expiry":
         return False
     chains = decode_chains(row.chains_v2)
     return (not any(c.expiration == row.expiration and c.quotes for c in chains)

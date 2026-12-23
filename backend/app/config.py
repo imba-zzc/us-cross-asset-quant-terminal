@@ -107,6 +107,8 @@ class Settings(BaseSettings):
     THETADATA_PLAN: str = Field(default="free")
 
     # DTE parameters (30D target)
+    CONSTANT_MATURITY_ENABLED: bool = False
+    CONSTANT_MATURITY_TARGET_DTE: Optional[int] = Field(default=None, gt=0)
     TARGET_DTE: int = Field(default=30)
     MIN_DTE: int = Field(default=21)
     MAX_DTE: int = Field(default=45)

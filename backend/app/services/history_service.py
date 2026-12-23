@@ -21,6 +21,7 @@ def get_ticker_history_data(db: Session, symbol: str, limit: int = 365, as_of_da
         points.append(
             HistoricalSkewPoint(
                 valuation_date=r.valuation_date,
+                term_method=r.term_method,
                 expiration=r.expiration,
                 dte=r.dte,
                 raw_put_skew_vol_points=r.raw_put_skew_vol_points,

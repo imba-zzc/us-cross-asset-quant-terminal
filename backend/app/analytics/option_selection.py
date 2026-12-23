@@ -278,3 +278,16 @@ def select_25delta_iv(
         source_contracts=[closest]
     )
     return None, None, summary, "delta_too_far"
+
+
+def maturity_bracket(expirations, valuation_date, target, min_dte, max_dte):
+    """Nearest enclosing expirations and linear time weights. An exact match is a single unit weight."""
+    candidates = select_target_expiration_candidates(expirations, valuation_date, target, min_dte, max_dte)
+    left = next((c for c in candidates if c[1] <= target), None)
+    right = next((c for c in candidates if c[1] >= target), None)
+    if not left or not right:
+        return []
+    if left == right:
+        return [(*left, 1.0)]
+    alpha = (target - left[1]) / (right[1] - left[1])
+    return [(*left, 1 - alpha), (*right, alpha)]

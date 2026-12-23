@@ -121,3 +121,9 @@ IV Rank 按标的使用从 D 往前 365 个自然日至 D 的有效本地 ATM IV
 [ThetaData 日终字段定义](https://thetadata.net/docs/operations_python/interest_rate_history_eod.html)以百分数报告 SOFR。`THETADATA_SOFR_UNIT=percent` 为默认值（0.03 转为 0.0003），仅明确以小数提供时设为 `decimal`。国债主源不可用时取估值日及以前最新报告，换算后按小数闭区间 `RISK_FREE_RATE_MIN=-0.01` 至 `RISK_FREE_RATE_MAX=0.25` 校验，越界记为缺失。仅 `RATE_FALLBACK_ENABLED=true` 时可标注静态回退，研究计算仍排除该值。DTCC 固定票息按小数读取并保留 SNAC 保护。
 
 平价缺失或隐含持有成本极端时，远期、持有成本、离散度、IV 和 Delta 均为 N/A。单样本离散度也为 N/A。参见[可选修复](docs/api.md#upgrading-a-local-database)。
+
+### 可选恒定期限
+
+`CONSTANT_MATURITY_ENABLED=true` 开启 ATM 和两侧 25Δ 本地 BSM IV 的总方差插值，默认关闭。`CONSTANT_MATURITY_TARGET_DTE` 默认沿用 `TARGET_DTE`（30），前后端共用 `MIN_DTE` 至 `MAX_DTE`（21–45）。缺端不回退，混合历史停算 IV Rank 和 Skew Rank。参见[方法](docs/methodology.md#optional-constant-maturity-at-fixed-delta)与[升级](docs/api.md#constant-maturity-upgrade)。
+
+60 个标的、每分钟 25 次请求，每个标的按现货、到期日列表、两条近端链估算，冷刷新约 240 次、9.6 分钟。加上 90D 链约 300 次、12 分钟。相比单近端链多约 60 次、2.4 分钟。精确命中或到期日重叠时复用链，日历、利率、缓存、重试和网络延迟另计。

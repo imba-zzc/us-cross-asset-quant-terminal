@@ -65,6 +65,8 @@ def init_db(target_engine=None):
                 res = conn.execute(text("PRAGMA table_info(option_skew_records)")).fetchall()
                 existing_cols = {row[1] for row in res}
                 new_cols = [
+                    ("term_method", "VARCHAR(40) NOT NULL DEFAULT 'single_expiry'"),
+                    ("term_inputs_json", "TEXT"),
                     ("iv_rank", "FLOAT"),
                     ("iv_classification", "VARCHAR(16) DEFAULT 'unavailable'"),
                     ("iv_52w_low", "FLOAT"),

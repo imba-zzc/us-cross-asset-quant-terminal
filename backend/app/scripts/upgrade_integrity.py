@@ -24,6 +24,7 @@ def migrate(path, apply=False):
         legacy={},
         legacy_quality="unrecoverable_from_aggregates_refetch_source",
         option_rows_without_chain=None,
+        missing_term_columns=[],
     )
     if path.is_file():
         with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as source:
@@ -35,6 +36,7 @@ def migrate(path, apply=False):
                     result["legacy"][table] = source.execute(f"select count(*) from {table}").fetchone()[0]
             cols = {r[1] for r in source.execute("pragma table_info(option_skew_records)")}
             if cols:
+                result["missing_term_columns"] = sorted({"term_method", "term_inputs_json"} - cols)
                 query = "select count(*) from option_skew_records"
                 if "chains_v2" in cols:
                     query += " where chains_v2 is null"
@@ -45,7 +47,7 @@ def migrate(path, apply=False):
                 and all(t + "_v2" in tables for t in LEGACY_TABLES)
             )
             result["schema"] = 2 if current else 1
-            if apply and not current:
+            if apply and (not current or result["missing_term_columns"]):
                 now = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
                 backup = path.with_name(f"{path.name}.{now}.bak")
                 backup.touch(exist_ok=False)
@@ -60,7 +62,9 @@ def migrate(path, apply=False):
             init_db(engine)
         finally:
             engine.dispose()
-        result["schema"] = migrate(path)["schema"]
+        verified = migrate(path)
+        result["schema"] = verified["schema"]
+        result["missing_term_columns"] = verified["missing_term_columns"]
     return result
 
 

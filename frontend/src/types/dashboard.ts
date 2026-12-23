@@ -39,15 +39,35 @@ export interface SmilePoint {
   bucket?: string | null;
 }
 
+export type TermMethod = 'single_expiry' | 'constant_maturity_total_variance';
+export interface TermInput {
+  expiration: string;
+  dte: number;
+  weight: number;
+  implied_forward: number | null;
+  implied_carry: number | null;
+  risk_free_rate: number | null;
+  atm_iv: number | null;
+  put_25d_iv: number | null;
+  call_25d_iv: number | null;
+  put_contract_details: OptionContractSummary | null;
+  call_contract_details: OptionContractSummary | null;
+  status: string;
+}
+
 export interface OptionContractSummary {
+  term_method?: TermMethod;
+  term_inputs?: TermInput[];
   target_delta: number;
   effective_delta?: number | null;
   iv?: number | null;
-  selection_method: 'interpolated' | 'nearest' | 'none';
+  selection_method: 'interpolated' | 'nearest' | 'total_variance' | 'none';
   source_contracts: ContractDetail[];
 }
 
 export interface TickerSkewRecord {
+  term_method?: TermMethod;
+  term_inputs?: TermInput[];
   symbol: string;
   valuation_date: string;
   underlying_price?: number | null;

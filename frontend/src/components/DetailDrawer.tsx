@@ -209,6 +209,15 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
     && fullRecord.valuation_date === record.valuation_date && fullRecord.provider === record.provider
     ? fullRecord : record;
 
+  const method = activeRecord.term_method ?? 'single_expiry';
+  const termInputs = activeRecord.term_inputs ?? [];
+  const termLabel = method === 'single_expiry'
+    ? t('单到期日', 'Single expiry') : t('恒定期限 · 总方差插值', 'Constant maturity · total variance');
+  const termWeights = termInputs.map(leg =>
+    `${leg.expiration} · ${leg.dte}D × ${(leg.weight * 100).toFixed(2)}%`
+  ).join(' + ') || activeRecord.expiration || 'N/A';
+  const termTooltip = [t('IV 为本地 BSM 估计', 'IV is a local BSM estimate'), termLabel, method, termWeights].join(' · ');
+
   const isDemo = activeRecord.provider?.toLowerCase().startsWith('mock');
   const sourceLabel = isDemo ? 'DEMO DATA' : 'THETADATA FREE EOD · 1-DAY DELAYED';
 
@@ -420,7 +429,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   : t('52周区间 N/A', '52w Range N/A')}
               </div>
             </div>
-            <div>
+            <div title={termTooltip}>
               <div className="text-[13px] text-slate-500 uppercase">{t('原始看跌偏度', 'Raw Put Skew')}</div>
               <div className="text-2xl sm:text-[28px] leading-tight font-bold text-sky-600 dark:text-sky-400 mt-1.5 whitespace-nowrap">
                 {rawVolStr}
@@ -436,8 +445,10 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                   : 'N/A'}
               </div>
             </div>
-            <div>
-              <div className="text-[13px] text-slate-500 uppercase">30D ATM IV</div>
+            <div title={termTooltip}>
+              <div className="text-[13px] text-slate-500 uppercase">
+                {method === 'single_expiry' ? '30' : activeRecord.dte}D ATM IV · {t('本地 BSM', 'Local BSM')}
+              </div>
               <div className="text-3xl font-bold text-slate-800 dark:text-slate-200 mt-1">
                 {record.atm_iv != null ? `${(record.atm_iv * 100).toFixed(1)}%` : 'N/A'}
               </div>
@@ -1172,6 +1183,14 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                 </span>
               </div>
 
+              <div title={termTooltip} className="p-3.5 space-y-1 border-l-2 border-cyan-500 bg-sky-500/5">
+                <div className="text-sky-700 dark:text-cyan-300">{termLabel} · {t('本地 BSM 估计', 'Local BSM estimate')}</div>
+                <div className="font-mono text-xs text-slate-500 dark:text-slate-400">{method}</div>
+                <div className="font-mono text-sm tabular-nums">{termWeights}</div>
+                {activeRecord.warnings?.includes('mixed_term_methods') && (
+                  <div className="text-amber-500">{t('历史窗口包含不同期限方法，排名不可用', 'Ranks unavailable across mixed term methods')}</div>
+                )}
+              </div>
               <div className="p-3.5 flex justify-between items-center">
                 <span className="text-slate-600 dark:text-slate-400">{t('目标到期日与剩余天数:', 'Target Expiration & DTE:')}</span>
                 <span className="text-slate-900 dark:text-white font-medium">
@@ -1250,7 +1269,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                 <span className="text-slate-900 dark:text-white font-medium">
                   {record.implied_forward != null ? `$${record.implied_forward.toFixed(2)}` : 'N/A'}{' '}
                   <span className="text-[13px] text-slate-500 font-normal">
-                    ({record.forward_sample_count ?? 0} {t('组配对行权价', 'paired strikes')}, σ={record.forward_dispersion != null ? record.forward_dispersion.toFixed(2) : 'N/A'})
+                    ({record.forward_sample_count ?? 'N/A'} {t('组配对行权价', 'paired strikes')}, σ={record.forward_dispersion != null ? record.forward_dispersion.toFixed(2) : 'N/A'})
                   </span>
                 </span>
               </div>
@@ -1284,7 +1303,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                 <div>
                   <span className="text-slate-500">{t('解算隐波 IV: ', 'Solved IV: ')}</span>
                   <span className="text-slate-900 dark:text-white font-bold">
-                    {record.put_25d_iv != null ? `${(record.put_25d_iv * 100).toFixed(1)}%` : 'N/A'}
+                    <span title={termTooltip}>{record.put_25d_iv != null ? `${(record.put_25d_iv * 100).toFixed(1)}%` : 'N/A'}</span>
                   </span>
                 </div>
                 <div>
@@ -1336,7 +1355,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
                 <div>
                   <span className="text-slate-500">{t('解算隐波 IV: ', 'Solved IV: ')}</span>
                   <span className="text-slate-900 dark:text-white font-bold">
-                    {record.call_25d_iv != null ? `${(record.call_25d_iv * 100).toFixed(1)}%` : 'N/A'}
+                    <span title={termTooltip}>{record.call_25d_iv != null ? `${(record.call_25d_iv * 100).toFixed(1)}%` : 'N/A'}</span>
                   </span>
                 </div>
                 <div>

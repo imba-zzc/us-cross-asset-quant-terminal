@@ -125,3 +125,9 @@ Share counts outside the accepted range need independent confirmation in a later
 The [ThetaData EOD schema](https://thetadata.net/docs/operations_python/interest_rate_history_eod.html) reports SOFR in percent. Keep `THETADATA_SOFR_UNIT=percent` (0.03 becomes 0.0003). Use `decimal` only for an explicitly decimal feed. After Treasury, use the latest report through valuation, subject to inclusive decimal bounds `RISK_FREE_RATE_MIN=-0.01` and `RISK_FREE_RATE_MAX=0.25`. Rejected reports are unavailable. Only `RATE_FALLBACK_ENABLED=true` permits a labeled static fallback, excluded from research. DTCC fixed coupons are decimal with the existing SNAC guard.
 
 Missing or extreme parity leaves forward, carry, dispersion, IV and Delta unavailable. One pair has no dispersion. See [optional cleanup](docs/api.md#upgrading-a-local-database).
+
+### Optional constant maturity
+
+Set `CONSTANT_MATURITY_ENABLED=true` to interpolate ATM and each local BSM 25Δ IV in total variance. Default is off. `CONSTANT_MATURITY_TARGET_DTE` inherits `TARGET_DTE` (30). Both sides share `MIN_DTE` and `MAX_DTE` (21–45). Missing legs stay unavailable. Mixed history suppresses IV and skew ranks. See [method](docs/methodology.md#optional-constant-maturity-at-fixed-delta) and [upgrade](docs/api.md#constant-maturity-upgrade).
+
+For 60 symbols at 25 requests/minute, budget one underlying, one expiry list and two chains per symbol plus one 90D chain if enabled. A cold refresh takes about 240 requests (9.6 minutes) without 90D or 300 (12 minutes) with it, up to 60 extra requests (2.4 minutes) versus one front chain. Exact targets and overlapping expiries reuse a chain. Calendar, rate requests, retries, caching and network latency can change totals.

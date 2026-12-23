@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add opt-in constant-maturity total variance, audited per-expiry inputs, bilingual details and isolated rank histories. Back up SQLite before the additive schema upgrade.
+
 - Keep failed parity and single-pair dispersion null. Provide an opt-in, idempotent repair for legacy parity failures.
 
 - Normalize dated SOFR using an explicit unit and bounds to preserve low rates. Read SDR fixed coupons as decimals.
@@ -19,7 +21,7 @@
 - Compute scale-independent risk-neutral tails from the local smile slope and report invalid probability mass or non-convexity.
 - Show feasible negative and zero ETF correlation proxies. Keep infeasible values for diagnosis and exclude them from historical percentiles.
 
-See [methods](docs/methodology.md#strategy-sandbox-and-explicit-scenarios) and [API changes](docs/api.md#strategy-and-volatility-responses). No schema migration is needed. See [cache handling](docs/api.md#cache-handling-for-existing-snapshots) for historical quotes and scalar recalculation.
+See [methods](docs/methodology.md#strategy-sandbox-and-explicit-scenarios) and [API changes](docs/api.md#strategy-and-volatility-responses). For the optional constant-maturity columns see the [upgrade guide](docs/api.md#constant-maturity-upgrade). See [cache handling](docs/api.md#cache-handling-for-existing-snapshots) for historical quotes and scalar recalculation.
 
 ## v0.2.0
 

@@ -21,8 +21,10 @@ from ..providers.factory import get_market_data_provider
 from ..analytics.pricing import year_fraction
 from ..models.dashboard import Chain
 from ..analytics.quality import smile_source, carry_available, rate_available, parity_failure, positive
+from ..analytics.constant_maturity import combine_terms
 from ..analytics.forward import estimate_implied_forward_and_carry
 from ..analytics.option_selection import (
+    maturity_bracket,
     select_target_expiration_candidates,
     order_expiration_candidates_for_fetch,
     filter_valid_quotes,
@@ -343,6 +345,7 @@ class RefreshService:
         rate: float,
         chains=None,
         diagnostics=None,
+        chain_cache=None,
     ) -> tuple[Optional[float], Optional[str], Optional[int]]:
         """Optional 90D (60-120 DTE) ATM IV lookup for IV30 vs IV90 term structure slope."""
         try:
@@ -359,7 +362,10 @@ class RefreshService:
 
             for cand_exp, cand_dte in ordered[:settings.TERM_MAX_CANDIDATES]:
                 try:
-                    chain = provider.get_option_chain_eod(symbol, cand_exp, valuation_date)
+                    if chain_cache is not None and cand_exp in chain_cache:
+                        chain = chain_cache[cand_exp]
+                    else:
+                        chain = provider.get_option_chain_eod(symbol, cand_exp, valuation_date)
                 except Exception:
                     continue
                 if not chain:
@@ -404,6 +410,7 @@ class RefreshService:
                     continue
                 atm_iv_90, _ = calculate_atm_iv(contracts, forward_or_spot=f_term)
                 if chains is not None and atm_iv_90 is not None:
+                    chains[:] = [c for c in chains if c.expiration != cand_exp]
                     chains.append(Chain(expiration=cand_exp, dte=cand_dte, forward=f_term, rate=rate,
                                         carry=q_term, quotes=contracts, forward_sample_count=samples,
                                         forward_warnings=warnings))
@@ -433,6 +440,10 @@ class RefreshService:
             status="valid",
             warnings=[],
         )
+
+        if settings.CONSTANT_MATURITY_ENABLED:
+            record.term_method = "constant_maturity_total_variance"
+            record.dte = settings.CONSTANT_MATURITY_TARGET_DTE or settings.TARGET_DTE
 
         # 1. Fetch underlying stock quote
         try:
@@ -465,9 +476,58 @@ class RefreshService:
             expirations = provider.get_expirations(symbol, valuation_date)
         except Exception as e:
             record.status = "no_option_data"
+            if settings.CONSTANT_MATURITY_ENABLED:
+                record.warnings.append("constant_maturity_unavailable")
             record.warnings.append(f"expirations_fetch_failed: {type(e).__name__}")
             return record
 
+        cache = {}
+        if settings.CONSTANT_MATURITY_ENABLED:
+            legs = []
+            for exp, dte, weight in maturity_bracket(
+                    expirations, valuation_date, record.dte, settings.MIN_DTE, settings.MAX_DTE):
+                leg = record.model_copy(deep=True)
+                leg.expiration, leg.dte = exp, dte
+                try:
+                    cache[exp] = provider.get_option_chain_eod(symbol, exp, valuation_date)
+                except Exception as e:
+                    logger.warning("option_chain_fetch_failed: %s", type(e).__name__)
+                    cache[exp] = None
+                    leg.warnings.append("option_chain_fetch_failed")
+                if cache[exp]:
+                    self._solve_expiry(leg, cache[exp], rate_obs, exp, dte)
+                else:
+                    leg.status = "no_option_data"
+                    leg.warnings.append("empty_option_chain")
+                legs.append((leg, weight))
+            record = combine_terms(record, legs)
+        else:
+            record = self._single_expiry(record, provider, expirations, rate_obs)
+
+        # 10. Optional 90D Term Structure (IV30 - IV90 in vol points)
+        do_term = settings.ENABLE_TERM_STRUCTURE if fetch_term_structure is None else fetch_term_structure
+        if do_term and record.status == "valid" and record.atm_iv is not None and record.underlying_price is not None:
+            iv_90d, term_exp, term_dte = self._compute_term_iv90(
+                provider=provider,
+                symbol=symbol,
+                valuation_date=valuation_date,
+                expirations=expirations,
+                spot=record.underlying_price,
+                rate=rate_obs.rate,
+                chains=record.chains, diagnostics=record.warnings, chain_cache=cache,
+            )
+            if iv_90d is not None:
+                record.iv_90d = round(iv_90d, 6)
+                record.term_slope_30_90 = round((record.atm_iv - iv_90d) * 100.0, 2)
+                record.term_expiration = term_exp
+                record.term_dte = term_dte
+            else:
+                record.warnings.append("term_90d_unavailable")
+
+        return record
+
+    def _single_expiry(self, record, provider, expirations, rate_obs):
+        symbol, valuation_date = record.symbol, record.valuation_date
         exp_cands = select_target_expiration_candidates(
             expirations,
             valuation_date,
@@ -510,6 +570,11 @@ class RefreshService:
             record.warnings.append(err_msg)
             return record
 
+        return self._solve_expiry(record, chain, rate_obs, exp, dte)
+
+    @staticmethod
+    def _solve_expiry(record, chain, rate_obs, exp, dte):
+        symbol, valuation_date = record.symbol, record.valuation_date
         record.expiration = exp
         record.dte = dte
         T = year_fraction(valuation_date, exp)
@@ -634,26 +699,6 @@ class RefreshService:
         if smile_pts:
             record.smile_points = smile_pts
             record.smile_source = smile_source(smile_pts)
-
-        # 10. Optional 90D Term Structure (IV30 - IV90 in vol points)
-        do_term = settings.ENABLE_TERM_STRUCTURE if fetch_term_structure is None else fetch_term_structure
-        if do_term and record.status == "valid" and record.atm_iv is not None and record.underlying_price is not None:
-            iv_90d, term_exp, term_dte = self._compute_term_iv90(
-                provider=provider,
-                symbol=symbol,
-                valuation_date=valuation_date,
-                expirations=expirations,
-                spot=record.underlying_price,
-                rate=rate_obs.rate,
-                chains=record.chains, diagnostics=record.warnings,
-            )
-            if iv_90d is not None:
-                record.iv_90d = round(iv_90d, 6)
-                record.term_slope_30_90 = round((record.atm_iv - iv_90d) * 100.0, 2)
-                record.term_expiration = term_exp
-                record.term_dte = term_dte
-            else:
-                record.warnings.append("term_90d_unavailable")
 
         return record
 

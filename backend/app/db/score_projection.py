@@ -156,23 +156,35 @@ class ScoreBook:
         self.iv_scores = {}
         # Build the cross-section before filtering for a single ticker or sector.
         daily = defaultdict(dict)
-        for day, sym, raw, iv in rows:
-            daily[day][sym] = (raw, iv)
+        self.mixed = set()
+        last_seen = defaultdict(dict)
+        for day, sym, raw, iv, method in rows:
+            daily[day][sym] = (raw, iv, method)
         skew_windows, iv_windows = defaultdict(_Window), defaultdict(_Window)
         for day in sorted(daily):
             ordinal = date.fromisoformat(day).toordinal()
             emit = only_date is None or day == only_date
-            values = {sym: raw for sym, (raw, _) in daily[day].items()
+            values = {sym: raw for sym, (raw, _, _) in daily[day].items()
                       if raw is not None and math.isfinite(raw)}
             percentiles = calculate_cross_sectional_percentiles(values) if emit else {}
-            for sym, raw in values.items():
-                history = skew_windows[sym].advance(ordinal, raw if abs(raw) <= policy.limit else None)
-                if emit:
-                    self.pairs[day, sym] = _pair(sym, raw, percentiles[sym], history, policy)
-            for sym, (_, iv) in daily[day].items():
-                if policy.valid_iv(iv):
-                    history = iv_windows[sym].advance(ordinal, iv)
+            for sym, (raw, iv, method) in daily[day].items():
+                last_seen[sym][method] = ordinal
+                mixed = any(other != method and when >= ordinal - WINDOW_DAYS
+                            for other, when in last_seen[sym].items())
+                if emit and mixed:
+                    self.mixed.add((day, sym))
+                # Config baselines predate constant maturity and only describe single expiries.
+                single = method == "single_expiry"
+                key = sym, method
+                if sym in values:
+                    history = skew_windows[key].advance(ordinal, raw if abs(raw) <= policy.limit else None)
                     if emit:
+                        self.pairs[day, sym] = (
+                            SkewScores(percentiles[sym]) if mixed or (not single and len(history) < policy.min_history)
+                            else _pair(sym, raw, percentiles[sym], history, policy))
+                if policy.valid_iv(iv):
+                    history = iv_windows[key].advance(ordinal, iv)
+                    if emit and not mixed and (single or len(history) >= policy.min_history):
                         self.iv_scores[day, sym] = _iv_score(sym, iv, history, policy)
 
     def iv_rank(self, day, symbol):
@@ -202,7 +214,9 @@ class ScoreBook:
                                                   p.low, p.high, p.iv_low, p.iv_high)
         warning = "insufficient_history_for_skew_rank"
         record.warnings = [w for w in record.warnings if w not in (
-            warning, "insufficient_history_for_iv_rank", "invalid_atm_iv")]
+            warning, "insufficient_history_for_iv_rank", "invalid_atm_iv", "mixed_term_methods")]
+        if key in self.mixed:
+            record.warnings.append("mixed_term_methods")
         if record.status == "valid" and iv.rank is None:
             record.warnings.append("insufficient_history_for_iv_rank" if p.valid_iv(record.atm_iv)
                                    else "invalid_atm_iv")
@@ -212,7 +226,7 @@ class ScoreBook:
 
 
 def _raw(db):
-    return db.query(Row.valuation_date, Row.symbol, Row.raw_put_skew_vol_points, Row.atm_iv).filter(
+    return db.query(Row.valuation_date, Row.symbol, Row.raw_put_skew_vol_points, Row.atm_iv, Row.term_method).filter(
         Row.status == "valid", ~Row.provider.startswith(MOCK_PROVIDER_PREFIX)
     )
 
@@ -257,7 +271,7 @@ def score_incoming(db: Optional[Session], records, day: str, merge_existing: boo
         else:
             query = query.filter(Row.symbol.in_(list(incoming)))
         rows = [r for r in query if r.valuation_date != day or r.symbol not in incoming]
-    rows.extend((day, r.symbol, r.raw_put_skew_vol_points, r.atm_iv)
+    rows.extend((day, r.symbol, r.raw_put_skew_vol_points, r.atm_iv, r.term_method)
                 for r in incoming.values() if r.status == "valid"
                 and (db is None or not r.provider.startswith(MOCK_PROVIDER_PREFIX)))
     return ScoreBook(ScorePolicy.current(), rows, only_date=day)

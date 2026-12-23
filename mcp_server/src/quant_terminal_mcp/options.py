@@ -26,6 +26,7 @@ STATUSES = {
     "no_valid_expiration",
     "invalid_quote",
     "missing_carry",
+    "constant_maturity_unavailable",
     "iv_solver_failed",
     "missing_25d_put",
     "missing_25d_call",
@@ -46,6 +47,8 @@ QUALITY = (
         "invalid_atm_iv",
         "far_atm_forward_pair",
         "wide_implied_carry",
+        "mixed_term_methods",
+        "calendar_variance_inversion",
         "non_session",
         "invalid_inputs",
         "unaudited_smile",
@@ -219,6 +222,7 @@ def health(q: i.Health, r: Response):
 
 
 class Row(Record):
+    term_method: Literal["single_expiry", "constant_maturity_total_variance"] = "single_expiry"
     symbol: i.Symbol
     valuation_date: i.Day
     sector: i.Sector | None = None
@@ -352,13 +356,28 @@ class Quote(Record):
 
 
 class Wing(Record):
-    selection_method: Literal["interpolated", "nearest", "none"]
+    selection_method: Literal["interpolated", "nearest", "none", "total_variance"]
     target_delta: float
     effective_delta: float | None
     source_contracts: list[Quote] = Field(max_length=2)
 
 
+class TermInput(Record):
+    expiration: i.Day
+    dte: int
+    weight: float = Field(ge=0, le=1)
+    implied_forward: float | None
+    implied_carry: float | None
+    risk_free_rate: float | None
+    atm_iv: float | None
+    put_25d_iv: float | None
+    call_25d_iv: float | None
+    put_contract_details: Wing | None
+    call_contract_details: Wing | None
+
+
 class Evidence(Record):
+    term_inputs: list[TermInput] = Field(default_factory=list, max_length=2)
     risk_free_rate: float | None
     rate_source: Literal["SOFR", "US_TREASURY_3M", "US_TREASURY_1M", "US_TREASURY_1M (MOCK)", "FALLBACK_RATE", "MISSING_RATE"] | None
     implied_forward: float | None
@@ -451,20 +470,24 @@ def ticker(q: i.Ticker, r: Response):
             not evidence.rate_source or (evidence.rate_source.endswith("(MOCK)") == (q.data_mode == "demo")),
             "SOURCE_MISMATCH",
         )
-        incomplete = any(
-            x is None for x in (evidence.risk_free_rate, evidence.implied_forward, evidence.implied_carry)
-        )
-        for side in ("put", "call"):
-            wing = getattr(evidence, side + "_contract_details")
-            if not wing or wing.selection_method == "none" or wing.effective_delta is None:
-                incomplete = True
-                continue
-            need = 2 if wing.selection_method == "interpolated" else 1
-            incomplete |= len(wing.source_contracts) != need
-            for quote in wing.source_contracts:
-                require(
-                    quote.option_type == side and 0 <= quote.bid <= quote.mid <= quote.ask and quote.ask > 0
-                )
+        constant = raw.get("term_method") == "constant_maturity_total_variance"
+        sources = evidence.term_inputs if constant else [evidence]
+        incomplete = not sources
+        for source in sources:
+            incomplete |= any(
+                x is None for x in (source.risk_free_rate, source.implied_forward, source.implied_carry)
+            )
+            for side in ("put", "call"):
+                wing = getattr(source, side + "_contract_details")
+                if not wing or wing.selection_method == "none" or wing.effective_delta is None:
+                    incomplete = True
+                    continue
+                need = 2 if wing.selection_method == "interpolated" else 1
+                incomplete |= len(wing.source_contracts) != need
+                for quote in wing.source_contracts:
+                    require(
+                        quote.option_type == side and 0 <= quote.bid <= quote.mid <= quote.ask and quote.ask > 0
+                    )
         if incomplete:
             warnings.append("Incomplete wing quotes or pricing inputs. Do not infer missing legs.")
     require(isinstance(raw["warnings"], list))

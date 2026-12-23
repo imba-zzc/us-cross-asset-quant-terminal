@@ -109,7 +109,7 @@ def test_implied_vol_no_fake_iv_min_at_intrinsic():
 
 
 def test_extreme_carry_clamped_fallback():
-    """Corrupted parity pair yielding |q| > 50% must clamp carry to 0.0 and emit warnings."""
+    """Corrupted parity pair yielding |q| > 50% must reject both estimates and emit warnings."""
     spot = 25.0
     T = 30.0 / 365.0
     r = 0.04
@@ -124,11 +124,10 @@ def test_extreme_carry_clamped_fallback():
             dte=30, strike=25.0, option_type="put", bid=1.9, ask=2.1, mid=2.0,
         ),
     ]
-    f_val, q_val, _, _, warnings = estimate_implied_forward_and_carry(quotes, spot, T, r)
+    f_val, q_val, samples, dispersion, warnings = estimate_implied_forward_and_carry(quotes, spot, T, r)
     assert "wide_implied_carry" in warnings
     assert "carry_clamped_fallback" in warnings
-    assert q_val == 0.0
-    assert f_val is not None
+    assert (f_val, q_val, samples, dispersion) == (None, None, 0, None)
 
 
 def test_market_calendar_us_holidays():

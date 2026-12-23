@@ -119,3 +119,5 @@ IV Rank 按标的使用从 D 往前 365 个自然日至 D 的有效本地 ATM IV
 ## 市场数据配置
 
 [ThetaData 日终字段定义](https://thetadata.net/docs/operations_python/interest_rate_history_eod.html)以百分数报告 SOFR。`THETADATA_SOFR_UNIT=percent` 为默认值（0.03 转为 0.0003），仅明确以小数提供时设为 `decimal`。国债主源不可用时取估值日及以前最新报告，换算后按小数闭区间 `RISK_FREE_RATE_MIN=-0.01` 至 `RISK_FREE_RATE_MAX=0.25` 校验，越界记为缺失。仅 `RATE_FALLBACK_ENABLED=true` 时可标注静态回退，研究计算仍排除该值。DTCC 固定票息按小数读取并保留 SNAC 保护。
+
+平价缺失或隐含持有成本极端时，远期、持有成本、离散度、IV 和 Delta 均为 N/A。单样本离散度也为 N/A。参见[可选修复](docs/api.md#upgrading-a-local-database)。

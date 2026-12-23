@@ -38,7 +38,7 @@ $$
 \text{Implied Forward } F = \text{median}(F_1, \dots, F_N), \quad q = r - \frac{\ln(F / S)}{T}
 $$
 
-Risk-free rate $r$ is sourced from official U.S. Treasury 1M Par Yields (divided unconditionally by 100 from percentage CSV values, with cross-year early-January walkback). Extreme carry anomalies ($|q| > 50\%$) are flagged (`carry_clamped_fallback`) and safely clamped to $q = 0$ to prevent surface distortion.
+Risk-free rate $r$ is sourced from official U.S. Treasury 1M Par Yields (divided unconditionally by 100 from percentage CSV values, with cross-year early-January walkback). Extreme carry above `FORWARD_CARRY_FALLBACK` in absolute value retains the warning `carry_clamped_fallback`. The snapshot is marked `missing_carry` and IV and Delta are N/A.
 
 ## 4. Numerical IV Inversion & 25Δ Selection
 Solves $\text{BSM}(S, K, T, r, q, \sigma) = \text{Option Mid}$ via `scipy.optimize.brentq` after strict no-arbitrage bound verification (never returning synthetic `iv_min` at intrinsic boundaries).
@@ -49,7 +49,7 @@ $$
 
 Bracketing strikes around $-0.25$ (Put) and $+0.25$ (Call) are linearly interpolated in delta space when bracket width $\Delta_2 - \Delta_1 \le 0.25$ (`MAX_DELTA_BRACKET_WIDTH`). Otherwise the nearest strike within $|\Delta - \Delta_{\text{target}}| \le 0.08$ (`MAX_DELTA_DISTANCE`) is used.
 
-The parity settings are shared by refresh and cache verification. The defaults for `FORWARD_MAX_PAIRS`, `FORWARD_MAX_MONEYNESS`, `FORWARD_CARRY_WARNING` and `FORWARD_CARRY_FALLBACK` are 5, 0.15, 0.35 and 0.50 respectively. The last two apply to absolute annual carry. The underlying estimator preserves diagnostic fallback values. A fresh front without evidence is marked `missing_carry`. A failed far candidate is skipped within `TERM_MAX_CANDIDATES` and its warning is scoped to that date. If none qualifies, IV90 and the slope remain unavailable.
+The parity settings are shared by refresh and cache verification. The defaults for `FORWARD_MAX_PAIRS`, `FORWARD_MAX_MONEYNESS`, `FORWARD_CARRY_WARNING` and `FORWARD_CARRY_FALLBACK` are 5, 0.15, 0.35 and 0.50 respectively. The last two apply to absolute annual carry. Failed parity returns null forward, carry and dispersion with zero samples. A single pair has null dispersion. Two or more pairs use population standard deviation. A fresh front without evidence is marked `missing_carry`. A failed far candidate is skipped within `TERM_MAX_CANDIDATES` and its warning is scoped to that date. If none qualifies, IV90 and the slope remain unavailable.
 
 ### Strategy sandbox and explicit scenarios
 

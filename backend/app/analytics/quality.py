@@ -42,7 +42,7 @@ FORWARD_FAILURES = {
 
 
 def parity_failure(spot, tau, rate, forward, carry, samples, warnings):
-    """Validate parity evidence separately from numeric diagnostic fallbacks."""
+    """Preserve the failure code before checking nullable parity evidence."""
     for warning in warnings:
         if warning in FORWARD_FAILURES:
             return warning

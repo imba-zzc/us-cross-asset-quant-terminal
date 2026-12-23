@@ -129,6 +129,8 @@ python -m app.scripts.upgrade_integrity --dry-run
 python -m app.scripts.upgrade_integrity --apply
 ```
 
+After backing up the database and stopping writers, optionally run `python -m app.scripts.repair_dispersion --dry-run` from backend. Substitute `--apply` to clear only zero dispersion on `missing_carry` rows. Use `--db PATH` to select a local file. Repeated runs are safe. No startup repair runs. Later IV or wing failures may have valid zero dispersion and are preserved.
+
 The default plan opens an existing file read-only. Apply uses the SQLite backup API before upgrading an old schema and verifies integrity. It keeps the original unversioned tables. The application also supports additive startup migration without the CLI backup. No routine reads use legacy aggregate spreads or valuation multiples. Restore a backup to a separate path with writers stopped and point the application at that path to inspect it.
 
 For old aggregate-only databases, repopulate from source. Match the desired historical window. Include extra early CDS days for the anchor horizon. Valid raw DTCC archives may be reused. SEC caches that discarded old revisions cannot be used. The following source refreshes may contact their respective providers.

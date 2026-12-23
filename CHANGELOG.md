@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep failed parity and single-pair dispersion null. Provide an opt-in, idempotent repair for legacy parity failures.
+
 - Normalize dated SOFR using an explicit unit and bounds to preserve low rates. Read SDR fixed coupons as decimals.
 
 - Resolve NY Fed and FRED repo observations per date. Bound macro inputs before both backtests and the three-pillar calculation.

@@ -18,7 +18,7 @@ from ..analytics.option_selection import (
 )
 from ..analytics.pricing import year_fraction
 from ..analytics.portfolio import aligned_returns, beta_and_corr, empirical_beta, mark_position, portfolio_sigma, tail_hedge
-from ..analytics.quality import positive
+from ..analytics.quality import parity_failure, positive
 from ..analytics.forward import estimate_implied_forward_and_carry
 from ..config import settings
 from ..db.database import SessionLocal
@@ -729,11 +729,12 @@ def fetch_multi_tenor_term_structure(
             fwd, q, samples, _, warnings = estimate_implied_forward_and_carry(
                 quotes, spot=spot_obs.price, T=t, r=rate_obs.rate, min_mid=settings.MIN_OPTION_MID,
                 max_relative_spread=settings.MAX_RELATIVE_SPREAD)
-            if not samples or q is None or "carry_clamped_fallback" in warnings or "carry_calculation_error" in warnings:
+            if failure := parity_failure(spot_obs.price, t, rate_obs.rate, fwd, q, samples, warnings):
+                result["warnings"].append(f"{label}:{exp}:{failure}")
                 continue
             solved = calculate_chain_iv_and_deltas(quotes, spot_obs.price, t, rate_obs.rate, q,
                                                     settings.IV_MIN, settings.IV_MAX)
-            atm_iv, _ = calculate_atm_iv(solved, fwd or spot_obs.price)
+            atm_iv, _ = calculate_atm_iv(solved, fwd)
             if not positive(atm_iv):
                 continue
             points.append(dict(bucket=label, expiration=exp, dte=dte, atm_iv_pct=round(atm_iv*100, 2),

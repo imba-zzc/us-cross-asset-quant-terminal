@@ -364,6 +364,7 @@ class Evidence(Record):
     implied_forward: float | None
     implied_carry: float | None
     forward_sample_count: int | None
+    forward_dispersion: float | None = None
     put_contract_details: Wing | None
     call_contract_details: Wing | None
 

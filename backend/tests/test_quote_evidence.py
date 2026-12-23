@@ -223,7 +223,7 @@ def test_failed_refresh_cannot_restore_old_unverified_term(db_session):
         build_strategy_template("calendar_spread", stored)
 
 
-def test_new_unpaired_front_cannot_be_presented_as_parity():
+def test_new_unpaired_front_cannot_be_presented_as_parity(db_session):
     class Unpaired(MockMarketDataProvider):
         def get_option_chain_eod(self, *args):
             return [q for q in super().get_option_chain_eod(*args) if q.option_type == "put"]
@@ -231,3 +231,7 @@ def test_new_unpaired_front_cannot_be_presented_as_parity():
     assert rec.forward_sample_count == 0 and rec.status == "missing_carry"
     assert rec.implied_carry is rec.atm_iv is rec.iv_90d is None
     assert "missing_call_put_pair_for_forward" in rec.warnings
+    upsert_records(db_session, [rec])
+    stored = db_session.query(OptionSkewRecordDB).one()
+    assert stored.status == "missing_carry"
+    assert stored.implied_forward is stored.implied_carry is stored.forward_dispersion is None

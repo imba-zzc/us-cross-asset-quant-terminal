@@ -402,7 +402,7 @@ class RefreshService:
                     if diagnostics is not None:
                         diagnostics.append(f"term:{cand_exp}:missing_call_put_pair_for_forward")
                     continue
-                atm_iv_90, _ = calculate_atm_iv(contracts, forward_or_spot=f_term or spot)
+                atm_iv_90, _ = calculate_atm_iv(contracts, forward_or_spot=f_term)
                 if chains is not None and atm_iv_90 is not None:
                     chains.append(Chain(expiration=cand_exp, dte=cand_dte, forward=f_term, rate=rate,
                                         carry=q_term, quotes=contracts, forward_sample_count=samples,
@@ -544,8 +544,8 @@ class RefreshService:
 
         failure = parity_failure(record.underlying_price, T, rate_obs.rate, f_val, carry_q, f_samples, f_warn)
         if failure:
-            # Keep the estimator's diagnostic contract, never price a snapshot
-            # with a zero inserted by the fallback.
+            record.forward_dispersion = None
+            record.forward_sample_count = 0
             record.status = "missing_carry"
             record.carry_method = "unavailable"
             record.implied_forward = record.implied_carry = None
@@ -573,7 +573,7 @@ class RefreshService:
                                        carry=carry_q, quotes=contracts, forward_sample_count=f_samples,
                                        forward_warnings=f_warn))
         # 7. ATM IV
-        atm_iv, atm_method = calculate_atm_iv(contracts, forward_or_spot=f_val or record.underlying_price)
+        atm_iv, atm_method = calculate_atm_iv(contracts, forward_or_spot=f_val)
         record.atm_iv = atm_iv
         record.atm_method = atm_method
 
@@ -630,7 +630,7 @@ class RefreshService:
         record.call_volume = call_vol
         record.put_call_volume_ratio = pc_ratio
 
-        smile_pts = extract_iv_smile_points(contracts, forward_or_spot=f_val or record.underlying_price)
+        smile_pts = extract_iv_smile_points(contracts, forward_or_spot=f_val)
         if smile_pts:
             record.smile_points = smile_pts
             record.smile_source = smile_source(smile_pts)

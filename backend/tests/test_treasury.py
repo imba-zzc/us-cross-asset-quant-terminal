@@ -4,7 +4,6 @@ from pathlib import Path
 import pytest
 
 from app.providers.treasury import TreasuryRateProvider
-from app.providers.thetadata import ThetaDataMarketDataProvider
 
 SAMPLE_TREASURY_CSV = """Date,"1 Mo","1.5 Month","2 Mo","3 Mo","4 Mo","6 Mo","1 Yr","2 Yr","3 Yr","5 Yr","7 Yr","10 Yr","20 Yr","30 Yr"
 09/04/2026,3.79,3.83,3.90,3.91,4.00,3.98,4.13,4.37,4.45,4.54,4.65,4.78,5.25,5.24

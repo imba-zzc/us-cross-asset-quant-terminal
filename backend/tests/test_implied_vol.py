@@ -1,4 +1,3 @@
-import pytest
 from app.analytics.pricing import bsm_price
 from app.analytics.implied_vol import solve_implied_vol
 

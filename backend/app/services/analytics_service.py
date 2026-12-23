@@ -34,7 +34,6 @@ from ..db.liquidity_repository import get_liquidity_series_map
 from ..db.models import CdsSpreadRecordDB, OptionSkewRecordDB
 from ..db.repository import (
     MOCK_PROVIDER_PREFIX,
-    get_available_dates,
     get_latest_valuation_date,
     get_records_for_date,
 )
@@ -1017,7 +1016,7 @@ def get_dispersion_and_correlation(
         series.append(pt)
 
     latest_map = by_date_sym.get(latest_date, {})
-    for bid, title_en, title_zh, idx_sym, members in basket_defs:
+    for bid, title_en, title_zh, idx_sym, _members in basket_defs:
         res = current[bid]
         hist_corrs = histories[bid]
         corr_pct_rank = None

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Lock backend, desktop and MCP test dependencies and run Ruff, Next lint and component regressions in CI.
+
 - Classify provider and worker exceptions, suppress vendor text and query strings, and keep failed counts, stale checks and rate-dependent CDS calculations unavailable.
 
 - Add opt-in constant-maturity total variance, audited per-expiry inputs, bilingual details and isolated rank histories. Back up SQLite before the additive schema upgrade.

@@ -1,7 +1,6 @@
 from __future__ import annotations
 import math
-from typing import Dict, List, Literal, Optional, Tuple
-import numpy as np
+from typing import Dict, Literal, Optional
 from scipy.stats import rankdata
 
 def calculate_cross_sectional_percentiles(

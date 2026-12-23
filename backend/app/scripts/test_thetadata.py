@@ -1,5 +1,4 @@
 from __future__ import annotations
-import sys
 import argparse
 from ..config import settings
 from ..providers.thetadata import ThetaDataMarketDataProvider

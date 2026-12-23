@@ -1,4 +1,3 @@
-import pytest
 from app.analytics.skew import calculate_raw_put_skew
 
 def test_calculate_raw_put_skew():

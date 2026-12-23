@@ -7,9 +7,6 @@ import pytest
 
 from app.analytics.positioning_engine import (
     CTA_MIN_WARMUP_BARS,
-    build_cftc_contract_card,
-    build_cta_contract_card,
-    build_equity_aggregate_cftc_series,
     compute_cta_positioning_series,
     compute_us_equity_composite_cta,
     compute_zscore,
@@ -19,9 +16,7 @@ from app.analytics.positioning_engine import (
 from app.db.positioning_repository import (
     upsert_cftc_records,
     upsert_cta_records,
-    upsert_cta_reference_snapshot,
 )
-from app.models.positioning import CONTRACT_BY_SYMBOL
 from app.providers.positioning import PositioningDataProvider, parse_simplify_cta_xlsx
 
 

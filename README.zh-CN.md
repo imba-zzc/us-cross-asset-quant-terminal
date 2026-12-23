@@ -129,3 +129,7 @@ IV Rank 按标的使用从 D 往前 365 个自然日至 D 的有效本地 ATM IV
 60 个标的、每分钟 25 次请求，每个标的按现货、到期日列表、两条近端链估算，冷刷新约 240 次、9.6 分钟。加上 90D 链约 300 次、12 分钟。相比单近端链多约 60 次、2.4 分钟。精确命中或到期日重叠时复用链，日历、利率、缓存、重试和网络延迟另计。
 
 5 年期国债查询抛错时，依赖该利率的 CDS 估值为 N/A。参见[异常诊断](docs/api.md#failure-diagnostics)。
+
+## 可复现安装
+
+Python 3.13 使用 `python -m pip install -r backend/requirements.lock`，前端在 frontend 下运行 `npm ci`。升级时先改直接依赖约束，用已安装的 uv 运行 `python scripts/lock_dependencies.py` 重建四份锁文件，检查差异，执行 Ruff、ESLint 和[完整验证](CONTRIBUTING.md#upgrade-dependencies)。

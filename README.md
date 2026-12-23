@@ -133,3 +133,7 @@ Set `CONSTANT_MATURITY_ENABLED=true` to interpolate ATM and each local BSM 25Δ 
 For 60 symbols at 25 requests/minute, budget one underlying, one expiry list and two chains per symbol plus one 90D chain if enabled. A cold refresh takes about 240 requests (9.6 minutes) without 90D or 300 (12 minutes) with it, up to 60 extra requests (2.4 minutes) versus one front chain. Exact targets and overlapping expiries reuse a chain. Calendar, rate requests, retries, caching and network latency can change totals.
 
 An exception during a five-year Treasury lookup leaves rate-dependent CDS fields unavailable. See [failure diagnostics](docs/api.md#failure-diagnostics).
+
+## Reproducible installation
+
+Install with `python -m pip install -r backend/requirements.lock` on Python 3.13 and `npm ci` in frontend. To upgrade, edit direct constraints then regenerate all four Python locks with `python scripts/lock_dependencies.py` using uv. Review dependency changes, run Ruff and ESLint and follow the [verification checklist](CONTRIBUTING.md#upgrade-dependencies).

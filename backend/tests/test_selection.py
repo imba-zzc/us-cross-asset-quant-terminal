@@ -1,4 +1,3 @@
-import pytest
 from app.models.dashboard import ContractDetail
 from app.analytics.option_selection import (
     select_target_expiration,

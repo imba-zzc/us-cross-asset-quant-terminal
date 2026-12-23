@@ -1,4 +1,3 @@
-import pytest
 from app.models.market_data import OptionEODObservation
 from app.analytics.forward import estimate_implied_forward_and_carry
 

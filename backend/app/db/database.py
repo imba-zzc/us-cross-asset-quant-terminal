@@ -57,7 +57,7 @@ def integrity_status(db):
 
 
 def init_db(target_engine=None):
-    from . import models  # Register all mappings for the standalone upgrade command.
+    from . import models  # noqa: F401 - Register all mappings for the standalone upgrade command.
     bind_engine = target_engine or engine
     Base.metadata.create_all(bind=bind_engine)
     # Safe SQLite column migration for additive schema updates

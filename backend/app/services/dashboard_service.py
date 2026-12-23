@@ -1,9 +1,7 @@
 from __future__ import annotations
 import datetime
-import statistics
 from collections import defaultdict
 from typing import Dict, List, Optional, Tuple
-from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
 from ..analytics.advanced_vol import (
@@ -12,7 +10,7 @@ from ..analytics.advanced_vol import (
     estimate_risk_neutral_tail_probs,
 )
 from ..analytics.pricing import bsm_greeks
-from ..analytics.quality import rate_available, carry_available, finite_or_none, valid_term, lag_day, positive
+from ..analytics.quality import rate_available, carry_available, finite_or_none, valid_term, positive
 from ..analytics.market_calendar import previous_us_trading_day
 from ..db.score_projection import score_book
 from ..analytics.volatility_metrics import (

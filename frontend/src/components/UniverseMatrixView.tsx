@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Compass, Info, Route } from 'lucide-react';
 import { TickerSkewRecord } from '../types/dashboard';
 import { TrajectoryPoint } from '../types/analytics';
@@ -166,13 +166,13 @@ export const UniverseMatrixView: React.FC<UniverseMatrixViewProps> = ({
     );
   }, [records]);
 
-  const classifyPoint = (r: TickerSkewRecord): string => {
+  const classifyPoint = useCallback((r: TickerSkewRecord): string => {
     const iv = r.iv_rank ?? 50;
     const sk = r.skew_score ?? 50;
     const yKey = iv >= ivHighMin ? 'high' : iv >= ivLowMax ? 'neutral' : 'low';
     const xKey = sk >= skewHighMin ? 'high' : sk > skewLowMax ? 'balanced' : 'low';
     return `${yKey}_${xKey}`;
-  };
+  }, [ivHighMin, ivLowMax, skewHighMin, skewLowMax]);
 
   const buckets = useMemo(() => {
     const map: Record<string, TickerSkewRecord[]> = {};
@@ -184,7 +184,7 @@ export const UniverseMatrixView: React.FC<UniverseMatrixViewProps> = ({
       if (map[k]) map[k].push(pt);
     });
     return map;
-  }, [validPoints, skewLowMax, skewHighMin, ivLowMax, ivHighMin]);
+  }, [validPoints, classifyPoint]);
 
   const pointColor = (r: TickerSkewRecord): string => {
     const k = classifyPoint(r);

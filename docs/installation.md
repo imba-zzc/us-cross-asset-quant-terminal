@@ -11,7 +11,7 @@ Use Python 3.13, Node.js 22 and npm. Start in the repository root. The first ins
 | Step | Windows PowerShell | macOS or Linux |
 |---|---|---|
 | Create environment | `python -m venv .venv` | `python3.13 -m venv .venv` |
-| Install backend | `.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt` | `.venv/bin/python -m pip install -r backend/requirements.txt` |
+| Install backend | `.\.venv\Scripts\python.exe -m pip install -r backend/requirements.lock` | `.venv/bin/python -m pip install -r backend/requirements.lock` |
 | Start backend | `.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000` | `.venv/bin/python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000` |
 
 In a second terminal at the repository root, run `cd frontend`, `npm ci` and `npm run dev`. Open [the dashboard](http://127.0.0.1:3000) and select **Load Demo Mock Universe**. Use **Ctrl+C** in each terminal to stop. The local API has no user authentication. Keep both ports on loopback.
@@ -66,7 +66,7 @@ From a clean checkout with Python 3.13, Node.js and WebView2 available, run the 
 
 ~~~powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r backend/requirements-desktop.txt
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-desktop.lock
 npm ci --prefix frontend
 .\.venv\Scripts\python.exe build_desktop.py --no-shortcuts
 ~~~

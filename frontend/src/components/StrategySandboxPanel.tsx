@@ -85,6 +85,8 @@ export const StrategySandboxPanel: React.FC<StrategySandboxPanelProps> = ({ reco
 
   useEffect(() => {
     setTemplateId(recommendTemplate(record));
+    // Preserve the user's template when a same-session detail fetch replaces the record.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [record.symbol, record.valuation_date, record.regime_key, record.provider]);
 
   useEffect(() => {

@@ -15,11 +15,8 @@ import httpx
 from ..models.positioning import (
     BENCHMARK_CTA_ETFS,
     CONTRACT_BY_CFTC_CODE,
-    CONTRACT_BY_SYMBOL,
-    CTA_CONTRACTS,
     CftcReportMode,
     POSITIONING_CONTRACTS,
-    PositioningContractSpec,
     RawCftcObservation,
     RawFuturesBar,
     RawFuturesHistory,

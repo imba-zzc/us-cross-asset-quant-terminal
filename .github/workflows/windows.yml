@@ -43,7 +43,7 @@ jobs:
           "TERMINAL_VERSION=$version" >> $env:GITHUB_ENV
           "ARCHIVE=USQuantTerminal-v$version-windows-x64.zip" >> $env:GITHUB_ENV
       - run: python scripts/check_public_files.py
-      - run: python -m pip install -r backend/requirements-desktop.txt
+      - run: python -m pip install -r backend/requirements-desktop.lock
       - run: python -m pytest -q
         working-directory: backend
       - run: npm ci --no-audit --no-fund

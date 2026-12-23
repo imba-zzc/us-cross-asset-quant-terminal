@@ -45,7 +45,7 @@ def estimate_implied_forward_and_carry(
                   for key, group in groups.items()}
     while True:
         calls, puts = {}, {}
-        for key, group in candidates.items():
+        for group in candidates.values():
             obs = group[-1]
             (calls if obs.option_type == "call" else puts)[obs.strike] = obs.mid
         result = parity_from_mids(calls, puts, spot, T, r, max_pairs, max_moneyness_pct,

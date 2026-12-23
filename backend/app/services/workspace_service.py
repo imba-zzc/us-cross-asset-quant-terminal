@@ -5,11 +5,11 @@ import logging
 import math
 import threading
 from collections import defaultdict
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 
 from ..analytics.advanced_vol import calculate_forward_volatility
-from ..analytics.market_calendar import is_us_equity_trading_day, previous_us_trading_day, us_eastern_today
+from ..analytics.market_calendar import is_us_equity_trading_day, previous_us_trading_day
 from ..analytics.option_selection import (
     select_target_expiration_candidates, order_expiration_candidates_for_fetch,
     calculate_atm_iv,

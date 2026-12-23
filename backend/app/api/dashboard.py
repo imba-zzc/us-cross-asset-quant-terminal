@@ -2,7 +2,7 @@ from __future__ import annotations
 import csv
 import io
 from typing import Optional
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from ..db.database import get_db
@@ -17,6 +17,7 @@ DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
 
 @router.get("/dashboard", response_model=DashboardResponse)
 def get_dashboard(
+    x_uqt_research: str = Header(""),
     valuation_date: Optional[str] = Query(
         None,
         pattern=DATE_PATTERN,
@@ -25,7 +26,8 @@ def get_dashboard(
     force_mock: bool = Query(False, description="Force in-memory mock data generation for demonstration"),
     db: Session = Depends(get_db),
 ):
-    return get_dashboard_data(db, valuation_date=valuation_date, force_mock=force_mock)
+    return get_dashboard_data(db, valuation_date=valuation_date, force_mock=force_mock,
+                              research=x_uqt_research == "1")
 
 
 @router.get("/dates")

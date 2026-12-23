@@ -21,6 +21,8 @@ Explore option volatility across 60 US stocks and ETFs, then compare it with cre
 
 Extract the entire folder, run `USQuantTerminal.exe`, choose **EN** and select **Load Demo Mock Universe**. The unsigned desktop app uses Edge WebView2. The options demo runs in memory without credentials.
 
+**[Local read-only MCP for Codex and other stdio clients](docs/mcp.md)** · Ten research tools, including an auditable NVDA demo. Install the adapter separately. The current source supports desktop discovery. The linked v0.2.0 ZIP predates it.
+
 ## Inside the terminal
 
 The options views use the built-in demo. The other panels show isolated, synthetic test inputs. No market observations, personal accounts or portfolio positions appear in these screenshots. Select an image to enlarge it.

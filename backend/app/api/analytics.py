@@ -1,7 +1,7 @@
 from __future__ import annotations
 import datetime
 from typing import Literal, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -192,8 +192,8 @@ def ai_grounded_summary(
 
 
 @router.get("/analytics/data-health")
-def data_health(db: Session = Depends(get_db)):
-    return get_data_health_report(db)
+def data_health(db: Session = Depends(get_db), x_uqt_research: str = Header("")):
+    return get_data_health_report(db, research=x_uqt_research == "1")
 
 
 # --- Custom Chart Event Annotations CRUD ---

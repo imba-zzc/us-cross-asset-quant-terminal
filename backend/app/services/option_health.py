@@ -33,7 +33,7 @@ def _smile_quality(raw, min_strikes):
     return smile_source(parse_smile(raw))
 
 
-def get_option_health(db, as_of=None):
+def get_option_health(db, as_of=None, *, include_repair=True):
     tickers = list(dict.fromkeys(settings.tickers))
     query = db.query(Row.symbol, Row.valuation_date, Row.status, Row.atm_iv, Row.iv_90d, Row.term_slope_30_90,
                      Row.dte, Row.risk_free_rate, Row.implied_forward, Row.implied_carry, Row.put_contract_details_json, Row.call_contract_details_json,
@@ -142,5 +142,5 @@ def get_option_health(db, as_of=None):
         quote_mismatches=quote_mismatches, reprice_tolerance_usd=settings.QUOTE_REPRICE_TOLERANCE_USD,
         recent_sessions=len(recent), rolling_52w_ready_count=counts["db_rolling_52w"],
         baseline_fallback_count=counts["config_baseline"], min_history_threshold=settings.MIN_HISTORY_FOR_ROLLING_52W,
-        repair=repair_status() if not as_of or latest == expected else None)
+        repair=repair_status() if include_repair and (not as_of or latest == expected) else None)
     return stats, sorted(by_symbol.values(), key=lambda e: (e["recent_30d_valid"], e["valid_rows"], e["symbol"]))

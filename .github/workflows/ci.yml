@@ -51,3 +51,31 @@ jobs:
         run: npm run build
         env:
           NEXT_OUTPUT_EXPORT: 'true'
+
+  mcp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            mcp_server/pyproject.toml
+      - run: python -m pip install -r backend/requirements.txt
+      - run: python -m pip install -e "./mcp_server[test]"
+      - run: python -m pip check
+      - name: Exercise local desktop server startup and shutdown
+        run: python -m pytest -q backend/tests/test_desktop_discovery.py
+      - name: Offline adapter, FastAPI and SDK stdio tests
+        run: python -m pytest -q mcp_server/tests

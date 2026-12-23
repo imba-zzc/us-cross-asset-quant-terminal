@@ -14,7 +14,10 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import http.client
 import json
+import secrets
+import tempfile
 import logging
 import multiprocessing
 import os
@@ -287,21 +290,73 @@ def _find_available_port() -> int:
         return int(s.getsockname()[1])
 
 
-def _wait_for_health(base_url: str, timeout: float = 30.0, error_holder: Optional[list] = None) -> bool:
+class DesktopDiscovery:
+    """One small private rendezvous record for this embedded server only."""
+
+    def __init__(self, data_dir: Path, port: int):
+        self.file = data_dir / "quant-terminal-instance.json"
+        self.port = port
+        self.instance = secrets.token_hex(16)
+        self._lock = threading.Lock()
+        self._closed = False
+
+    def publish(self):
+        record = {"version": 1, "port": self.port, "instance": self.instance}
+        with self._lock:
+            if self._closed:
+                return
+            with tempfile.NamedTemporaryFile(dir=self.file.parent, delete=False) as temp:
+                temp.write(json.dumps(record).encode("ascii"))
+            try:
+                os.replace(temp.name, self.file)
+            finally:
+                Path(temp.name).unlink(missing_ok=True)
+
+    def close(self):
+        with self._lock:
+            self._closed = True
+            try:
+                if self.file.is_symlink() or not self.file.is_file():
+                    return
+                with self.file.open("rb") as stream:
+                    record = json.loads(stream.read(513))
+                if isinstance(record, dict) and record.get("instance") == self.instance:
+                    self.file.unlink()
+            except (OSError, ValueError):
+                pass
+
+
+def _wait_for_health(
+    discovery: DesktopDiscovery,
+    timeout: float = 30.0,
+    error_holder: Optional[list] = None,
+) -> bool:
     from app import __version__
 
     deadline = time.monotonic() + timeout
-    health_url = f"{base_url}/api/health"
     while time.monotonic() < deadline:
         if error_holder and error_holder[0] is not None:
             return False
+        conn = http.client.HTTPConnection("127.0.0.1", discovery.port, timeout=1.0)
         try:
-            req = urllib.request.Request(health_url, headers={"User-Agent": f"USQuantTerminalDesktop/{__version__}"})
-            with urllib.request.urlopen(req, timeout=1.0) as resp:
-                if resp.status == 200:
-                    return True
-        except Exception:
+            conn.request("GET", "/api/health")
+            resp = conn.getresponse()
+            info = json.loads(resp.read(65536))
+            if (
+                resp.status == 200
+                and info.get("status") == "healthy"
+                and info.get("version") == __version__
+                and info.get("desktop_instance") == discovery.instance
+            ):
+                try:
+                    discovery.publish()
+                except OSError:
+                    logging.warning("Desktop discovery unavailable. Use the manual port.")
+                return True
+        except (OSError, ValueError, AttributeError, http.client.HTTPException):
             pass
+        finally:
+            conn.close()
         time.sleep(0.12)
     return False
 
@@ -332,15 +387,16 @@ def _find_browser_app_executable() -> Optional[str]:
     return None
 
 
-def _start_backend_server(port: int, logger: logging.Logger):
+def _start_backend_server(discovery: DesktopDiscovery, logger: logging.Logger):
     """Start embedded FastAPI app inside a background Uvicorn server thread."""
     import uvicorn
     from app.main import app as fastapi_app
 
+    fastapi_app.state.desktop_instance = discovery.instance
     config = uvicorn.Config(
         app=fastapi_app,
         host="127.0.0.1",
-        port=port,
+        port=discovery.port,
         log_config=None,
         access_log=False,
         lifespan="on",
@@ -500,11 +556,12 @@ def main() -> int:
     base_url = f"http://127.0.0.1:{port}"
     logger.info("Starting embedded FastAPI server at %s", base_url)
 
-    server, server_thread, error_holder = _start_backend_server(port, logger)
+    discovery = DesktopDiscovery(DATA_DIR, port)
+    server, server_thread, error_holder = _start_backend_server(discovery, logger)
 
     if args.smoke_test:
         try:
-            if not _wait_for_health(base_url, timeout=25.0, error_holder=error_holder):
+            if not _wait_for_health(discovery, timeout=25.0, error_holder=error_holder):
                 err = error_holder[0] or "Backend health check timed out"
                 if args.smoke_test_out:
                     Path(args.smoke_test_out).write_text(
@@ -515,6 +572,7 @@ def main() -> int:
                 return 1
             return _run_smoke_test(base_url, args.smoke_test_out, logger)
         finally:
+            discovery.close()
             _shutdown_backend(server, server_thread, logger)
             logging.shutdown()
 
@@ -553,7 +611,7 @@ def main() -> int:
                 )
                 return
 
-            if _wait_for_health(base_url, timeout=30.0, error_holder=error_holder):
+            if _wait_for_health(discovery, timeout=30.0, error_holder=error_holder):
                 logger.info("Backend healthy; navigating desktop panel to %s/", base_url)
                 win.load_url(f"{base_url}/")
             else:
@@ -572,7 +630,7 @@ def main() -> int:
         )
     except Exception as exc:
         logger.warning("pywebview native window failed (%s); falling back to standalone app browser.", exc)
-        if _wait_for_health(base_url, timeout=25.0, error_holder=error_holder):
+        if _wait_for_health(discovery, timeout=25.0, error_holder=error_holder):
             browser_exe = _find_browser_app_executable()
             if browser_exe:
                 profile_dir = DATA_DIR / "app_profile"
@@ -596,6 +654,7 @@ def main() -> int:
                 except KeyboardInterrupt:
                     pass
     finally:
+        discovery.close()
         _shutdown_backend(server, server_thread, logger)
         _release_mutex(mutex_handle)
         logger.info("Desktop application exited cleanly.")

@@ -4,7 +4,7 @@ from ..analytics.quality import rate_available, carry_available, positive, FORWA
 import json
 import re
 from typing import Any, Dict, List, Literal, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 from ..analytics.advanced_vol import StrategyUnavailable, build_strategy_template, evaluate_option_strategy
@@ -257,6 +257,7 @@ def evaluate_ticker_strategy(
         "valuation_date": record.valuation_date,
         "template_id": req.template_id,
         "mode": "user_scenario" if req.legs is not None else "strict",
+        "provider": record.provider,
         "data_label": "DEMO DATA" if req.force_mock else "THETADATA FREE EOD · 1-DAY DELAYED",
         "regime_key": record.regime_key,
         **result,
@@ -281,6 +282,7 @@ def get_ticker_multi_tenor_term_structure(
 @router.get("/{symbol}", response_model=TickerSkewRecord)
 def get_ticker_detail(
     symbol: str,
+    x_uqt_research: str = Header(""),
     valuation_date: Optional[str] = Query(
         None,
         pattern=DATE_PATTERN,
@@ -305,7 +307,8 @@ def get_ticker_detail(
     if not record:
         raise HTTPException(status_code=404, detail=f"Ticker {symbol} not found for valuation date {target_date}.")
 
-    _enrich_records_from_history(db, [record], target_date, include_tail_pdf=True)
+    _enrich_records_from_history(db, [record], target_date, include_tail_pdf=True,
+                                 include_calendar=x_uqt_research != "1")
     return record
 
 

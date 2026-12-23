@@ -114,6 +114,8 @@ def get_cross_asset_divergence(
     ref_end_str = max([d for d in (latest_opt, latest_cds) if d], default=None)
     if not ref_end_str or not overlaps:
         return {
+            "evaluated_on": evaluation.isoformat(),
+            "option_cutoff": cutoff,
             "as_of_date": ref_end_str,
             "lookback_days": lookback_days,
             "pairs": [],
@@ -357,6 +359,8 @@ def get_cross_asset_divergence(
     chosen_series = aligned_series_map.get(chosen_pair["option_symbol"], []) if chosen_pair else []
 
     return {
+        "evaluated_on": evaluation.isoformat(),
+        "option_cutoff": cutoff,
         "as_of_date": ref_end_str,
         "lookback_days": lookback_days,
         "pairs": pairs_summary,
@@ -449,7 +453,7 @@ def get_market_breadth_and_sectors(
     sectors = []
     if day:
         latest_records = get_records_for_date(db, day, exclude_mock=True)
-        _enrich_records_from_history(db, latest_records, day)
+        _enrich_records_from_history(db, latest_records, day, include_calendar=False)
         records = {r.symbol:r for r in latest_records if r.status == "valid"}
         groups = defaultdict(list)
         for sym in names:
@@ -1071,13 +1075,13 @@ def get_dispersion_and_correlation(
     }
 
 
-def get_data_health_report(db: Session) -> Dict[str, Any]:
+def get_data_health_report(db: Session, *, research=False) -> Dict[str, Any]:
     """
     Comprehensive Data Quality, 52W Empirical Coverage & DB Hygiene diagnostics.
     """
     from ..db.database import integrity_status
     from .option_health import get_option_health
-    options, ticker_health = get_option_health(db)
+    options, ticker_health = get_option_health(db, include_repair=not research)
 
     # CDS health overview
     cds_rows = (
@@ -1087,9 +1091,13 @@ def get_data_health_report(db: Session) -> Dict[str, Any]:
             CdsSpreadRecordDB.status,
             CdsSpreadRecordDB.spread_1y_bps,
             CdsSpreadRecordDB.spread_10y_bps,
+            CdsSpreadRecordDB.par_spread_bps,
         ).all()
     )
     cds_latest = get_latest_cds_date(db)
+    configured = {e.get("symbol") for e in settings.cds_entities}
+    latest_valid = {r.symbol for r in cds_rows if r.trade_date == cds_latest and r.symbol in configured
+                    and r.status == "valid" and finite_or_none(r.par_spread_bps) is not None}
     cds_dates = sorted({r[1] for r in cds_rows})
     cds_curve_days = sum(1 for r in cds_rows if r[3] is not None or r[4] is not None)
 
@@ -1115,6 +1123,7 @@ def get_data_health_report(db: Session) -> Dict[str, Any]:
             "trading_days": len(cds_dates),
             "earliest_date": cds_dates[0] if cds_dates else None,
             "latest_date": cds_latest,
+            "latest_valid_entities": len(latest_valid) if cds_latest else None,
             "multi_tenor_curve_rows": cds_curve_days,
         },
         "liquidity": {

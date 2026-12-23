@@ -2,6 +2,8 @@
 
 [Home](../README.md) · [API and maintenance](api.md) · [Privacy](../SECURITY.md)
 
+For the [local read-only MCP adapter](mcp.md), run only FastAPI or use a compatible desktop instance. MCP has its own Python environment. The web frontend is optional.
+
 ## Development setup
 
 Use Python 3.13, Node.js 22 and npm. Start in the repository root. The first install downloads dependencies. No data account is needed to try the options demo.

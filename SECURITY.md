@@ -19,6 +19,12 @@ Opening the dashboard does not start market downloads by default. A manual refre
 
 The synthetic demo isolates option quotes. It does not turn the browser into an isolated profile or hide existing watchlists. Use a clean checkout, temporary database and new browser session for public captures. Never publish a used desktop folder or logs. Rebuild from a clean revision to distribute.
 
+## Local MCP and model clients
+
+The [optional stdio adapter](docs/mcp.md) allows a fixed set of research requests to one 127.0.0.1 backend. It has no trading, sync, credential, notification or personal workspace tools. Keep `data/quant-terminal-instance.json` private and use only a trusted local port or discovery path. The random instance ID helps detect a stale file. It does not authenticate a process or secure the unauthenticated FastAPI service. Keep automatic sync disabled when working offline.
+
+A model client can log or transmit tool arguments and results to a cloud service, including ticker selections, cached market observations and bid/ask evidence. Review its data controls and your market data licence first. Never put credentials in MCP settings or prompts. For public examples use only the built-in options demo in a clean profile.
+
 ## Report a problem
 
 For a suspected security issue, use **Security → Report a vulnerability** on GitHub if available. If private reporting is unavailable, request a private channel without posting details. Keep personal data, credentials, sensitive logs and reproduction material out of public issues. If a credential has been disclosed, revoke it at the provider before cleanup.

@@ -18,6 +18,10 @@ flowchart LR
 
 The demo runs the option analytics on synthetic inputs. Production refreshes preserve quote inputs and rejection reasons. The read path can recompute historical rankings without retrieving a new chain.
 
+## Local research clients
+
+A [separately installed MCP process](mcp.md) speaks stdio to one client. It validates inputs and reads only a fixed set of routes from an existing loopback FastAPI instance. Only the strict template calculator uses POST. The adapter does not import the application, open SQLite, call providers or start jobs. The desktop advertises its loopback port through a private, short-lived instance record after readiness.
+
 ## Trace a skew reading
 
 1. [Provider adapters](../backend/app/providers/) normalize the option chain, stock mark and interest rate. The [ThetaData adapter](../backend/app/providers/thetadata.py) handles limits, caching and retries for **THETADATA FREE EOD · 1-DAY DELAYED**.

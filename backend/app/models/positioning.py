@@ -514,6 +514,8 @@ class CtaContractCard(BaseModel):
     change_1d_pos: Optional[float] = None
     change_5d_pos: Optional[float] = None
     change_20d_pos: Optional[float] = None
+    samples_1y: int = 0
+    samples_3y: int = 0
     percentile_3y: Optional[float] = None
     percentile_1y: Optional[float] = None
 

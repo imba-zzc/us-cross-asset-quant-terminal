@@ -632,6 +632,8 @@ def build_cta_contract_card(
         change_1d_pos=_pos_delta(1),
         change_5d_pos=_pos_delta(5),
         change_20d_pos=_pos_delta(20),
+        samples_1y=sum(map(math.isfinite, all_pos_1y)),
+        samples_3y=sum(map(math.isfinite, all_pos_3y)),
         percentile_3y=pct_3y,
         percentile_1y=pct_1y,
         short_signal=_row_val(latest, "short_signal"),

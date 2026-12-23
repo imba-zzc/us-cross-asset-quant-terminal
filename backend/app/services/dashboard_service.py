@@ -93,6 +93,7 @@ def _enrich_records_from_history(
     records: List[TickerSkewRecord],
     target_date: str,
     include_tail_pdf: bool = False,
+    include_calendar: bool = True,
 ) -> None:
     """
     Batched enrichment of dashboard records using trailing SQLite history & CDS snapshots:
@@ -168,10 +169,11 @@ def _enrich_records_from_history(
 
     # Batch load upcoming earnings dates strictly from persisted calendar_events (zero fabrication)
     earnings_map: Dict[str, Tuple[str, int]] = {}
-    try:
-        earnings_map = get_upcoming_earnings_map(db, symbols, as_of_date=target_date, max_days_ahead=90)
-    except Exception:
-        pass
+    if include_calendar:
+        try:
+            earnings_map = get_upcoming_earnings_map(db, symbols, as_of_date=target_date, max_days_ahead=90)
+        except Exception:
+            pass
 
     for rec in records:
         series = hist_by_sym.get(rec.symbol, [])
@@ -293,7 +295,8 @@ def _enrich_records_from_history(
 def get_dashboard_data(
     db: Session,
     valuation_date: Optional[str] = None,
-    force_mock: bool = False
+    force_mock: bool = False,
+    *, research: bool = False,
 ) -> DashboardResponse:
     use_mock = force_mock or settings.DATA_PROVIDER.lower() == "mock"
     provider = get_market_data_provider(force_mock=use_mock)
@@ -316,7 +319,7 @@ def get_dashboard_data(
     latest_db_date = get_latest_valuation_date(db, exclude_mock=True)
     target_date = valuation_date or latest_db_date
 
-    coverage, _ = get_option_health(db, target_date)
+    coverage, _ = get_option_health(db, target_date, include_repair=not research)
     # Never block an HTTP GET request with a multi-minute 60-ticker ThetaData sync
     if not target_date:
         if not provider.is_configured():
@@ -342,7 +345,7 @@ def get_dashboard_data(
     records = get_records_for_date(db, target_date, exclude_mock=True)
     configured_tickers = set(settings.TICKERS)
     records = [r for r in records if r.symbol in configured_tickers]
-    _enrich_records_from_history(db, records, target_date)
+    _enrich_records_from_history(db, records, target_date, include_calendar=not research)
 
     # A read-only dashboard never spends a provider request or falls back to an old session.
     is_historical_view = bool(valuation_date and latest_db_date and valuation_date != latest_db_date)

@@ -4,6 +4,10 @@
 
 Start the backend and open [interactive API documentation](http://127.0.0.1:8000/docs). The server publishes machine-readable [OpenAPI](http://127.0.0.1:8000/openapi.json) from the actual routes. Keep this single-user application on loopback. The API includes local writes and actions that contact external services.
 
+## Read-only MCP integration
+
+See [setup and tool schemas](mcp.md). Health adds `application` and, on the embedded server, `desktop_instance`. An `X-UQT-Research: 1` header omits calendar enrichment for dashboard and ticker reads and skips repair state for dashboard and data health. This flag only reduces auxiliary reads. It grants no permissions. Strategy responses add the selected snapshot’s `provider`. Cross-asset responses add `evaluated_on` and `option_cutoff`, distinct from the latest available `as_of_date`. Health reports `cds.latest_valid_entities` on the latest valid date. CTA cards expose finite sample counts for the same 252/756 observations used by their existing percentile calculations.
+
 ## Inspect a synthetic option chain
 
 From a local shell with the backend running, try these read-only requests.

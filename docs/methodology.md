@@ -217,3 +217,7 @@ Tracks both **model-derived Systematic CTA Trend-Following Positioning** and **o
   - Multi-horizon EMA crossovers (**Fast 10/30** 25%, **Medium 20/60** 40%, **Slow 50/200** 35%) normalized by exact analytical random-walk crossover standard deviation and mapped via $\tanh$, scaled by hybrid fast/slow realized volatility targeting ($\sigma = \max(\text{EWMA}_{20}, \text{Std}_{60})\sqrt{252}$).
   - Solves exact **5-day convergence trigger pivot prices** and simulates **1-week 5-scenario CTA flows (`-2σ`, `-1σ`, `Flat`, `+1σ`, `+2σ`)**.
   - Cross-checked directly against **Simplify Managed Futures Strategy ETF (`CTA`)** official daily EOD futures holdings workbook (`simplify.us`) and 1-year empirical daily return correlations vs `DBMF`, `KMLM`, and `CTA`.
+
+### Rate units and observation dates
+
+After Treasury, select the latest SOFR publication on or before valuation. Divide percent reports by 100 unconditionally, pass explicit decimal input through, and reject nonfinite or out-of-range values. DTCC SDR Fixed rate-Leg 1 is a decimal. Out-of-band coupons retain the entity standard under the SNAC guard.

@@ -360,7 +360,7 @@ class Wing(Record):
 
 class Evidence(Record):
     risk_free_rate: float | None
-    rate_source: Literal["US_TREASURY_1M", "US_TREASURY_1M (MOCK)", "FALLBACK_RATE", "MISSING_RATE"] | None
+    rate_source: Literal["SOFR", "US_TREASURY_3M", "US_TREASURY_1M", "US_TREASURY_1M (MOCK)", "FALLBACK_RATE", "MISSING_RATE"] | None
     implied_forward: float | None
     implied_carry: float | None
     forward_sample_count: int | None

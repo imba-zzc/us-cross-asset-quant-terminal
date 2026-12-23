@@ -166,6 +166,11 @@ class Settings(BaseSettings):
     IV_MAX: float = Field(default=10.0)
 
     # Rate settings
+    THETADATA_SOFR_UNIT: Literal["percent", "decimal"] = "percent"
+    RISK_FREE_RATE_MIN: float = -0.01
+    RISK_FREE_RATE_MAX: float = 0.25
+    CDS_SNAC_MIN: float = 0.0025
+    CDS_SNAC_MAX: float = 0.10
     RISK_FREE_RATE_SOURCE: str = Field(default="treasury")  # "treasury" | "sofr" | "fallback"
     TREASURY_TENOR: str = Field(default="1M")  # "1M" (matches 30 DTE) | "3M"
     TREASURY_CACHE_TTL_HOURS: int = Field(default=12)

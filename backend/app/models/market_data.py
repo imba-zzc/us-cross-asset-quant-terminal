@@ -33,7 +33,7 @@ class StockEODObservation(BaseModel):
 
 class InterestRateObservation(BaseModel):
     valuation_date: str  # YYYY-MM-DD
-    rate: float          # e.g. 0.052 for 5.2%
+    rate: Optional[float]  # None for MISSING_RATE, e.g. 0.052 for 5.2%
     source: str = "SOFR"
 
 class ProviderMetadata(BaseModel):

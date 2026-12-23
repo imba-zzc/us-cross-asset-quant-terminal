@@ -115,3 +115,7 @@ IV Rank 按标的使用从 D 往前 365 个自然日至 D 的有效本地 ATM IV
 使用 v0.1.0 数据库前请阅读[升级操作](docs/api.md#upgrading-a-local-database)和[中文修复报告](docs/repair-report.zh-CN.md)。旧估值和信用聚合表保留并隔离，严格历史结果需要从披露记录和成交重算。已有期权原始快照可以直接用于历史广度，完整合约报价不足时再按需修复。
 
 股本量级异常后，只有更晚报告期的独立申报确认才切换量级，并从确认时点生效。指数估值默认按披露时点重建，事后重述另列。两种口径均固定当前成分股，存在幸存者偏差。CDS 方向只使用当日和未过期的历史锚点。三支柱都有效且正常才能判为宽松。市场和板块恐慌广度使用各标的自身历史，与个股评分切换独立。组合优先采用合约中间价，其次为同期限微笑和跨期限总方差插值。严格模式禁用低置信度 ATM 代理。
+
+## 市场数据配置
+
+[ThetaData 日终字段定义](https://thetadata.net/docs/operations_python/interest_rate_history_eod.html)以百分数报告 SOFR。`THETADATA_SOFR_UNIT=percent` 为默认值（0.03 转为 0.0003），仅明确以小数提供时设为 `decimal`。国债主源不可用时取估值日及以前最新报告，换算后按小数闭区间 `RISK_FREE_RATE_MIN=-0.01` 至 `RISK_FREE_RATE_MAX=0.25` 校验，越界记为缺失。仅 `RATE_FALLBACK_ENABLED=true` 时可标注静态回退，研究计算仍排除该值。DTCC 固定票息按小数读取并保留 SNAC 保护。

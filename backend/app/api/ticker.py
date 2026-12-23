@@ -82,7 +82,7 @@ def analyze_custom_ticker(req: AdHocAnalyzeRequest, db: Session = Depends(get_db
                 valuation_date=target_date, rate=settings.RATE_FALLBACK_VALUE, source="FALLBACK_RATE"
             )
         else:
-            rate_obs = InterestRateObservation(valuation_date=target_date, rate=0.0, source="MISSING_RATE")
+            rate_obs = InterestRateObservation(valuation_date=target_date, rate=None, source="MISSING_RATE")
 
     record = refresh_service.process_symbol(provider, sym, target_date, rate_obs)
     if req.sector:

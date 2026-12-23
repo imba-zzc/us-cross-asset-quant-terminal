@@ -119,7 +119,7 @@ def backfill_single_symbol(
                 else:
                     rate_obs = InterestRateObservation(
                         valuation_date=d_str,
-                        rate=0.0,
+                        rate=None,
                         source="MISSING_RATE",
                     )
 

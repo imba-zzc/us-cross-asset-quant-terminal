@@ -438,6 +438,29 @@ class ThetaDataMarketDataProvider(MarketDataProvider):
 
         return observations
 
+    @staticmethod
+    def _sofr_as_of(df: pd.DataFrame, day: datetime.date) -> Optional[InterestRateObservation]:
+        from ..config import settings
+
+        frame = df.rename(columns=lambda col: str(col).lower())
+        date_col = next((c for c in ("created", "date", "timestamp") if c in frame), None)
+        rate_col = next((c for c in ("rate", "value", "close") if c in frame), None)
+        if not date_col or not rate_col:
+            logger.warning("sofr_missing_columns")
+            return None
+        dates = pd.to_datetime(frame[date_col].astype(str).str[:10], format="mixed", errors="coerce")
+        rows = frame.assign(_day=dates).loc[dates <= pd.Timestamp(day)].sort_values("_day", kind="stable")
+        if rows.empty:
+            logger.warning("sofr_no_eligible_date")
+            return None
+        latest = rows.iloc[-1]
+        raw = float(latest[rate_col])
+        rate = raw / 100.0 if settings.THETADATA_SOFR_UNIT == "percent" else raw
+        if not math.isfinite(rate) or not settings.RISK_FREE_RATE_MIN <= rate <= settings.RISK_FREE_RATE_MAX:
+            logger.warning("sofr_rate_out_of_range")
+            return None
+        return InterestRateObservation(valuation_date=latest["_day"].date().isoformat(), rate=rate, source="SOFR")
+
     def get_risk_free_rate(self, valuation_date: str) -> Optional[InterestRateObservation]:
         # 1. Primary: U.S. Treasury Par Yield (1M / 3M T-Bills matching option DTE)
         from ..config import settings, DATA_DIR
@@ -465,17 +488,9 @@ class ThetaDataMarketDataProvider(MarketDataProvider):
         try:
             df = self._execute_with_retry(_fetch)
             if df is not None and not df.empty:
-                df.columns = [str(c).lower() for c in df.columns]
-                val_col = next((c for c in df.columns if "rate" in c or "value" in c or "close" in c), None)
-                if val_col:
-                    raw_val = float(df.iloc[-1][val_col])
-                    # If rate is e.g. 5.25 for 5.25%, normalize to decimal 0.0525
-                    rate = raw_val / 100.0 if raw_val > 0.5 else raw_val
-                    return InterestRateObservation(
-                        valuation_date=valuation_date,
-                        rate=rate,
-                        source="SOFR"
-                    )
+                obs = self._sofr_as_of(df, val_d)
+                if obs is not None:
+                    return obs
         except Exception as e:
             logger.warning("Could not fetch SOFR from ThetaData: %s", type(e).__name__)
 

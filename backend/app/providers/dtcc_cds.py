@@ -252,9 +252,9 @@ class DtccCdsProvider:
             # Parse coupon (standard SNAC is 0.01 = 100 bps or 0.05 = 500 bps)
             fixed_raw = self._parse_float(row.get("Fixed rate-Leg 1"))
             if fixed_raw is not None and fixed_raw > 0:
-                coupon_dec = fixed_raw / 100.0 if fixed_raw > 0.5 else fixed_raw
+                coupon_dec = fixed_raw  # SDR Fixed rate-Leg 1 is already decimal
                 # Guard against corrupted coupon prints outside standard SNAC [0.0025, 0.10]
-                if not (0.0025 <= coupon_dec <= 0.10):
+                if not (settings.CDS_SNAC_MIN <= coupon_dec <= settings.CDS_SNAC_MAX):
                     coupon_dec = ent.standard_coupon_bps / 10000.0
             else:
                 coupon_dec = ent.standard_coupon_bps / 10000.0

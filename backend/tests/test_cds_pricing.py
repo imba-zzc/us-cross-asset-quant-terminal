@@ -213,6 +213,10 @@ def test_dtcc_provider_parsing_sign_anchoring_and_filtering():
         },
     ]
 
+    assert [t.coupon_dec for t in prov.parse_sec_rows(sec_rows_d1, d1)] == [0.01, 0.05]
+    corrupted = {**sec_rows_d1[0], "Fixed rate-Leg 1": "5"}
+    assert prov.parse_sec_rows([corrupted], d1)[0].coupon_dec == 0.01  # entity standard
+
     # Compute exact unsigned UFRO magnitude for INTC at 94 bps on d2
     du_intc_94, _, _ = par_spread_to_upfront(0.0094, 0.01, d2, datetime.date(2031, 12, 20), r=0.041)
     sec_rows_d2 = [

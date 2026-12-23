@@ -236,7 +236,7 @@ class RefreshService:
             else:
                 rate_obs = InterestRateObservation(
                     valuation_date=valuation_date,
-                    rate=0.0,
+                    rate=None,
                     source="MISSING_RATE",
                 )
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Normalize dated SOFR using an explicit unit and bounds to preserve low rates. Read SDR fixed coupons as decimals.
+
 - Resolve NY Fed and FRED repo observations per date. Bound macro inputs before both backtests and the three-pillar calculation.
 - Keep incomplete CFTC weeks, expose missing futures per participant and require complete adjacent reports for weekly changes.
 - Use a single CFTC statistical unit per report across date-bounded windows and report valid sample counts.

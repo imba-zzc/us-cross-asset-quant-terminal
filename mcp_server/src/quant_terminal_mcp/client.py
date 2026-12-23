@@ -245,6 +245,10 @@ class Terminal:
         try:
             async with asyncio.timeout(TIMEOUT), self.slots:
                 return await self._fetch(request)
+        except httpx.ConnectTimeout:
+            # On Windows the loopback connect deadline can precede connection refusal.
+            # No session was established, so reducing the research window won't help.
+            raise Fault("BACKEND_UNAVAILABLE") from None
         except (TimeoutError, httpx.TimeoutException):
             raise Fault("TIMEOUT") from None
         except (httpx.NetworkError, httpx.RemoteProtocolError):

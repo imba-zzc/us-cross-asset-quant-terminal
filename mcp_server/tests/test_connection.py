@@ -90,6 +90,7 @@ async def test_restart(monkeypatch, tmp_path):
         ({"provider_name": "other"}, "BACKEND_MISMATCH"),
         ("redirect", "INVALID_RESPONSE"),
         ("timeout", "TIMEOUT"),
+        ("connect_timeout", "BACKEND_UNAVAILABLE"),
         ("bad", "INVALID_RESPONSE"),
         ("large", "RESPONSE_TOO_LARGE"),
         ("offline", "BACKEND_UNAVAILABLE"),
@@ -102,6 +103,8 @@ async def test_transport(error, code, monkeypatch):
 
     def respond(req):
         assert req.url.host == "127.0.0.1"
+        if error == "connect_timeout":
+            raise httpx.ConnectTimeout("unreachable loopback")
         if req.url.path == "/api/health":
             return httpx.Response(200, json={**HEALTH, **(error if isinstance(error, dict) else {})})
         assert req.url.path == "/api/analytics/data-health"

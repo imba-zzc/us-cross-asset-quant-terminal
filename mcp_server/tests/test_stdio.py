@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import socket
 import sys
+import sysconfig
 import threading
 
 from jsonschema import Draft202012Validator
@@ -99,7 +100,8 @@ async def test_stdio(entry, db, readonly, tmp_path, monkeypatch):
     probe.close()
     sock = socket.socket()
     exe = Path(sys.executable)
-    console = exe.with_name("quant-terminal-mcp" + (".exe" if os.name == "nt" else ""))
+    # Windows places console scripts in Scripts/ even when python.exe is in the install root.
+    console = Path(sysconfig.get_path("scripts")) / ("quant-terminal-mcp.exe" if os.name == "nt" else "quant-terminal-mcp")
     params = stdio.StdioServerParameters(
         command=str(exe if entry == "module" else console),
         args=["-m", "quant_terminal_mcp"] if entry == "module" else [],

@@ -126,6 +126,7 @@ class Settings(BaseSettings):
 
     # Data quality and EOD repair
     CARRY_RATE_TOLERANCE: float = Field(default=0.000001, gt=0)
+    AMERICAN_BIAS_CRR_STEPS: int = Field(default=512, ge=1)
     FORWARD_MAX_PAIRS: int = Field(default=5, ge=1)
     FORWARD_MAX_MONEYNESS: float = Field(default=0.15, ge=0)
     FORWARD_CARRY_WARNING: float = Field(default=0.35, gt=0)

@@ -133,3 +133,5 @@ IV Rank 按标的使用从 D 往前 365 个自然日至 D 的有效本地 ATM IV
 ## 可复现安装
 
 Python 3.13 使用 `python -m pip install -r backend/requirements.lock`，前端在 frontend 下运行 `npm ci`。升级时先改直接依赖约束，用已安装的 uv 运行 `python scripts/lock_dependencies.py` 重建四份锁文件，检查差异，执行 Ruff、ESLint 和[完整验证](CONTRIBUTING.md#upgrade-dependencies)。
+
+在 backend 目录运行 `python -m app.scripts.diagnose_american_bias --steps 512` 可复现[美式提前行权偏差诊断](docs/methodology.md#known-limitations--american-early-exercise)。仅使用合成参数，不改变生产定价。

@@ -137,3 +137,5 @@ An exception during a five-year Treasury lookup leaves rate-dependent CDS fields
 ## Reproducible installation
 
 Install with `python -m pip install -r backend/requirements.lock` on Python 3.13 and `npm ci` in frontend. To upgrade, edit direct constraints then regenerate all four Python locks with `python scripts/lock_dependencies.py` using uv. Review dependency changes, run Ruff and ESLint and follow the [verification checklist](CONTRIBUTING.md#upgrade-dependencies).
+
+Run `python -m app.scripts.diagnose_american_bias --steps 512` from backend for the [synthetic early exercise study](docs/methodology.md#known-limitations--american-early-exercise). Production pricing is unchanged.

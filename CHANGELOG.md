@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Quantify 25Δ local IV and parity carry biases from early exercise with an offline, configurable CRR diagnostic.
+
 - Split the liquidity calculations, readings and ticker drawer into smaller components. Full offline snapshots preserve existing output.
 
 - Lock backend, desktop and MCP test dependencies and run Ruff, Next lint and component regressions in CI.

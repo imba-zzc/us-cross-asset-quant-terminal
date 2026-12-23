@@ -116,6 +116,31 @@ For each symbol and valuation date D, take the final observation per date in **[
 
 > **American Option Approximation Caveat**: US equities and ETFs have American-style exercise. European BSM with put-call parity carry is an industry-standard local approximation. 25Δ OTM wings minimize early-exercise distortion.
 
+### Known limitations · American early exercise
+
+Run `python -m app.scripts.diagnose_american_bias --steps 512` from backend. The default comes from `AMERICAN_BIAS_CRR_STEPS`. This offline experiment uses synthetic spot 100, continuous annual r and q, flat σ and calendar days/365. Each strike is fixed by European BSM spot Delta −0.25 or +0.25 at the known inputs. The diagnostic isolates the model mismatch at those strikes. Actual quote filters, wing reselection, dividends paid on specific dates, borrow jumps and execution costs are outside the experiment.
+
+The Cox–Ross–Rubinstein tree uses $u=\exp(\sigma\sqrt{\Delta t})$, $d=1/u$ and $p=(\exp((r-q)\Delta t)-d)/(u-d)$. Discount continuation at r. At each American node choose the greater of intrinsic and continuation. Let A and E denote the matched American and European trees and B the analytic BSM price.
+
+All IV errors are **vol points**, calculated as 100 times local BSM IV minus 100 times input σ. P and C denote put and call. Direct uses A at true q and includes lattice error. Exercise uses B + (A − E) at true q to isolate the premium. Inferred uses that same adjusted price with parity-estimated carry. Δq is 10,000 times estimated minus input carry, in basis points. The unchanged parity estimator receives American prices at K/S = 0.90, 0.95, 1, 1.05, 1.10. The script also prints the put and call premia per share for each strike. Failed inversions remain N/A.
+
+| r | q | σ | DTE | Put K | Call K | Direct P | Direct C | Exercise P | Exercise C | Δq bp | Inferred P | Inferred C |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0% | 0% | 20% | 30 | 96.36 | 104.11 | +0.0053 | -0.0080 | +0.0000 | +0.0000 | +0.0000 | +0.0000 | +0.0000 |
+| 0% | 0% | 20% | 90 | 93.98 | 107.46 | -0.0061 | +0.0005 | +0.0000 | +0.0000 | +0.0000 | +0.0000 | +0.0000 |
+| 0% | 0% | 50% | 30 | 91.72 | 111.29 | +0.0017 | +0.0191 | +0.0000 | +0.0000 | +0.0000 | +0.0000 | +0.0000 |
+| 0% | 0% | 50% | 90 | 87.23 | 121.93 | +0.0069 | -0.0232 | +0.0000 | +0.0000 | +0.0000 | +0.0000 | +0.0000 |
+| 5% | 0% | 20% | 30 | 96.76 | 104.54 | +0.1180 | +0.0020 | +0.1091 | +0.0000 | +37.1980 | +0.0250 | +0.0838 |
+| 5% | 0% | 20% | 90 | 95.15 | 108.79 | +0.2527 | +0.0059 | +0.2456 | +0.0000 | +43.1500 | +0.0760 | +0.1684 |
+| 5% | 0% | 50% | 30 | 92.10 | 111.75 | +0.1171 | +0.0057 | +0.0952 | +0.0000 | +32.6003 | +0.0216 | +0.0735 |
+| 5% | 0% | 50% | 90 | 88.31 | 123.44 | +0.2395 | +0.0160 | +0.2220 | +0.0000 | +39.4272 | +0.0676 | +0.1539 |
+| 2% | 8% | 20% | 30 | 95.92 | 103.57 | +0.0013 | +0.1290 | +0.0000 | +0.1341 | -47.9931 | +0.1084 | +0.0251 |
+| 2% | 8% | 20% | 90 | 92.75 | 105.71 | +0.0065 | +0.2991 | +0.0000 | +0.2925 | -57.0303 | +0.2244 | +0.0657 |
+| 2% | 8% | 50% | 30 | 91.34 | 110.66 | -0.0034 | +0.0793 | +0.0000 | +0.1063 | -43.5754 | +0.0985 | +0.0076 |
+| 2% | 8% | 50% | 90 | 86.28 | 119.68 | +0.0112 | +0.2197 | +0.0000 | +0.2189 | -55.3488 | +0.2180 | +0.0000 |
+
+At r = 5%, q = 0%, σ = 20% and 30 days, the put exercise premium adds 0.1091 vol points with known q. Using the biased carry (+37.1980 bp) changes the put and call errors to +0.0250 and +0.0838 vol points. The apparent skew distortion can therefore reverse sign. With r = 2%, q = 8%, σ = 20% and 90 days, inferred carry is lower by 57.0303 bp. In the twelve printed scenarios, doubling to 1,024 steps changed the rounded exercise errors by at most 0.0031 vol points and Δq by at most 0.3933 bp. The results describe these synthetic scenarios only. Production pricing uses no correction factor.
+
 ### Market Fear Breadth and the three pillars
 
 Historical risk has its own policy. For each configured symbol and metric, take finite valid non-demo equity sessions in [D−365 days, D), requiring 60 prior observations by default. Exclude extreme skew outside `SKEW_HISTORY_LIMIT_VOL` and nonpositive IV. The empirical percentile is 100 × (number lower + half the number equal) / n. A constant history at the current value scores 50. The separate rolling min–max statistic clamps to [0,100]. Sample Z uses the prior mean and sample standard deviation. Robust Z uses the median and 1.4826 × MAD. Zero dispersion gives unavailable Z.

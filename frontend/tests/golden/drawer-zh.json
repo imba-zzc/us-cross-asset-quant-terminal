@@ -1,0 +1,1908 @@
+{
+ "type": "div",
+ "props": {
+  "role": "dialog",
+  "aria-modal": "true",
+  "aria-label": "TEST 期权偏度审计抽屉",
+  "className": "fixed inset-0 z-50 overflow-hidden bg-slate-900/45 dark:bg-black/60 backdrop-blur-sm flex justify-end transition-opacity"
+ },
+ "children": [
+  {
+   "type": "div",
+   "props": {
+    "data-uqt-detail": "TEST",
+    "data-date": "2025-04-01",
+    "className": "w-full max-w-3xl sm:max-w-4xl bg-white dark:bg-[#090e1a] border-l border-terminal-border h-full overflow-y-auto flex flex-col shadow-2xl"
+   },
+   "children": [
+    {
+     "type": "div",
+     "props": {
+      "className": "px-6 py-5 border-b border-terminal-border flex items-center justify-between sticky top-0 bg-white/95 dark:bg-[#090e1a]/95 backdrop-blur z-10"
+     },
+     "children": [
+      {
+       "type": "div",
+       "props": {
+        "className": "flex flex-wrap items-center gap-3"
+       },
+       "children": [
+        {
+         "type": "h2",
+         "props": {
+          "className": "text-3xl font-bold font-mono text-slate-900 dark:text-white tracking-wider"
+         },
+         "children": [
+          "TEST"
+         ]
+        },
+        {
+         "type": "span",
+         "props": {
+          "className": "text-[11px] font-mono font-semibold text-sky-700 dark:text-cyan-300"
+         },
+         "children": [
+          "DEMO DATA",
+          " · ",
+          "本地 BSM 估算 IV / Δ"
+         ]
+        },
+        {
+         "type": "span",
+         "props": {
+          "className": "px-3 py-1 text-sm font-mono font-semibold rounded uppercase border text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-900 border-slate-300 dark:border-slate-700"
+         },
+         "children": [
+          "不可用"
+         ]
+        },
+        {
+         "type": "span",
+         "props": {
+          "className": "px-2.5 py-1 text-sm font-mono rounded uppercase bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800"
+         },
+         "children": [
+          "missing_carry"
+         ]
+        }
+       ]
+      },
+      {
+       "type": "button",
+       "props": {
+        "type": "button",
+        "aria-label": "关闭抽屉",
+        "className": "p-1.5 rounded text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
+       },
+       "children": [
+        {
+         "type": "svg",
+         "props": {
+          "xmlns": "http://www.w3.org/2000/svg",
+          "width": 24,
+          "height": 24,
+          "viewBox": "0 0 24 24",
+          "fill": "none",
+          "stroke": "currentColor",
+          "strokeWidth": 2,
+          "strokeLinecap": "round",
+          "strokeLinejoin": "round",
+          "className": "lucide lucide-x w-6 h-6"
+         },
+         "children": [
+          {
+           "type": "path",
+           "props": {
+            "d": "M18 6 6 18"
+           },
+           "children": null
+          },
+          {
+           "type": "path",
+           "props": {
+            "d": "m6 6 12 12"
+           },
+           "children": null
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "div",
+     "props": {
+      "className": "p-6 space-y-6 text-slate-700 dark:text-slate-300 font-mono text-sm"
+     },
+     "children": [
+      {
+       "type": "div",
+       "props": {
+        "className": "grid grid-cols-2 sm:grid-cols-4 gap-4 p-5 rounded-lg bg-slate-50 dark:bg-[#0d1424] border border-terminal-border"
+       },
+       "children": [
+        {
+         "type": "div",
+         "props": {},
+         "children": [
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[13px] text-slate-500 uppercase"
+           },
+           "children": [
+            "52 周偏度排名"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-3xl font-bold text-slate-900 dark:text-white mt-1 flex items-baseline gap-2"
+           },
+           "children": [
+            {
+             "type": "span",
+             "props": {},
+             "children": [
+              "N/A"
+             ]
+            }
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[12px] text-slate-500 mt-0.5"
+           },
+           "children": [
+            "52周区间 N/A"
+           ]
+          }
+         ]
+        },
+        {
+         "type": "div",
+         "props": {
+          "title": "IV 为本地 BSM 估计 · 单到期日 · single_expiry · N/A"
+         },
+         "children": [
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[13px] text-slate-500 uppercase"
+           },
+           "children": [
+            "原始看跌偏度"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-2xl sm:text-[28px] leading-tight font-bold text-sky-600 dark:text-sky-400 mt-1.5 whitespace-nowrap"
+           },
+           "children": [
+            "N/A"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[12px] text-slate-500 mt-1"
+           },
+           "children": [
+            "N/A"
+           ]
+          }
+         ]
+        },
+        {
+         "type": "div",
+         "props": {
+          "title": "IV 为本地 BSM 估计 · 单到期日 · single_expiry · N/A"
+         },
+         "children": [
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[13px] text-slate-500 uppercase"
+           },
+           "children": [
+            "30",
+            "D ATM IV · ",
+            "本地 BSM"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-3xl font-bold text-slate-800 dark:text-slate-200 mt-1"
+           },
+           "children": [
+            "N/A"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[12px] text-slate-500 mt-0.5"
+           },
+           "children": [
+            "平值隐含波动率"
+           ]
+          }
+         ]
+        },
+        {
+         "type": "div",
+         "props": {},
+         "children": [
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[13px] text-slate-500 uppercase"
+           },
+           "children": [
+            "52周 IV Rank"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-3xl font-bold text-amber-600 dark:text-amber-400 mt-1 flex items-baseline gap-2"
+           },
+           "children": [
+            {
+             "type": "span",
+             "props": {},
+             "children": [
+              "N/A"
+             ]
+            }
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[12px] text-slate-500 mt-0.5"
+           },
+           "children": [
+            "52周区间 N/A"
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "div",
+       "props": {
+        "className": "grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs"
+       },
+       "children": [
+        {
+         "type": "div",
+         "props": {
+          "className": "p-3 rounded-lg bg-slate-50 dark:bg-[#0b111e] border border-terminal-border"
+         },
+         "children": [
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[11px] text-slate-500 uppercase"
+           },
+           "children": [
+            "VRP (IV30−HV20)"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-lg font-bold mt-0.5 text-slate-400"
+           },
+           "children": [
+            "N/A"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[11px] text-slate-500"
+           },
+           "children": [
+            "HV20: ",
+            "N/A"
+           ]
+          }
+         ]
+        },
+        {
+         "type": "div",
+         "props": {
+          "className": "p-3 rounded-lg bg-slate-50 dark:bg-[#0b111e] border border-terminal-border"
+         },
+         "children": [
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[11px] text-slate-500 uppercase"
+           },
+           "children": [
+            "25Δ 蝶式曲率"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-lg font-bold text-purple-600 dark:text-purple-400 mt-0.5"
+           },
+           "children": [
+            "N/A"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[11px] text-slate-500"
+           },
+           "children": [
+            "尾部曲率"
+           ]
+          }
+         ]
+        },
+        {
+         "type": "div",
+         "props": {
+          "className": "p-3 rounded-lg bg-slate-50 dark:bg-[#0b111e] border border-terminal-border"
+         },
+         "children": [
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[11px] text-slate-500 uppercase"
+           },
+           "children": [
+            "标准化偏度"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-lg font-bold text-sky-600 dark:text-sky-400 mt-0.5"
+           },
+           "children": [
+            "N/A"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[11px] text-slate-500"
+           },
+           "children": [
+            "Skew / ATM IV"
+           ]
+          }
+         ]
+        },
+        {
+         "type": "div",
+         "props": {
+          "className": "p-3 rounded-lg bg-slate-50 dark:bg-[#0b111e] border border-terminal-border"
+         },
+         "children": [
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[11px] text-slate-500 uppercase"
+           },
+           "children": [
+            "30D 1σ 预期波幅"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-lg font-bold text-amber-600 dark:text-amber-400 mt-0.5"
+           },
+           "children": [
+            "N/A"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[11px] text-slate-500"
+           },
+           "children": [
+            "隐含区间"
+           ]
+          }
+         ]
+        },
+        {
+         "type": "div",
+         "props": {
+          "className": "p-3 rounded-lg bg-slate-50 dark:bg-[#0b111e] border border-terminal-border"
+         },
+         "children": [
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[11px] text-slate-500 uppercase"
+           },
+           "children": [
+            "Put/Call 成交比"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-lg font-bold text-slate-900 dark:text-white mt-0.5"
+           },
+           "children": [
+            "N/A"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[11px] text-slate-500"
+           },
+           "children": [
+            "刷新同步获取"
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "div",
+       "props": {
+        "className": "grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs"
+       },
+       "children": [
+        {
+         "type": "div",
+         "props": {
+          "className": "p-3 rounded-lg bg-slate-50 dark:bg-[#0b111e] border border-terminal-border"
+         },
+         "children": [
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[11px] text-slate-500 uppercase"
+           },
+           "children": [
+            "30D→90D 远期波动率"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-lg font-bold text-sky-600 dark:text-sky-400 mt-0.5"
+           },
+           "children": [
+            "N/A"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[11px] text-slate-500"
+           },
+           "children": [
+            "总方差可加性推算"
+           ]
+          }
+         ]
+        },
+        {
+         "type": "div",
+         "props": {
+          "className": "p-3 rounded-lg bg-slate-50 dark:bg-[#0b111e] border border-terminal-border"
+         },
+         "children": [
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[11px] text-slate-500 uppercase flex items-center gap-1"
+           },
+           "children": [
+            {
+             "type": "svg",
+             "props": {
+              "xmlns": "http://www.w3.org/2000/svg",
+              "width": 24,
+              "height": 24,
+              "viewBox": "0 0 24 24",
+              "fill": "none",
+              "stroke": "currentColor",
+              "strokeWidth": 2,
+              "strokeLinecap": "round",
+              "strokeLinejoin": "round",
+              "className": "lucide lucide-calendar w-3 h-3 text-purple-500"
+             },
+             "children": [
+              {
+               "type": "path",
+               "props": {
+                "d": "M8 2v4"
+               },
+               "children": null
+              },
+              {
+               "type": "path",
+               "props": {
+                "d": "M16 2v4"
+               },
+               "children": null
+              },
+              {
+               "type": "rect",
+               "props": {
+                "width": "18",
+                "height": "18",
+                "x": "3",
+                "y": "4",
+                "rx": "2"
+               },
+               "children": null
+              },
+              {
+               "type": "path",
+               "props": {
+                "d": "M3 10h18"
+               },
+               "children": null
+              }
+             ]
+            },
+            "下次财报与事件跳空"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-lg font-bold text-purple-600 dark:text-purple-400 mt-0.5"
+           },
+           "children": [
+            "N/A"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[11px] text-slate-500"
+           },
+           "children": [
+            "无日历排期或窗口外"
+           ]
+          }
+         ]
+        },
+        {
+         "type": "div",
+         "props": {
+          "className": "p-3 rounded-lg bg-slate-50 dark:bg-[#0b111e] border border-terminal-border flex flex-col justify-between gap-2"
+         },
+         "children": [
+          {
+           "type": "div",
+           "props": {
+            "className": "text-[11px] text-slate-500 uppercase"
+           },
+           "children": [
+            "高级工具 (零批量配额消耗)"
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "flex flex-wrap gap-1.5"
+           },
+           "children": [
+            {
+             "type": "button",
+             "props": {
+              "type": "button",
+              "className": "px-2.5 py-1 rounded text-[11px] font-bold border flex items-center gap-1 transition-colors bg-white dark:bg-[#070b14] border-sky-400/60 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40"
+             },
+             "children": [
+              {
+               "type": "svg",
+               "props": {
+                "xmlns": "http://www.w3.org/2000/svg",
+                "width": 24,
+                "height": 24,
+                "viewBox": "0 0 24 24",
+                "fill": "none",
+                "stroke": "currentColor",
+                "strokeWidth": 2,
+                "strokeLinecap": "round",
+                "strokeLinejoin": "round",
+                "className": "lucide lucide-calculator w-3 h-3"
+               },
+               "children": [
+                {
+                 "type": "rect",
+                 "props": {
+                  "width": "16",
+                  "height": "20",
+                  "x": "4",
+                  "y": "2",
+                  "rx": "2"
+                 },
+                 "children": null
+                },
+                {
+                 "type": "line",
+                 "props": {
+                  "x1": "8",
+                  "x2": "16",
+                  "y1": "6",
+                  "y2": "6"
+                 },
+                 "children": null
+                },
+                {
+                 "type": "line",
+                 "props": {
+                  "x1": "16",
+                  "x2": "16",
+                  "y1": "14",
+                  "y2": "18"
+                 },
+                 "children": null
+                },
+                {
+                 "type": "path",
+                 "props": {
+                  "d": "M16 10h.01"
+                 },
+                 "children": null
+                },
+                {
+                 "type": "path",
+                 "props": {
+                  "d": "M12 10h.01"
+                 },
+                 "children": null
+                },
+                {
+                 "type": "path",
+                 "props": {
+                  "d": "M8 10h.01"
+                 },
+                 "children": null
+                },
+                {
+                 "type": "path",
+                 "props": {
+                  "d": "M12 14h.01"
+                 },
+                 "children": null
+                },
+                {
+                 "type": "path",
+                 "props": {
+                  "d": "M8 14h.01"
+                 },
+                 "children": null
+                },
+                {
+                 "type": "path",
+                 "props": {
+                  "d": "M12 18h.01"
+                 },
+                 "children": null
+                },
+                {
+                 "type": "path",
+                 "props": {
+                  "d": "M8 18h.01"
+                 },
+                 "children": null
+                }
+               ]
+              },
+              "策略损益沙盒"
+             ]
+            },
+            {
+             "type": "button",
+             "props": {
+              "type": "button",
+              "disabled": false,
+              "className": "px-2.5 py-1 rounded text-[11px] font-bold border bg-white dark:bg-[#070b14] border-purple-400/60 text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/40 flex items-center gap-1"
+             },
+             "children": [
+              {
+               "type": "svg",
+               "props": {
+                "xmlns": "http://www.w3.org/2000/svg",
+                "width": 24,
+                "height": 24,
+                "viewBox": "0 0 24 24",
+                "fill": "none",
+                "stroke": "currentColor",
+                "strokeWidth": 2,
+                "strokeLinecap": "round",
+                "strokeLinejoin": "round",
+                "className": "lucide lucide-sparkles w-3 h-3"
+               },
+               "children": [
+                {
+                 "type": "path",
+                 "props": {
+                  "d": "M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"
+                 },
+                 "children": null
+                },
+                {
+                 "type": "path",
+                 "props": {
+                  "d": "M20 3v4"
+                 },
+                 "children": null
+                },
+                {
+                 "type": "path",
+                 "props": {
+                  "d": "M22 5h-4"
+                 },
+                 "children": null
+                },
+                {
+                 "type": "path",
+                 "props": {
+                  "d": "M4 17v2"
+                 },
+                 "children": null
+                },
+                {
+                 "type": "path",
+                 "props": {
+                  "d": "M5 18H3"
+                 },
+                 "children": null
+                }
+               ]
+              },
+              "7D-180D 期限曲线"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "div",
+       "props": {
+        "className": "space-y-4 rounded-xl bg-slate-50 dark:bg-[#0b111e] border border-terminal-border p-5"
+       },
+       "children": [
+        {
+         "type": "div",
+         "props": {
+          "className": "flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800/80 pb-3"
+         },
+         "children": [
+          {
+           "type": "div",
+           "props": {
+            "className": "flex items-center gap-2"
+           },
+           "children": [
+            {
+             "type": "svg",
+             "props": {
+              "xmlns": "http://www.w3.org/2000/svg",
+              "width": 24,
+              "height": 24,
+              "viewBox": "0 0 24 24",
+              "fill": "none",
+              "stroke": "currentColor",
+              "strokeWidth": 2,
+              "strokeLinecap": "round",
+              "strokeLinejoin": "round",
+              "className": "lucide lucide-compass w-5 h-5 text-amber-600 dark:text-amber-400"
+             },
+             "children": [
+              {
+               "type": "path",
+               "props": {
+                "d": "m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"
+               },
+               "children": null
+              },
+              {
+               "type": "circle",
+               "props": {
+                "cx": "12",
+                "cy": "12",
+                "r": "10"
+               },
+               "children": null
+              }
+             ]
+            },
+            {
+             "type": "h3",
+             "props": {
+              "className": "text-base font-bold uppercase tracking-wider text-slate-900 dark:text-white"
+             },
+             "children": [
+              "IV 与 Put Skew 联合信号矩阵全景图"
+             ]
+            }
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "text-sm font-mono text-slate-500 dark:text-slate-400"
+           },
+           "children": [
+            "坐标定位:",
+            " ",
+            {
+             "type": "span",
+             "props": {
+              "className": "text-slate-900 dark:text-white font-bold"
+             },
+             "children": [
+              "TEST"
+             ]
+            },
+            " (Skew Rank ",
+            "N/A",
+            ", IV Rank ",
+            "N/A",
+            ")"
+           ]
+          }
+         ]
+        },
+        {
+         "type": "div",
+         "props": {
+          "className": "p-6 text-center text-slate-500 font-mono text-sm bg-white dark:bg-[#070b14] rounded-lg border border-slate-200 dark:border-slate-800"
+         },
+         "children": [
+          {
+           "type": "svg",
+           "props": {
+            "xmlns": "http://www.w3.org/2000/svg",
+            "width": 24,
+            "height": 24,
+            "viewBox": "0 0 24 24",
+            "fill": "none",
+            "stroke": "currentColor",
+            "strokeWidth": 2,
+            "strokeLinecap": "round",
+            "strokeLinejoin": "round",
+            "className": "lucide lucide-circle-alert w-5 h-5 mx-auto mb-2 text-slate-400 dark:text-slate-600"
+           },
+           "children": [
+            {
+             "type": "circle",
+             "props": {
+              "cx": "12",
+              "cy": "12",
+              "r": "10"
+             },
+             "children": null
+            },
+            {
+             "type": "line",
+             "props": {
+              "x1": "12",
+              "x2": "12",
+              "y1": "8",
+              "y2": "12"
+             },
+             "children": null
+            },
+            {
+             "type": "line",
+             "props": {
+              "x1": "12",
+              "x2": "12.01",
+              "y1": "16",
+              "y2": "16"
+             },
+             "children": null
+            }
+           ]
+          },
+          "该标的当前有效数据不足（状态: missing_carry），暂无法完成二维信号坐标解算。"
+         ]
+        }
+       ]
+      },
+      {
+       "type": "div",
+       "props": {
+        "className": "text-xs text-amber-500"
+       },
+       "children": [
+        "微笑曲线 N/A · 本日缺少有效合约报价"
+       ]
+      },
+      {
+       "type": "div",
+       "props": {
+        "className": "space-y-3"
+       },
+       "children": [
+        {
+         "type": "div",
+         "props": {
+          "className": "flex flex-wrap items-center justify-between gap-2 text-slate-600 dark:text-slate-400 text-sm font-semibold uppercase tracking-wider"
+         },
+         "children": [
+          {
+           "type": "div",
+           "props": {
+            "className": "flex flex-wrap items-center gap-2"
+           },
+           "children": [
+            {
+             "type": "span",
+             "props": {},
+             "children": [
+              "历史趋势走势"
+             ]
+            },
+            {
+             "type": "div",
+             "props": {
+              "className": "flex flex-wrap items-center p-0.5 rounded bg-slate-200/80 dark:bg-slate-900 border border-slate-300 dark:border-slate-800"
+             },
+             "children": [
+              {
+               "type": "button",
+               "props": {
+                "type": "button",
+                "className": "px-2 py-0.5 rounded text-[11px] font-mono transition-colors bg-sky-600 text-white font-bold"
+               },
+               "children": [
+                "看跌偏度"
+               ]
+              },
+              {
+               "type": "button",
+               "props": {
+                "type": "button",
+                "className": "px-2 py-0.5 rounded text-[11px] font-mono transition-colors text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+               },
+               "children": [
+                "ATM IV"
+               ]
+              },
+              {
+               "type": "button",
+               "props": {
+                "type": "button",
+                "className": "px-2 py-0.5 rounded text-[11px] font-mono transition-colors text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+               },
+               "children": [
+                "IV Rank"
+               ]
+              },
+              {
+               "type": "button",
+               "props": {
+                "type": "button",
+                "className": "px-2 py-0.5 rounded text-[11px] font-mono transition-colors text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+               },
+               "children": [
+                "期限斜率"
+               ]
+              },
+              {
+               "type": "button",
+               "props": {
+                "type": "button",
+                "className": "px-2 py-0.5 rounded text-[11px] font-mono transition-colors text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+               },
+               "children": [
+                "VRP"
+               ]
+              }
+             ]
+            },
+            {
+             "type": "button",
+             "props": {
+              "type": "button",
+              "className": "px-2 py-0.5 rounded text-[11px] font-mono border transition-colors bg-slate-100 dark:bg-slate-900 border-terminal-border text-slate-600 dark:text-slate-400 hover:border-purple-500"
+             },
+             "children": [
+              "+ 叠加现价 ($)"
+             ]
+            },
+            {
+             "type": "button",
+             "props": {
+              "type": "button",
+              "className": "px-2 py-0.5 rounded text-[11px] font-mono border border-terminal-border bg-slate-100 dark:bg-slate-900 text-amber-700 dark:text-amber-300 hover:border-amber-500 flex items-center gap-1"
+             },
+             "children": [
+              {
+               "type": "svg",
+               "props": {
+                "xmlns": "http://www.w3.org/2000/svg",
+                "width": 24,
+                "height": 24,
+                "viewBox": "0 0 24 24",
+                "fill": "none",
+                "stroke": "currentColor",
+                "strokeWidth": 2,
+                "strokeLinecap": "round",
+                "strokeLinejoin": "round",
+                "className": "lucide lucide-flag w-3 h-3"
+               },
+               "children": [
+                {
+                 "type": "path",
+                 "props": {
+                  "d": "M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
+                 },
+                 "children": null
+                },
+                {
+                 "type": "line",
+                 "props": {
+                  "x1": "4",
+                  "x2": "4",
+                  "y1": "22",
+                  "y2": "15"
+                 },
+                 "children": null
+                }
+               ]
+              },
+              "标记事件"
+             ]
+            }
+           ]
+          },
+          {
+           "type": "span",
+           "props": {
+            "className": "text-[12px] text-slate-500 font-normal"
+           },
+           "children": [
+            "DAILY EOD"
+           ]
+          }
+         ]
+        },
+        {
+         "type": "div",
+         "props": {
+          "className": "p-4 rounded-lg bg-slate-50 dark:bg-[#0b111e] border border-terminal-border h-60 flex items-center justify-center"
+         },
+         "children": [
+          {
+           "type": "div",
+           "props": {
+            "className": "text-center text-slate-500 text-sm p-4"
+           },
+           "children": [
+            {
+             "type": "svg",
+             "props": {
+              "xmlns": "http://www.w3.org/2000/svg",
+              "width": 24,
+              "height": 24,
+              "viewBox": "0 0 24 24",
+              "fill": "none",
+              "stroke": "currentColor",
+              "strokeWidth": 2,
+              "strokeLinecap": "round",
+              "strokeLinejoin": "round",
+              "className": "lucide lucide-info w-5 h-5 mx-auto mb-1 text-slate-400 dark:text-slate-600"
+             },
+             "children": [
+              {
+               "type": "circle",
+               "props": {
+                "cx": "12",
+                "cy": "12",
+                "r": "10"
+               },
+               "children": null
+              },
+              {
+               "type": "path",
+               "props": {
+                "d": "M12 16v-4"
+               },
+               "children": null
+              },
+              {
+               "type": "path",
+               "props": {
+                "d": "M12 8h.01"
+               },
+               "children": null
+              }
+             ]
+            },
+            "随着每日收盘快照累积，历史趋势曲线将自动呈现。"
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "div",
+       "props": {
+        "className": "space-y-3"
+       },
+       "children": [
+        {
+         "type": "div",
+         "props": {
+          "className": "flex items-center gap-2 text-slate-600 dark:text-slate-400 text-sm font-semibold uppercase tracking-wider"
+         },
+         "children": [
+          {
+           "type": "svg",
+           "props": {
+            "xmlns": "http://www.w3.org/2000/svg",
+            "width": 24,
+            "height": 24,
+            "viewBox": "0 0 24 24",
+            "fill": "none",
+            "stroke": "currentColor",
+            "strokeWidth": 2,
+            "strokeLinecap": "round",
+            "strokeLinejoin": "round",
+            "className": "lucide lucide-activity w-4 h-4 text-sky-600 dark:text-sky-400"
+           },
+           "children": [
+            {
+             "type": "path",
+             "props": {
+              "d": "M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"
+             },
+             "children": null
+            }
+           ]
+          },
+          "量化计算链路与审计明细"
+         ]
+        },
+        {
+         "type": "div",
+         "props": {
+          "className": "divide-y divide-slate-200 dark:divide-slate-800/80 rounded-lg bg-slate-50 dark:bg-[#0b111e] border border-terminal-border"
+         },
+         "children": [
+          {
+           "type": "div",
+           "props": {
+            "className": "p-3.5 flex justify-between items-center"
+           },
+           "children": [
+            {
+             "type": "span",
+             "props": {
+              "className": "text-slate-600 dark:text-slate-400"
+             },
+             "children": [
+              "标的现货价格 (S):"
+             ]
+            },
+            {
+             "type": "span",
+             "props": {
+              "className": "text-slate-900 dark:text-white font-medium"
+             },
+             "children": [
+              "$100.00",
+              " ",
+              {
+               "type": "span",
+               "props": {
+                "className": "text-[13px] text-slate-500 font-normal"
+               },
+               "children": [
+                "[",
+                "N/A",
+                "]"
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "title": "IV 为本地 BSM 估计 · 单到期日 · single_expiry · N/A",
+            "className": "p-3.5 space-y-1 border-l-2 border-cyan-500 bg-sky-500/5"
+           },
+           "children": [
+            {
+             "type": "div",
+             "props": {
+              "className": "text-sky-700 dark:text-cyan-300"
+             },
+             "children": [
+              "单到期日",
+              " · ",
+              "本地 BSM 估计"
+             ]
+            },
+            {
+             "type": "div",
+             "props": {
+              "className": "font-mono text-xs text-slate-500 dark:text-slate-400"
+             },
+             "children": [
+              "single_expiry"
+             ]
+            },
+            {
+             "type": "div",
+             "props": {
+              "className": "font-mono text-sm tabular-nums"
+             },
+             "children": [
+              "N/A"
+             ]
+            }
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "p-3.5 flex justify-between items-center"
+           },
+           "children": [
+            {
+             "type": "span",
+             "props": {
+              "className": "text-slate-600 dark:text-slate-400"
+             },
+             "children": [
+              "目标到期日与剩余天数:"
+             ]
+            },
+            {
+             "type": "span",
+             "props": {
+              "className": "text-slate-900 dark:text-white font-medium"
+             },
+             "children": [
+              "N/A",
+              " ",
+              {
+               "type": "span",
+               "props": {
+                "className": "text-sky-600 dark:text-sky-400 font-normal"
+               },
+               "children": [
+                "(",
+                "30 个自然日",
+                ")"
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "p-3.5 flex justify-between items-center"
+           },
+           "children": [
+            {
+             "type": "span",
+             "props": {
+              "className": "text-slate-600 dark:text-slate-400"
+             },
+             "children": [
+              "波动率期限结构 (30D vs 90D):"
+             ]
+            },
+            {
+             "type": "span",
+             "props": {
+              "className": "text-slate-900 dark:text-white font-medium"
+             },
+             "children": [
+              {
+               "type": "span",
+               "props": {
+                "className": "text-slate-500"
+               },
+               "children": [
+                "N/A（执行 EOD 刷新以填充 90D 期限数据）"
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "p-3.5 flex justify-between items-center"
+           },
+           "children": [
+            {
+             "type": "span",
+             "props": {
+              "className": "text-slate-600 dark:text-slate-400"
+             },
+             "children": [
+              "历史实现波动率 (HV20 / HV30) 与 VRP:"
+             ]
+            },
+            {
+             "type": "span",
+             "props": {
+              "className": "text-slate-900 dark:text-white font-medium"
+             },
+             "children": [
+              "N/A",
+              " /",
+              " ",
+              "N/A",
+              " ",
+              {
+               "type": "span",
+               "props": {
+                "className": "text-[13px] text-slate-500 font-normal"
+               },
+               "children": [
+                "[VRP:",
+                " ",
+                "N/A",
+                "]"
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "p-3.5 flex justify-between items-center"
+           },
+           "children": [
+            {
+             "type": "span",
+             "props": {
+              "className": "text-slate-600 dark:text-slate-400"
+             },
+             "children": [
+              "IV 排名区间来源"
+             ]
+            },
+            {
+             "type": "span",
+             "props": {
+              "className": "text-slate-900 dark:text-white font-medium"
+             },
+             "children": [
+              "N/A"
+             ]
+            }
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "p-3.5 flex justify-between items-center"
+           },
+           "children": [
+            {
+             "type": "span",
+             "props": {},
+             "children": [
+              "偏度截面百分位 / 52周排名"
+             ]
+            },
+            {
+             "type": "span",
+             "props": {},
+             "children": [
+              "N/A",
+              " / ",
+              "N/A",
+              " · ",
+              "N/A"
+             ]
+            }
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "p-3.5 flex justify-between items-center"
+           },
+           "children": [
+            {
+             "type": "span",
+             "props": {
+              "className": "text-slate-600 dark:text-slate-400"
+             },
+             "children": [
+              "无风险利率 (r):"
+             ]
+            },
+            {
+             "type": "span",
+             "props": {
+              "className": "text-slate-900 dark:text-white font-medium"
+             },
+             "children": [
+              "N/A",
+              " ",
+              {
+               "type": "span",
+               "props": {
+                "className": "text-[13px] text-slate-500 font-normal"
+               },
+               "children": [
+                "[",
+                "N/A",
+                "]"
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "p-3.5 flex justify-between items-center"
+           },
+           "children": [
+            {
+             "type": "span",
+             "props": {
+              "className": "text-slate-600 dark:text-slate-400"
+             },
+             "children": [
+              "隐含远期价格 (F):"
+             ]
+            },
+            {
+             "type": "span",
+             "props": {
+              "className": "text-slate-900 dark:text-white font-medium"
+             },
+             "children": [
+              "N/A",
+              " ",
+              {
+               "type": "span",
+               "props": {
+                "className": "text-[13px] text-slate-500 font-normal"
+               },
+               "children": [
+                "(",
+                "N/A",
+                " ",
+                "组配对行权价",
+                ", σ=",
+                "N/A",
+                ")"
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "p-3.5 flex justify-between items-center"
+           },
+           "children": [
+            {
+             "type": "span",
+             "props": {
+              "className": "text-slate-600 dark:text-slate-400"
+             },
+             "children": [
+              "隐含股息/持有率 (q):"
+             ]
+            },
+            {
+             "type": "span",
+             "props": {
+              "className": "text-slate-900 dark:text-white font-medium"
+             },
+             "children": [
+              "N/A",
+              " ",
+              {
+               "type": "span",
+               "props": {
+                "className": "text-[13px] text-slate-500 font-normal"
+               },
+               "children": [
+                "[",
+                "看涨看跌平价反推",
+                "]"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "div",
+       "props": {
+        "className": "space-y-3"
+       },
+       "children": [
+        {
+         "type": "div",
+         "props": {
+          "className": "flex items-center gap-2 text-slate-600 dark:text-slate-400 text-sm font-semibold uppercase tracking-wider"
+         },
+         "children": [
+          {
+           "type": "svg",
+           "props": {
+            "xmlns": "http://www.w3.org/2000/svg",
+            "width": 24,
+            "height": 24,
+            "viewBox": "0 0 24 24",
+            "fill": "none",
+            "stroke": "currentColor",
+            "strokeWidth": 2,
+            "strokeLinecap": "round",
+            "strokeLinejoin": "round",
+            "className": "lucide lucide-info w-4 h-4 text-sky-600 dark:text-sky-400"
+           },
+           "children": [
+            {
+             "type": "circle",
+             "props": {
+              "cx": "12",
+              "cy": "12",
+              "r": "10"
+             },
+             "children": null
+            },
+            {
+             "type": "path",
+             "props": {
+              "d": "M12 16v-4"
+             },
+             "children": null
+            },
+            {
+             "type": "path",
+             "props": {
+              "d": "M12 8h.01"
+             },
+             "children": null
+            }
+           ]
+          },
+          "25 Delta 两翼合约筛选与插值明细"
+         ]
+        },
+        {
+         "type": "div",
+         "props": {
+          "className": "rounded-lg bg-slate-50 dark:bg-[#0b111e] border border-terminal-border p-3.5 space-y-2"
+         },
+         "children": [
+          {
+           "type": "div",
+           "props": {
+            "className": "flex justify-between items-center"
+           },
+           "children": [
+            {
+             "type": "span",
+             "props": {
+              "className": "font-semibold text-rose-600 dark:text-rose-400"
+             },
+             "children": [
+              "25Δ 看跌期权合约 (PUT)"
+             ]
+            },
+            {
+             "type": "span",
+             "props": {
+              "className": "text-[13px] px-2.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/40"
+             },
+             "children": [
+              "N/A"
+             ]
+            }
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "grid grid-cols-2 gap-2 text-sm pt-1.5 border-t border-slate-200 dark:border-slate-800/80"
+           },
+           "children": [
+            {
+             "type": "div",
+             "props": {},
+             "children": [
+              {
+               "type": "span",
+               "props": {
+                "className": "text-slate-500"
+               },
+               "children": [
+                "解算隐波 IV: "
+               ]
+              },
+              {
+               "type": "span",
+               "props": {
+                "className": "text-slate-900 dark:text-white font-bold"
+               },
+               "children": [
+                {
+                 "type": "span",
+                 "props": {
+                  "title": "IV 为本地 BSM 估计 · 单到期日 · single_expiry · N/A"
+                 },
+                 "children": [
+                  "N/A"
+                 ]
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "type": "div",
+             "props": {},
+             "children": [
+              {
+               "type": "span",
+               "props": {
+                "className": "text-slate-500"
+               },
+               "children": [
+                "有效 Delta: "
+               ]
+              },
+              {
+               "type": "span",
+               "props": {
+                "className": "text-slate-900 dark:text-white font-mono"
+               },
+               "children": [
+                "N/A"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "div",
+         "props": {
+          "className": "rounded-lg bg-slate-50 dark:bg-[#0b111e] border border-terminal-border p-3.5 space-y-2"
+         },
+         "children": [
+          {
+           "type": "div",
+           "props": {
+            "className": "flex justify-between items-center"
+           },
+           "children": [
+            {
+             "type": "span",
+             "props": {
+              "className": "font-semibold text-emerald-600 dark:text-emerald-400"
+             },
+             "children": [
+              "25Δ 看涨期权合约 (CALL)"
+             ]
+            },
+            {
+             "type": "span",
+             "props": {
+              "className": "text-[13px] px-2.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40"
+             },
+             "children": [
+              "N/A"
+             ]
+            }
+           ]
+          },
+          {
+           "type": "div",
+           "props": {
+            "className": "grid grid-cols-2 gap-2 text-sm pt-1.5 border-t border-slate-200 dark:border-slate-800/80"
+           },
+           "children": [
+            {
+             "type": "div",
+             "props": {},
+             "children": [
+              {
+               "type": "span",
+               "props": {
+                "className": "text-slate-500"
+               },
+               "children": [
+                "解算隐波 IV: "
+               ]
+              },
+              {
+               "type": "span",
+               "props": {
+                "className": "text-slate-900 dark:text-white font-bold"
+               },
+               "children": [
+                {
+                 "type": "span",
+                 "props": {
+                  "title": "IV 为本地 BSM 估计 · 单到期日 · single_expiry · N/A"
+                 },
+                 "children": [
+                  "N/A"
+                 ]
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "type": "div",
+             "props": {},
+             "children": [
+              {
+               "type": "span",
+               "props": {
+                "className": "text-slate-500"
+               },
+               "children": [
+                "有效 Delta: "
+               ]
+              },
+              {
+               "type": "span",
+               "props": {
+                "className": "text-slate-900 dark:text-white font-mono"
+               },
+               "children": [
+                "N/A"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "div",
+       "props": {
+        "className": "space-y-2"
+       },
+       "children": [
+        {
+         "type": "div",
+         "props": {
+          "className": "text-slate-600 dark:text-slate-400 text-sm font-semibold uppercase tracking-wider"
+         },
+         "children": [
+          "数据质量诊断与告警"
+         ]
+        },
+        {
+         "type": "div",
+         "props": {
+          "className": "p-3.5 rounded-lg bg-slate-50 dark:bg-[#0b111e] border border-terminal-border"
+         },
+         "children": [
+          {
+           "type": "ul",
+           "props": {
+            "className": "space-y-1.5 text-amber-700 dark:text-amber-400 text-sm"
+           },
+           "children": [
+            {
+             "type": "li",
+             "props": {
+              "className": "flex items-start gap-2"
+             },
+             "children": [
+              {
+               "type": "svg",
+               "props": {
+                "xmlns": "http://www.w3.org/2000/svg",
+                "width": 24,
+                "height": 24,
+                "viewBox": "0 0 24 24",
+                "fill": "none",
+                "stroke": "currentColor",
+                "strokeWidth": 2,
+                "strokeLinecap": "round",
+                "strokeLinejoin": "round",
+                "className": "lucide lucide-triangle-alert w-4 h-4 text-amber-600 dark:text-amber-500 shrink-0 mt-0.5"
+               },
+               "children": [
+                {
+                 "type": "path",
+                 "props": {
+                  "d": "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+                 },
+                 "children": null
+                },
+                {
+                 "type": "path",
+                 "props": {
+                  "d": "M12 9v4"
+                 },
+                 "children": null
+                },
+                {
+                 "type": "path",
+                 "props": {
+                  "d": "M12 17h.01"
+                 },
+                 "children": null
+                }
+               ]
+              },
+              {
+               "type": "span",
+               "props": {},
+               "children": [
+                "missing_call_put_pair_for_forward"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "div",
+       "props": {
+        "className": "p-3.5 rounded bg-slate-50 dark:bg-[#070b14] border border-slate-200 dark:border-slate-800/80 text-[13px] text-slate-500 leading-relaxed"
+       },
+       "children": [
+        "演示数据，IV 和 Delta 由本地 BSM 模型估算。"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

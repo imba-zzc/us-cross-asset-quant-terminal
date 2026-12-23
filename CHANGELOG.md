@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Split the liquidity calculations, readings and ticker drawer into smaller components. Full offline snapshots preserve existing output.
+
 - Lock backend, desktop and MCP test dependencies and run Ruff, Next lint and component regressions in CI.
 
 - Classify provider and worker exceptions, suppress vendor text and query strings, and keep failed counts, stale checks and rate-dependent CDS calculations unavailable.

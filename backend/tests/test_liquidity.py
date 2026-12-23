@@ -430,3 +430,24 @@ def test_liquidity_api_endpoints_offline(api_client, db_session):
     r_st = api_client.get("/api/liquidity/refresh/status")
     assert r_st.status_code == 200
     assert "status" in r_st.json()
+
+
+@pytest.mark.parametrize("case", ["empty", "partial", "complete"])
+def test_liquidity_golden_outputs(case):
+    """Byte-for-byte snapshot of all derived points, stress history and dashboard fields."""
+    from pathlib import Path
+    from app.analytics.liquidity_metrics import compute_daily_liquidity_stress_history
+
+    raw = _sample_raw_map()
+    if case == "empty":
+        raw = {}
+    elif case == "partial":
+        raw = {key: series[:2] for key, series in raw.items() if key in ("fred_sofr", "fred_iorb", "fred_effr")}
+    output = {
+        "derived": {k: [p.model_dump(mode="json") for p in v] for k, v in compute_derived_series_map(raw).items()},
+        "history": compute_daily_liquidity_stress_history(raw),
+        "dashboard": build_liquidity_dashboard(raw, today=datetime.date(2026, 12, 7)).model_dump(mode="json"),
+    }
+    actual = json.dumps(output, ensure_ascii=False, allow_nan=False, sort_keys=True, indent=1) + "\n"
+    expected = Path(__file__).with_name("golden") / f"liquidity-{case}.json"
+    assert actual.encode() == expected.read_bytes()

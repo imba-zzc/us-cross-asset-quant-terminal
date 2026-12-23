@@ -228,3 +228,33 @@ test('CFTC summary leaves the aggregate unavailable, retains CTA and labels coun
   theme = 'dark';
   zh = false;
 });
+
+const { DetailDrawer } = require('../src/components/DetailDrawer');
+test('drawer renders complete bilingual audit and missing-value snapshots', async () => {
+  const previousWindow = global.window;
+  const previousFetch = global.fetch;
+  global.window = {addEventListener() {}, removeEventListener() {}};
+  try {
+    for (const cn of [false, true]) {
+      zh = cn;
+      theme = cn ? 'light' : 'dark';
+      const record = {symbol:'TEST', provider:'MockProvider', valuation_date:'2025-04-01',
+        underlying_price:100, dte:30, classification:'unavailable', iv_classification:'unavailable',
+        status: cn ? 'missing_carry' : 'valid', warnings: cn ? ['missing_call_put_pair_for_forward'] : [],
+        ...(!cn && {term_method:'constant_maturity_total_variance', atm_iv:.25, put_25d_iv:.25, call_25d_iv:.25,
+          raw_put_skew:0, raw_put_skew_vol_points:0, risk_free_rate:0, iv_90d:.3,
+          term_inputs:[{expiration:'2025-04-28',dte:27,weight:.5},{expiration:'2025-05-04',dte:33,weight:.5}]})};
+      global.fetch = async () => reply(record);
+      const view = await render(DetailDrawer, {record, onClose() {}});
+      const path = __dirname + '/golden/drawer-' + (cn ? 'zh' : 'en') + '.json';
+      const actual = JSON.stringify(view.toJSON(), null, 1) + '\n';
+      assert.equal(actual, fs.readFileSync(path, 'utf8'));
+      await act(async () => view.unmount());
+    }
+  } finally {
+    global.fetch = previousFetch;
+    global.window = previousWindow;
+    zh = false;
+    theme = 'dark';
+  }
+});

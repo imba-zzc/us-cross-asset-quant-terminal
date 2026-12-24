@@ -35,7 +35,7 @@ export const MethodologyModal: React.FC<MethodologyModalProps> = ({ isOpen, onCl
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={t('量化方法论与公式说明', 'Quantitative Methodology & Formulation')}
+      aria-label={t('计算方法与定价公式', 'Calculation Methods & Pricing Formulas')}
       onClick={onClose}
       className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 dark:bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
     >
@@ -47,7 +47,7 @@ export const MethodologyModal: React.FC<MethodologyModalProps> = ({ isOpen, onCl
           <div className="flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-sky-600 dark:text-sky-400" />
             <h2 className="text-base font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-              {t('量化方法论与定价公式说明', 'Quantitative Methodology & Formulation')}
+              {t('计算方法与定价公式', 'Calculation Methods & Pricing Formulas')}
             </h2>
           </div>
           <button
@@ -204,7 +204,7 @@ export const MethodologyModal: React.FC<MethodologyModalProps> = ({ isOpen, onCl
                 {t('美式期权近似说明：', 'American Option Approximation Caveat:')}
               </strong>
               {t(
-                '美股个股与 ETF 期权包含美式提前行权权利。基于 Put-Call Parity 隐含持有成本的欧式 Black-Scholes-Merton 模型属于本地量化近似估算，并非交易所或 ThetaData Standard 官方 Greeks。',
+                '美股个股与 ETF 期权包含美式提前行权权利。基于 Put-Call Parity 隐含持有成本的欧式 Black-Scholes-Merton 模型属于本地模型近似估算，并非交易所或 ThetaData Standard 官方 Greeks。',
                 'US equity and ETF options carry American early-exercise rights. European Black-Scholes-Merton with put-call parity carry is a local model approximation — not official exchange or ThetaData Standard Greeks.'
               )}
             </div>

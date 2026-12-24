@@ -61,8 +61,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="US Cross-Asset Quant Terminal API",
-    description="Options, credit, liquidity, valuation, positioning and research. THETADATA FREE EOD · 1-DAY DELAYED. Option IV and Delta are local BSM estimates.",
+    title="US Cross-Asset Market Monitor API",
+    description="Market data and comparisons across options, credit, liquidity, valuation and positioning. THETADATA FREE EOD · 1-DAY DELAYED. Option IV and Delta are local BSM estimates.",
     version=__version__,
     lifespan=lifespan,
 )
@@ -106,7 +106,7 @@ else:
     @app.get("/")
     def index():
         return {
-            "name": "US Cross-Asset Quant Terminal API",
+            "name": app.title,
             "docs": "/docs",
             "provider": settings.DATA_PROVIDER,
             "plan": settings.THETADATA_PLAN,

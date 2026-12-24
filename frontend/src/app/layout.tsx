@@ -7,9 +7,9 @@ import { TerminalNav } from '../components/TerminalNav';
 import { THEME_STORAGE_KEY } from '../lib/theme';
 
 export const metadata: Metadata = {
-  title: 'US Cross-Asset Quant Terminal | 美股跨资产量化终端',
+  title: 'US Cross-Asset Market Monitor | 美股跨资产数据看板',
   description:
-    'Five-pillar command center for liquidity, options, credit, valuation and positioning. THETADATA FREE EOD · 1-DAY DELAYED · Local BSM IV and Delta.',
+    'Market data dashboard for liquidity, options, credit, valuation and positioning. THETADATA FREE EOD · 1-DAY DELAYED · Locally estimated BSM IV and Delta.',
 };
 
 const themeInitScript = `

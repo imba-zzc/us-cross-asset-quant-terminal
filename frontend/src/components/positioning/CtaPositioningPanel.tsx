@@ -813,7 +813,7 @@ export const CtaPositioningPanel: React.FC<CtaPositioningPanelProps> = ({
           </h3>
           <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mb-3">
             {t(
-              '对比全球三大实盘管理期货 ETF 表现，检验本终端 CTA 趋势模型 1 年日收益跟踪相关度',
+              '对比全球三大实盘管理期货 ETF 表现，检验看板中 CTA 趋势模型 1 年日收益跟踪相关度',
               'Live performance of flagship US Managed Futures ETFs with 1Y daily return correlation against our CTA model'
             )}
           </p>

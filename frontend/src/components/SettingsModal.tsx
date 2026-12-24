@@ -300,7 +300,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={t('终端配置与每日告警', 'Runtime Settings and Notifications')}
+      aria-label={t('数据与设置', 'Data & settings')}
       onClick={onClose}
       className="fixed inset-0 z-50 bg-slate-900/55 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
     >
@@ -312,7 +312,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="flex items-center gap-3">
             <Sliders className="w-4 h-4 text-sky-600 dark:text-sky-400" />
             <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-              {t('终端配置 · 自定义告警规则 · 资产池管理', 'Terminal Settings · Custom Alert Rules · Universe Manager')}
+              {t('数据与设置 · 自定义告警规则 · 资产池管理', 'Data & settings · Custom Alert Rules · Universe Manager')}
             </h2>
           </div>
           <button
@@ -330,7 +330,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             { id: 'thresholds', icon: <Sliders className="w-3.5 h-3.5" />, zh: '评分与三支柱阈值', en: 'Thresholds' },
             { id: 'rules', icon: <ShieldAlert className="w-3.5 h-3.5" />, zh: '自定义告警规则', en: 'Custom Rules' },
             { id: 'universe', icon: <Database className="w-3.5 h-3.5" />, zh: '资产池与单股回填', en: 'Universe & Backfill' },
-            { id: 'notifications', icon: <Bell className="w-3.5 h-3.5" />, zh: '推送与研报导出', en: 'Alerts & Tearsheet' },
+            { id: 'notifications', icon: <Bell className="w-3.5 h-3.5" />, zh: '推送与简报导出', en: 'Alerts & Daily Brief' },
           ].map((item) => (
             <button
               key={item.id}
@@ -735,7 +735,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="px-3 py-1.5 rounded bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-semibold flex items-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    {t('导出 Markdown 研报', 'Export MD Tearsheet')}
+                    {t('导出 Markdown 简报', 'Export Markdown Brief')}
                   </a>
                   <a
                     href={getQuantTearsheetUrl('html', locale)}
@@ -744,7 +744,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="px-3 py-1.5 rounded bg-purple-600/15 hover:bg-purple-600/25 border border-purple-500/40 text-purple-700 dark:text-purple-300 font-semibold flex items-center gap-1.5"
                   >
                     <FileText className="w-3.5 h-3.5" />
-                    {t('打印 / PDF 研报', 'Print / PDF Tearsheet')}
+                    {t('打印 / PDF 简报', 'Print / PDF Brief')}
                   </a>
                 </div>
               </div>

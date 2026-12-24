@@ -394,11 +394,15 @@ def test_workspace_tri_pillar_dispersion_portfolio_and_reports_api(api_client, d
 
     r_md = api_client.get("/api/reports/tearsheet?format=markdown&lang=zh")
     assert r_md.status_code == 200
-    assert "Daily Quant Tearsheet" in r_md.text
+    assert r_md.text.startswith("# 美股跨资产每日数据简报\n")
+    assert "THETADATA FREE EOD · 1-DAY DELAYED · 本地 BSM 估算" in r_md.text
+    assert 'filename="daily_quant_tearsheet.md"' in r_md.headers["content-disposition"]
 
     r_html = api_client.get("/api/reports/tearsheet?format=html&lang=en")
     assert r_html.status_code == 200
     assert "<html" in r_html.text
+    assert "<title>US Cross-Asset Market Monitor — Daily Brief" in r_html.text
+    assert "THETADATA FREE EOD · 1-DAY DELAYED · LOCAL BSM IV / Δ ESTIMATES" in r_html.text
 
     r_ai = api_client.post("/api/reports/ai-summary?lang=zh")
     assert r_ai.status_code == 200

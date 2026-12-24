@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Rename the dashboard to US Cross-Asset Market Monitor. Overview combines five market summaries, daily movers, snapshots, calendar and data coverage. Cross-Asset groups backtests and portfolio risk under Extended Tools. The strategy sandbox stays collapsed in Options details. Existing routes, data directories and export filenames remain compatible.
+
 - Quantify 25Δ local IV and parity carry biases from early exercise with an offline, configurable CRR diagnostic.
 
 - Split the liquidity calculations, readings and ticker drawer into smaller components. Full offline snapshots preserve existing output.
@@ -52,7 +54,7 @@ See [methods](docs/methodology.md#strategy-sandbox-and-explicit-scenarios) and [
 
 ## v0.1.0
 
-Initial public source distribution of the US Cross-Asset Quant Terminal.
+Initial public source distribution of the dashboard.
 
 - Versioned Windows portable build, executable metadata and matching web and API versions.
 - Bilingual gallery of the research workspaces with labeled, isolated demo and test inputs.

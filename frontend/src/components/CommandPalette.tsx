@@ -7,13 +7,13 @@ import {
   BarChart3,
   ShieldCheck,
   Droplets,
-  FlaskConical,
+  Layers,
   FileText,
   X,
   ArrowRight,
   Sliders,
-  TrendingUp,
 } from 'lucide-react';
+import { ANALYTICS_TABS, EXTENDED_TOOLS } from '../lib/analyticsTabs';
 import { fetchPublicConfig } from '../lib/api';
 import { getQuantTearsheetUrl } from '../lib/analyticsApi';
 import { useLanguage } from './LanguageProvider';
@@ -22,7 +22,7 @@ interface CommandItem {
   id: string;
   title: string;
   subtitle: string;
-  category: 'ticker' | 'cds' | 'liquidity' | 'page' | 'action';
+  category: 'ticker' | 'cds' | 'liquidity' | 'page' | 'action' | 'tool';
   keywords: string;
   onSelect: () => void;
 }
@@ -110,8 +110,8 @@ export function CommandPalette({ onSettings }: { onSettings: () => void }) {
     const items: CommandItem[] = [
       {
         id: 'nav-overview',
-        title: t('跨资产总控台 (/)', 'Cross-Asset Command Center (/)'),
-        subtitle: t('五支柱状态、信号与组合风控', 'Five pillars, signals and portfolio risk'),
+        title: t('跨资产数据总览 (/)', 'Cross-Asset Data Overview (/)'),
+        subtitle: t('五维市场状态、数据异动、日历与覆盖率', 'Market status, movers, calendar and data coverage'),
         category: 'page',
         keywords: 'overview home cross asset 总览 首页',
         onSelect: () => go('/'),
@@ -119,7 +119,7 @@ export function CommandPalette({ onSettings }: { onSettings: () => void }) {
       {
         id: 'nav-options',
         title: t('期权偏度与波动率雷达 (/options)', 'Options Vol & Skew Radar (/options)'),
-        subtitle: t('60 标的 30D 25Δ 偏度 / IV Rank / 2D 矩阵', '60-ticker Skew, IV Rank & 2D Matrix'),
+        subtitle: t('30D 25Δ 偏度 / IV Rank / 2D 矩阵', '30D 25Δ Skew, IV Rank & 2D Matrix'),
         category: 'page',
         keywords: 'options skew iv radar matrix',
         onSelect: () => go('/options'),
@@ -150,55 +150,27 @@ export function CommandPalette({ onSettings }: { onSettings: () => void }) {
       },
       {
         id: 'nav-positioning',
-        title: t('CTA 实时仓位与 CFTC 杠杆基金监控 (/positioning)', 'CTA & CFTC Leveraged Funds Positioning (/positioning)'),
-        subtitle: t('18 品种系统化 CTA 实时仓位走势/触发位/情景推演 + 24 品种 CFTC 官方杠杆基金与管理基金净持仓', 'Systematic CTA positioning, triggers & 1W flows + Official CFTC TFF Leveraged Funds & Managed Money'),
+        title: t('CTA 模型仓位与 CFTC 杠杆基金监控 (/positioning)', 'CTA & CFTC Leveraged Funds Positioning (/positioning)'),
+        subtitle: t('18 品种系统化 CTA 模型仓位走势/触发位/情景推演 + 24 品种 CFTC 官方杠杆基金与管理基金净持仓', 'Systematic CTA positioning, triggers & 1W flows + Official CFTC TFF Leveraged Funds & Managed Money'),
         category: 'page',
         keywords: 'cta positioning leveraged funds cftc cot managed money futures 仓位 杠杆基金 趋势 资金流',
         onSelect: () => go('/positioning'),
       },
-      {
-        id: 'nav-tripillar',
-        title: t('三支柱跨资产联动 (/analytics?tab=tri-pillar)', '3-Pillar Synthesis (/analytics?tab=tri-pillar)'),
-        subtitle: t('流动性 × 期权恐慌 × CDS 领先滞后相关性', 'Liquidity × Options Breadth × CDS Lead-Lag'),
-        category: 'page',
-        keywords: 'tri pillar macro clock lead lag cross asset',
-        onSelect: () => go('/analytics?tab=tri-pillar'),
-      },
-      {
-        id: 'nav-dispersion',
-        title: t('隐含相关性与离散度 (/analytics?tab=dispersion)', 'Implied Correlation & Dispersion'),
-        subtitle: t('SPY/QQQ/SMH/SOXX 离散度与相对偏度排行', 'SPY/QQQ/SMH/SOXX Dispersion & Relative Skew'),
-        category: 'page',
-        keywords: 'dispersion correlation spy qqq smh relative skew',
-        onSelect: () => go('/analytics?tab=dispersion'),
-      },
-      {
-        id: 'nav-portfolio',
-        title: t('个人持仓风控与尾部对冲 (/analytics?tab=portfolio)', 'Portfolio Risk & Tail-Hedge Desk'),
-        subtitle: t('组合 Greeks / 30D VaR / SPY 25Δ Put 对冲测算', 'Portfolio Greeks, 30D VaR & 25D Put Hedge'),
-        category: 'page',
-        keywords: 'portfolio risk hedge var positions greeks',
-        onSelect: () => go('/analytics?tab=portfolio'),
-      },
-      {
-        id: 'nav-calendar',
-        title: t('宏观政策与财报日历 (/analytics?tab=calendar)', 'Macro & Earnings Calendar'),
-        subtitle: t('FOMC / QRA / 税期 TGA 抽水 / 财报同步', 'FOMC, Treasury QRA, Tax Drains & Earnings'),
-        category: 'page',
-        keywords: 'calendar fomc earnings qra tax nfp cpi',
-        onSelect: () => go('/analytics?tab=calendar'),
-      },
-      {
-        id: 'nav-backtest',
-        title: t('3×3 象限与自定义信号回测 (/analytics?tab=backtest)', 'Regime & Custom Signal Backtester'),
-        subtitle: t('去重叠冷却期 / 象限跃迁 / 宏观流动性条件回测', 'Cooldown, Transitions & Liquidity-Conditioned Backtest'),
-        category: 'page',
-        keywords: 'backtest regime custom signal sharpe',
-        onSelect: () => go('/analytics?tab=backtest'),
-      },
+      ...ANALYTICS_TABS.map((tab): CommandItem => {
+        const href = `/analytics?tab=${tab.id}`;
+        const extended = EXTENDED_TOOLS.some(tool => tool.id === tab.id);
+        return {
+          id: `nav-${tab.id}`,
+          title: `${tab[locale]} (${href})`,
+          subtitle: extended ? t('扩展工具（保留）', 'Extended Tool') : t('跨资产对比与数据运维', 'Cross-asset views & data ops'),
+          category: extended ? 'tool' : 'page',
+          keywords: `${tab.zh} ${tab.en} ${tab.keywords} ${extended ? '扩展工具 extended tools' : '跨资产对比 数据运维 cross asset'}`,
+          onSelect: () => go(href),
+        };
+      }),
       {
         id: 'act-tearsheet',
-        title: t('打开可打印 / PDF 每日量化研报', 'Open Printable / PDF Daily Quant Tearsheet'),
+        title: t('打开可打印 / PDF 每日市场汇总简报', 'Open Printable / PDF Daily Market Brief'),
         subtitle: t('汇总三支柱快照、异动、象限跃迁与 CDS 预警', 'Three-pillar EOD report ready to print or save as PDF'),
         category: 'action',
         keywords: 'report tearsheet pdf export brief',
@@ -209,7 +181,7 @@ export function CommandPalette({ onSettings }: { onSettings: () => void }) {
       },
       {
         id: 'act-settings',
-        title: t('打开终端设置 / 自定义规则 / 资产池管理', 'Open Terminal Settings / Alert Rules / Universe'),
+        title: t('打开数据与设置 / 自定义规则 / 资产池管理', 'Open Data & Settings / Alert Rules / Universe'),
         subtitle: t('配置三支柱告警阈值、SQLite 规则与定向回填', 'Thresholds, Custom SQLite Rules & Symbol Backfill'),
         category: 'action',
         keywords: 'settings rules alerts universe backfill config',
@@ -220,10 +192,10 @@ export function CommandPalette({ onSettings }: { onSettings: () => void }) {
     tickers.forEach((sym) => {
       items.push({
         id: `opt-${sym}`,
-        title: `${sym} — ${t('期权偏度详情与策略沙盒', 'Options Audit & Strategy Sandbox')}`,
-        subtitle: t('打开个股审计抽屉、二阶希腊字母与损益沙盒', 'Open Options DetailDrawer, Greeks & Payoff Sandbox'),
+        title: `${sym} — ${t('期权偏度与报价明细', 'Options skew & quote details')}`,
+        subtitle: t('查看合约报价、本地 IV 估算与计算依据', 'View quotes, local IV estimates and calculation details'),
         category: 'ticker',
-        keywords: `${sym} option skew iv greeks sandbox`,
+        keywords: `${sym} option skew iv greeks sandbox 策略沙盒`,
         onSelect: () => go(`/options?inspect=${encodeURIComponent(sym)}`),
       });
     });
@@ -255,7 +227,7 @@ export function CommandPalette({ onSettings }: { onSettings: () => void }) {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return commands.slice(0, 14);
+    if (!q) return commands.filter(c => c.category === 'page' || c.category === 'action');
     return commands
       .filter((c) => c.title.toLowerCase().includes(q) || c.keywords.toLowerCase().includes(q))
       .slice(0, 16);
@@ -281,14 +253,14 @@ export function CommandPalette({ onSettings }: { onSettings: () => void }) {
     if (cat === 'cds') return <ShieldCheck className="w-3.5 h-3.5 text-rose-500 shrink-0" />;
     if (cat === 'liquidity') return <Droplets className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
     if (cat === 'action') return <Sliders className="w-3.5 h-3.5 text-amber-500 shrink-0" />;
-    return <FlaskConical className="w-3.5 h-3.5 text-purple-500 shrink-0" />;
+    return <Layers className="w-3.5 h-3.5 text-sky-500 shrink-0" />;
   };
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Global Command Palette"
+      aria-label={t('全局快捷命令面板', 'Global Command Palette')}
       onClick={() => setOpen(false)}
       className="fixed inset-0 z-[70] bg-slate-950/65 backdrop-blur-sm flex items-start justify-center pt-[12vh] p-4"
     >
@@ -361,7 +333,7 @@ export function CommandPalette({ onSettings }: { onSettings: () => void }) {
         <div className="px-4 py-2 bg-slate-50 dark:bg-[#060b16] border-t border-terminal-border flex items-center justify-between text-[10px] text-slate-500">
           <span>↑↓ {t('选择', 'Navigate')} · Enter {t('打开', 'Open')} · Esc {t('关闭', 'Close')}</span>
           <span className="flex items-center gap-1">
-            <FileText className="w-3 h-3" /> US Cross-Asset Quant Terminal
+            <FileText className="w-3 h-3" /> US Cross-Asset Market Monitor
           </span>
         </div>
       </div>

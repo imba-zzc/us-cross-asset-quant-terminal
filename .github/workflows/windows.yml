@@ -124,11 +124,11 @@ jobs:
 
           Download the **Windows x64 ZIP**, check it against **SHA256.txt** and extract the entire folder. Open **USQuantTerminal.exe**. This portable build is unsigned. Use a Windows machine with Microsoft Edge WebView2.
 
-          Choose **EN → Load Demo Mock Universe** to start without a market account. Open NVDA to trace the two 25Δ estimates to their synthetic bid/ask pairs. The demo runs in memory. Automatic market downloads are off by default.
+          Choose **EN → Overview → Try in-memory options demo** to start without a market account. Open NVDA to trace the two 25Δ estimates to their synthetic bid/ask pairs. The demo runs in memory. Automatic market downloads are off by default.
 
           ## 中文使用说明
 
-          下载下方 Windows x64 压缩包，核对 SHA256.txt 后完整解压，运行 **USQuantTerminal.exe**。这是未签名的便携版，原生窗口依赖 Edge WebView2。点击「加载演示数据」即可体验，无需密钥。使用后请勿转发含有个人设置或数据库的文件夹。
+          下载下方 Windows x64 压缩包，核对 SHA256.txt 后完整解压，运行 **USQuantTerminal.exe**。这是未签名的便携版，原生窗口依赖 Edge WebView2。在「数据总览」点击「体验期权内存 Demo」，无需密钥。使用后请勿转发含有个人设置或数据库的文件夹。
 
           ## Data and verification
 
@@ -137,4 +137,4 @@ jobs:
           NOTES
           echo >> notes.md
           echo "[Gallery / 界面图集](https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/gallery.md) · [Setup](https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/installation.md) · [Build log](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID)" >> notes.md
-          gh release create "v$VERSION" --target "$GITHUB_SHA" --latest --title "US Cross-Asset Quant Terminal v$VERSION" --notes-file notes.md "$archive" SHA256.txt
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --latest --title "US Cross-Asset Market Monitor v$VERSION" --notes-file notes.md "$archive" SHA256.txt

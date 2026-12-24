@@ -62,8 +62,8 @@ export default function CdsMonitorPage() {
 
   useEffect(() => {
     document.title = t(
-      '5Y CDS 信用监控 · 美股跨资产量化终端 | DTCC SEC SBSDR',
-      '5Y CDS Monitor · US Cross-Asset Quant Terminal | DTCC SEC SBSDR'
+      '5Y CDS 信用监控 · 美股跨资产数据看板 | DTCC SEC SBSDR',
+      '5Y CDS Monitor · US Cross-Asset Market Monitor | DTCC SEC SBSDR'
     );
   }, [t]);
 
@@ -82,7 +82,7 @@ export default function CdsMonitorPage() {
     }
   };
 
-  // Support ?inspect=SYMBOL deep-link from Options DetailDrawer or Quant Lab
+  // Support ?inspect=SYMBOL deep-link from Options DetailDrawer or cross-asset views
   useEffect(() => {
     if (!data?.entities || data.entities.length === 0) return;
     try {

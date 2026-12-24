@@ -15,12 +15,12 @@ export const APP_BRAND: Record<
   }
 > = {
   zh: {
-    name: `美股跨资产量化终端 v${process.env.NEXT_PUBLIC_TERMINAL_VERSION}`,
-    tagline: '期权波动率 · 5Y CDS 信用 · 美元流动性 · 指数估值 · CTA/杠杆仓位 · 量化研究',
+    name: `美股跨资产数据看板 v${process.env.NEXT_PUBLIC_TERMINAL_VERSION}`,
+    tagline: '美元流动性 · 期权波动率 · 5Y CDS 信用 · 指数估值 · CTA/CFTC 仓位 · 跨资产数据汇总',
   },
   en: {
-    name: `US Cross-Asset Quant Terminal v${process.env.NEXT_PUBLIC_TERMINAL_VERSION}`,
-    tagline: 'Options Vol · 5Y CDS · US Liquidity · Valuations · CTA & Lev Funds · Quant Lab',
+    name: `US Cross-Asset Market Monitor v${process.env.NEXT_PUBLIC_TERMINAL_VERSION}`,
+    tagline: 'US Liquidity · Options Vol · 5Y CDS · Index Valuations · CTA & CFTC Positioning · Cross-Asset Data',
   },
 };
 
@@ -40,13 +40,13 @@ export const NAV_LABELS: Record<
   }
 > = {
   zh: {
-    overview: '总览',
+    overview: '数据总览',
     options: '期权波动率',
     cdsMonitor: 'CDS 信用',
     liquidity: '美元流动性',
     valuation: '指数估值',
     positioning: 'CTA / 仓位',
-    quantLab: '量化实验室',
+    quantLab: '跨资产对比',
     skewRadar: '偏度雷达',
     ivRankRadar: 'IV 分位雷达',
     matrix2d: '二维矩阵',
@@ -58,7 +58,7 @@ export const NAV_LABELS: Record<
     liquidity: 'LIQUIDITY',
     valuation: 'VALUATIONS',
     positioning: 'CTA / CFTC',
-    quantLab: 'QUANT LAB',
+    quantLab: 'CROSS-ASSET',
     skewRadar: 'SKEW RADAR',
     ivRankRadar: 'IV RANK RADAR',
     matrix2d: '2D MATRIX',
@@ -164,7 +164,7 @@ export function formatSyncTimestamp(iso: string | null | undefined, locale: Loca
 
 export const OVERVIEW_LABELS = {
   zh: {
-    title: '跨资产总控台', clock: '五支柱市场状态', valid: '有效支柱', coverage: '覆盖率', confidence: '置信度',
+    title: '跨资产数据总览', clock: '五维市场数据状态', valid: '有效支柱', coverage: '覆盖率', confidence: '置信度',
     confidenceLevel: { high: '高', medium: '中', low: '低' },
     cold: '本地数据库尚未同步市场观测数据',
     partial: '尚无支柱通过有效性检查，请检查观测日期和数据覆盖。',
@@ -172,12 +172,12 @@ export const OVERVIEW_LABELS = {
     titles: { liquidity: '美元流动性', options: '期权波动率', credit: '5Y CDS 信用', valuation: '指数估值', positioning: 'CTA / CFTC 仓位' },
     states: { normal: '正常', stressed: '承压', stale: '已过期', insufficient_data: '数据不足', unavailable: '待同步' },
     severity: { critical: '紧急', warning: '预警', info: '提示' },
-    radar: '今日跨资产信号与背离', pulse: '跨资产市场风险脉搏', portfolio: '个人组合风控',
-    catalysts: '未来 14 天催化剂', freshness: '数据新鲜度', research: '研究快捷入口',
-    window: '股债回看', refresh: '刷新', error: '无法读取本地总控台，请检查后端服务后重试。',
+    radar: '今日关键数据异动与极值', pulse: '跨资产核心数据快照',
+    catalysts: '未来 14 天宏观与财报日历', freshness: '数据源新鲜度与覆盖', research: '跨资产对比入口',
+    window: '股债回看', refresh: '刷新', error: '无法读取本地数据总览，请检查后端服务后重试。',
   },
   en: {
-    title: 'Cross-Asset Command Center', clock: 'Five-pillar regime', valid: 'Valid pillars', coverage: 'Coverage', confidence: 'Confidence',
+    title: 'Cross-Asset Data Overview', clock: 'Five-domain market status', valid: 'Valid pillars', coverage: 'Coverage', confidence: 'Confidence',
     confidenceLevel: { high: 'High', medium: 'Medium', low: 'Low' },
     cold: 'No market observations have been synced to the local database.',
     partial: 'No pillar passed validation. Check observation dates and coverage.',
@@ -185,8 +185,8 @@ export const OVERVIEW_LABELS = {
     titles: { liquidity: 'US liquidity', options: 'Options volatility', credit: '5Y CDS credit', valuation: 'Index valuations', positioning: 'CTA / CFTC' },
     states: { normal: 'Normal', stressed: 'Stressed', stale: 'Stale', insufficient_data: 'Insufficient', unavailable: 'Pending' },
     severity: { critical: 'Critical', warning: 'Warning', info: 'Info' },
-    radar: 'Top signals & dislocations', pulse: 'Market risk pulse', portfolio: 'Portfolio risk',
-    catalysts: 'Catalysts · next 14 days', freshness: 'Data freshness', research: 'Research shortcuts',
-    window: 'Equity × CDS', refresh: 'Refresh', error: 'Command center unavailable. Check the local API and retry.',
+    radar: 'Notable daily movers & extremes', pulse: 'Cross-asset market snapshot',
+    catalysts: 'Macro & earnings calendar · next 14 days', freshness: 'Data freshness & coverage', research: 'Cross-asset views',
+    window: 'Equity × CDS', refresh: 'Refresh', error: 'Data overview unavailable. Check the local API and retry.',
   },
 };

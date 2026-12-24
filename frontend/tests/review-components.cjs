@@ -26,7 +26,10 @@ replaceModule('../src/components/ThemeProvider', { useTheme: () => ({theme}) });
 replaceModule('../src/components/LanguageProvider', {
   useLanguage: () => ({isZh: zh, locale: zh ? 'zh' : 'en', t: (cn, en) => zh ? cn : en}),
 });
-replaceModule('../src/components/MarketRefreshProvider', {useMarketRefresh: () => ({options: {revision: 1}})});
+replaceModule('../src/components/MarketRefreshProvider', {
+  useMarketRefresh: () => ({options: {revision: 1}, cds: {revision: 0}, liquidity: {revision: 0}}),
+});
+replaceModule('../src/components/TerminalNav', { useConfigRevision: () => 0 });
 const charts = require('recharts');
 replaceModule('recharts', {...charts, ResponsiveContainer: ({children}) =>
   React.cloneElement(children, {width: 760, height: 300})});
@@ -260,14 +263,13 @@ test('drawer renders complete bilingual audit and missing-value snapshots', asyn
 });
 
 test('overview keeps an empty database separate from a failed read and retains measured zero', async () => {
-  replaceModule('../src/components/TerminalNav', { useConfigRevision: () => 0 });
-  const { default: CommandCenter } = require('../src/app/page');
+  const { default: DataOverview } = require('../src/app/page');
   const { pillarIds } = require('../src/lib/overviewApi');
   const previousFetch = global.fetch;
   const previousSelf = global.self;
   global.self = global; // Next Link schedules a visibility callback on the browser global.
   const pillars = Object.fromEntries(pillarIds.map(id => [id, {
-    date: null, coverage: 0, indicators: [], state: 'unavailable', metrics: {},
+    date: null, coverage: 0, indicators: [], state: 'unavailable', is_stale: false, metrics: {},
   }]));
   const empty = {
     evaluated_on: '2025-05-06', valid_pillar_count: 0, overall_coverage: 0, confidence: 'low',
@@ -282,34 +284,139 @@ test('overview keeps an empty database separate from a failed read and retains m
       zh = cn;
       let url;
       global.fetch = async path => { url = path; return reply(empty); };
-      const view = await render(CommandCenter);
+      const view = await render(DataOverview);
       const content = text(view);
       assert.match(content, cn ? /本地数据库尚未同步/ : /No market observations/);
       assert.match(content, /THETADATA FREE EOD · 1-DAY DELAYED/);
+      assert.match(content, cn ? /本地 BSM 估算 IV/ : /LOCAL BSM IV .* ESTIMATES/);
+      assert.match(content, cn ? /跨资产数据总览/ : /Cross-Asset Data Overview/);
+      assert.doesNotMatch(content, /个人组合风控|Portfolio risk|tab=(backtest|portfolio)|30D VaR|Vega/i);
+      assert.deepEqual(view.root.findAllByType('th').map(n => n.children[0]), cn
+        ? ['模块', '标的 / 指标', '异动 / 极值说明', '观测值', '参考基准', '观测日', '数据源', '查看']
+        : ['Domain', 'Symbol / metric', 'Move / extreme', 'Reading', 'Reference', 'As of', 'Source', 'View']);
+      const snapshot = view.root.findByType('nav');
+      assert.deepEqual(snapshot.findAllByType('a').map(n => n.props.href),
+        ['tri-pillar', 'cross-asset', 'breadth', 'compare'].map(id => '/analytics?tab=' + id));
+      assert.equal(snapshot.parent.findAllByType('dd').length, 14);
+      assert.ok(snapshot.parent.findAllByType('dd').every(n => n.children[0] === 'N/A'));
+      const bars = view.root.findAllByType('progress');
+      assert.deepEqual(bars.map(n => n.parent.parent.props.href), ['/liquidity', '/options', '/cds', '/valuation', '/positioning']);
+      assert.ok(bars.every(n => n.props.value === 0));
+      assert.match(content, /\/analytics\?tab=calendar/);
       assert.match(content, /\/options\?demo=1/);
       assert.match(content, /\/analytics\?tab=health/);
       assert.equal(view.root.findAll(n => n.type === 'a' && n.props['data-uqt-pillar']).length, 5);
       await click(view, '3M');
       assert.match(url, /lookback_days=90/);
+      await click(view, cn ? '期权波动率' : 'Options volatility');
+      assert.match(text(view), cn ? /当前筛选下没有符合条件的数据异动/ : /No notable readings match these filters/);
       global.fetch = async path => {
         url = path;
-        return reply({...empty, signals:[{id:'s', pillar:'options', symbol:'NVDA', metric_value:0,
+        return reply({...empty,
+          data_freshness: {...pillars, options: {date:'2025-05-02', coverage:0.75, state:'stressed', is_stale:true}},
+          market_pulse: {spy_vrp_vol:0}, market_pulse_dates: {spy_vrp_vol:'2025-05-01'},
+          portfolio_summary: {position_count:1, totals:{vega_usd:1234}},
+          signals:[{id:'s', pillar:'options', symbol:'NVDA', metric_value:0,
           metric_label:'Skew Score', severity:'info', title_en:'Low skew', title_zh:'低偏度',
           href:'/options?inspect=NVDA'}]});
       };
-      await click(view, cn ? '期权波动率' : 'Options volatility');
+      await click(view, '1Y');
       assert.match(url, /pillar=options/);
       assert.match(text(view), /\/options\?inspect=NVDA/);
       assert.equal(view.root.findByType('tbody').findByType('b').children[0], '0');
+      assert.equal(snapshot.parent.findAllByType('dd')[2].children[0], '0 vol');
+      assert.match(text(view), /2025-05-01/);
+      assert.match(text(view), /2025-05-02/);
+      assert.equal(bars[1].props.value, 0.75);
+      assert.match(text(view), cn ? /已过期/ : /Stale/);
+      assert.doesNotMatch(text(view), /个人组合风控|Portfolio risk|tab=(backtest|portfolio)|30D VaR|Vega|1,234/i);
       global.fetch = async () => reply({}, 503);
       await click(view, '6M');
-      assert.match(text(view), cn ? /无法读取本地总控台/ : /Command center unavailable/);
+      assert.match(text(view), cn ? /无法读取本地数据总览，请检查后端服务后重试。/ : /Data overview unavailable. Check the local API and retry./);
       assert.doesNotMatch(text(view), /\/options\?demo=1/);
       await act(async () => view.unmount());
     }
   } finally {
     global.fetch = previousFetch;
     global.self = previousSelf;
+    zh = false;
+  }
+});
+
+test('analytics keeps the seven data tabs primary and supports both extended tool deep links', async () => {
+  const previous = {document: global.document, self: global.self, fetch: global.fetch};
+  const navigation = require.resolve('next/navigation');
+  const savedNavigation = require.cache[navigation];
+  let params;
+  replaceModule('next/navigation', {useSearchParams: () => params});
+  const {default: Analytics} = require('../src/app/analytics/page');
+  const {TriPillarPanel} = require('../src/components/analytics/TriPillarPanel');
+  const {BacktestPanel} = require('../src/components/analytics/BacktestPanel');
+  const {PortfolioRiskPanel} = require('../src/components/analytics/PortfolioRiskPanel');
+  const pillar = {state:'unavailable', coverage:0, indicators:[]};
+  global.self = global;
+  global.document = new EventTarget();
+  global.fetch = async url => {
+    if (url.endsWith('/api/config')) return reply({tickers:['NVDA']});
+    if (url.includes('/api/analytics/tri-pillar?')) return reply({
+      regime_clock:{regime:'unavailable', label_zh:'等待数据同步', label_en:'Awaiting data'},
+      overall_coverage:0, confidence:'low', snapshot:{}, as_of_dates:{}, series:[], lead_lag:{},
+      pillars:{liquidity:pillar, options:pillar, credit:{...pillar, indicators:[
+        {metric:'big_tech_cds_median_bps', state:'unavailable', coverage:0, date:null},
+      ]}},
+    });
+    if (url.includes('/api/analytics/backtest?')) return reply({regimes:[]});
+    if (url.includes('/api/portfolio/risk?')) return reply({
+      position_count:0, priced_count:0, positions:[], warnings:[], cds_warnings:[], totals:{}, regime_exposure:{},
+    });
+    return reply({}, 404);
+  };
+  const urls = node => node.findAllByType('a').map(a => a.props.href);
+  const trigger = view => view.root.findByProps({'aria-expanded':false});
+  try {
+    for (const cn of [true, false]) {
+      zh = cn;
+      params = new URLSearchParams();
+      const view = await render(Analytics);
+      assert.match(text(view), cn ? /跨资产对比与数据中心/ : /Cross-Asset Analysis & Data Hub/);
+      assert.ok(view.root.findByType(TriPillarPanel));
+      const groups = view.root.findAllByType('nav');
+      assert.deepEqual(groups.map(urls), [
+        ['tri-pillar','cross-asset','breadth','compare','dispersion'], ['calendar','health'],
+      ].map(ids => ids.map(id => '/analytics?tab=' + id)));
+      assert.equal(view.root.findByProps({'aria-current':'page'}).props.href, '/analytics?tab=tri-pillar');
+      assert.doesNotMatch(text(view), /tab=(backtest|portfolio)/);
+      const label = cn ? '扩展工具' : 'Extended Tools';
+      await click(view, label);
+      assert.deepEqual(urls(view.root.findByProps({id:'extended-tools'})),
+        ['/analytics?tab=backtest', '/analytics?tab=portfolio']);
+      await act(async () => {
+        document.dispatchEvent(Object.assign(new Event('keydown'), {key:'Escape'}));
+      });
+      assert.ok(trigger(view));
+      await click(view, label);
+      await act(async () => { document.dispatchEvent(new Event('pointerdown')); });
+      assert.doesNotMatch(text(view), /tab=(backtest|portfolio)/);
+      await act(async () => view.unmount());
+
+      for (const [id, panel, title] of [
+        ['backtest', BacktestPanel, cn ? '历史区间统计与回测' : 'Historical statistics & backtests'],
+        ['portfolio', PortfolioRiskPanel, cn ? '持仓记录与风控测算' : 'Positions & portfolio risk'],
+      ]) {
+        params = new URLSearchParams({tab:id});
+        const direct = await render(Analytics);
+        assert.ok(trigger(direct).children.includes(title));
+        assert.deepEqual(direct.root.findByType(panel).props.availableTickers, ['NVDA']);
+        assert.equal(direct.root.findAllByType(TriPillarPanel).length, 0);
+        await click(direct, title);
+        assert.equal(direct.root.findByProps({'aria-current':'page'}).props.href, '/analytics?tab=' + id);
+        await act(async () => direct.unmount());
+      }
+    }
+  } finally {
+    if (savedNavigation) require.cache[navigation] = savedNavigation;
+    else delete require.cache[navigation];
+    Object.assign(global, previous);
     zh = false;
   }
 });

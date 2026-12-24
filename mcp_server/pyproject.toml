@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "quant-terminal-mcp"
 version = "0.2.0"
-description = "Read-only stdio adapter for the local US Cross-Asset Quant Terminal"
+description = "Read-only stdio adapter for the local US Cross-Asset Market Monitor"
 requires-python = ">=3.13"
 dependencies = ["mcp>=2.4.1,<2.5", "httpx>=0.28,<0.29", "pydantic>=2.12,<3"]
 

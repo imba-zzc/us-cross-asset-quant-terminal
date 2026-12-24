@@ -209,7 +209,7 @@ export const DataHealthPanel: React.FC = () => {
             <div className="flex items-center gap-2">
               <FileText className="w-4 h-4 text-amber-500" />
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                {t('每日量化收盘简报', 'Daily Quantitative EOD Brief')} ({brief.valuation_date || 'N/A'})
+                {t('美股跨资产每日数据简报', 'US Cross-Asset Market Monitor — Daily Brief')} ({brief.valuation_date || 'N/A'})
               </h3>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -220,7 +220,7 @@ export const DataHealthPanel: React.FC = () => {
                 className="px-2.5 py-1 rounded bg-purple-600/15 hover:bg-purple-600/25 border border-purple-500/40 text-xs text-purple-700 dark:text-purple-300 font-semibold flex items-center gap-1"
               >
                 {loadingAi ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
-                {t('生成跨资产深度研判', 'Generate Grounded Brief')}
+                {t('生成跨资产数据摘要', 'Generate Grounded Brief')}
               </button>
               <a
                 href={getQuantTearsheetUrl('markdown', locale)}

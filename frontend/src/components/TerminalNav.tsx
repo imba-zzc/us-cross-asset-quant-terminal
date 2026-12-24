@@ -4,7 +4,7 @@ import { createContext, Suspense, useCallback, useContext, useEffect, useState }
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Activity, ChartNoAxesCombined, Crosshair, Droplets, FileText, FlaskConical, LayoutDashboard, Settings2, ShieldCheck, TrendingUp } from 'lucide-react';
+import { Activity, ChartNoAxesCombined, Crosshair, Droplets, FileText, Layers, LayoutDashboard, Settings2, ShieldCheck, TrendingUp } from 'lucide-react';
 import { fetchPublicConfig } from '../lib/api';
 import { getQuantTearsheetUrl } from '../lib/analyticsApi';
 import { APP_BRAND, NAV_LABELS } from '../lib/i18n';
@@ -25,7 +25,7 @@ const pages = [
   ['/liquidity', 'liquidity', Droplets],
   ['/valuation', 'valuation', TrendingUp],
   ['/positioning', 'positioning', Crosshair],
-  ['/analytics', 'quantLab', FlaskConical],
+  ['/analytics', 'quantLab', Layers],
 ] as const;
 
 function QueryActions({ openSettings }: { openSettings: () => void }) {
@@ -65,8 +65,8 @@ export function TerminalNav({ children }: { children: React.ReactNode }) {
     return () => { active = false; };
   }, [open]);
 
-  const report = t('每日研报', 'Daily brief');
-  const settings = t('终端设置', 'Terminal settings');
+  const report = t('每日汇总', 'Daily brief');
+  const settings = t('数据与设置', 'Data & settings');
   const action = 'inline-flex items-center gap-1.5 rounded-md p-2 text-slate-600 dark:text-slate-300 hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-300';
   return (
     <ConfigRevision.Provider value={revision}>
@@ -74,9 +74,9 @@ export function TerminalNav({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 px-3 py-2 xl:px-5 lg:flex-nowrap">
           <Link href="/" title={APP_BRAND[locale].name} aria-label={APP_BRAND[locale].name} className="flex items-center gap-2 font-mono font-bold tracking-wider text-sky-700 dark:text-cyan-300">
             <ChartNoAxesCombined className="h-7 w-7" />
-            <span className="hidden sm:block lg:hidden xl:block">UQT</span>
+            <span className="hidden sm:block lg:hidden xl:block">USM</span>
           </Link>
-          <nav aria-label={t('终端导航', 'Terminal navigation')} className="order-last flex w-full flex-wrap items-center gap-0.5 font-mono text-[12px] font-semibold lg:order-none lg:w-auto lg:flex-1 lg:flex-nowrap min-[1360px]:text-[13px] 2xl:text-xs">
+          <nav aria-label={t('看板导航', 'Dashboard navigation')} className="order-last flex w-full flex-wrap items-center gap-0.5 font-mono text-[12px] font-semibold lg:order-none lg:w-auto lg:flex-1 lg:flex-nowrap min-[1360px]:text-[13px] 2xl:text-xs">
             {pages.map(([href, key, Icon]) => (
               <div key={href} className={key === 'options' || key === 'quantLab' ? 'ml-0.5 border-l border-terminal-border pl-1 xl:ml-1 xl:pl-2' : ''}>
                 <Link href={href} aria-current={path === href ? 'page' : undefined}

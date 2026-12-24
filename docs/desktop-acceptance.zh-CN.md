@@ -1,4 +1,4 @@
-# US Quant Terminal 双平台构建与 MCP 验收报告
+# 美股跨资产数据看板双平台构建与 MCP 验收报告
 
 2026-12-23 · 应用版本 0.2.0 · [main 上的验收提交 576af60](https://github.com/imba-zzc/us-cross-asset-quant-terminal/commit/576af60d95bcc1ba92e279d77e876b1ce4e575b2)
 

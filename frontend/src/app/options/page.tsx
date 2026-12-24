@@ -299,9 +299,9 @@ export default function DashboardPage() {
 
   // Keep browser tab title synced with active language
   useEffect(() => {
-    document.title = forceMock ? 'DEMO DATA · US Cross-Asset Quant Terminal' : t(
-      '期权偏度与波动率 · 美股跨资产量化终端 | ThetaData Free EOD',
-      'Options Volatility & Skew · US Cross-Asset Quant Terminal | ThetaData Free EOD'
+    document.title = forceMock ? t('演示数据 · 美股跨资产数据看板', 'DEMO DATA · US Cross-Asset Market Monitor') : t(
+      '期权偏度与波动率 · 美股跨资产数据看板 | THETADATA FREE EOD · 1-DAY DELAYED',
+      'Options Volatility & Skew · US Cross-Asset Market Monitor | THETADATA FREE EOD · 1-DAY DELAYED'
     );
   }, [t, forceMock]);
 

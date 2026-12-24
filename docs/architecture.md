@@ -1,4 +1,4 @@
-# From quotes to a research signal
+# US Cross-Asset Market Monitor architecture
 
 [Home](../README.md) · [Methods](methodology.md) · [API](api.md)
 
@@ -21,9 +21,11 @@ The demo runs the option analytics on synthetic inputs. Production refreshes pre
 
 ## Overview and navigation
 
-The root layout mounts [TerminalNav](../frontend/src/components/TerminalNav.tsx) once. It shares the command palette, language and theme controls, daily brief and terminal settings across all seven paths. The [command center](../frontend/src/app/page.tsx) lives at `/`. [Options](../frontend/src/app/options/page.tsx) owns skew, IV Rank and matrix controls. The other market paths are `/cds`, `/liquidity`, `/valuation` and `/positioning`. Research and data operations share `/analytics` and the `tab` query.
+The root layout mounts [TerminalNav](../frontend/src/components/TerminalNav.tsx) once for all seven routes. The command palette, language and theme controls, daily brief and data settings are shared. The [data overview](../frontend/src/app/page.tsx) at `/` summarizes five markets, daily movers and extremes, 14 dated readings, a 14-day calendar and coverage. The detail routes are `/options`, `/cds`, `/liquidity`, `/valuation` and `/positioning`.
 
-[GET /api/overview/command-center](api.md#command-center) calls the [overview service](../backend/app/services/overview_service.py). It reuses the three-pillar assessment, reads point-in-time valuations and futures-only positioning, and passes normalized inputs to the [five-pillar clock](../backend/app/analytics/command_center.py) and [signal ranking](../backend/app/analytics/overview_signals.py). Portfolio marks use strict mode. Calendar and watchlist reads suppress writes. The aggregate performs no refresh, provider calls or demo generation. The existing open-sync policy runs separately at application startup.
+[Cross-Asset](../frontend/src/app/analytics/page.tsx) and the command palette share [tab definitions](../frontend/src/lib/analyticsTabs.ts). The `tab` query selects one view. The default is `tri-pillar`. The other comparisons are `cross-asset`, `breadth`, `compare` and `dispersion`. Data operations use `calendar` and `health`. **Extended Tools** keeps `backtest` and `portfolio` directly addressable while the menu is closed. The strategy sandbox remains a collapsed control in the [Options detail drawer](../frontend/src/components/DetailDrawer.tsx).
+
+[GET /api/overview/command-center](api.md#data-overview) calls the [overview service](../backend/app/services/overview_service.py). It reuses the three-pillar assessment, reads point-in-time valuations and futures-only positioning, and passes normalized inputs to the [five-pillar clock](../backend/app/analytics/command_center.py) and [signal ranking](../backend/app/analytics/overview_signals.py). The API retains strict portfolio marks in `portfolio_summary` for compatibility. The overview does not display positions or risk estimates. Calendar and watchlist reads suppress writes. The aggregate performs no refresh, provider calls or demo generation. The existing open-sync policy runs separately at application startup.
 
 The browser consumes old `/?inspect=NVDA` and `/?symbol=NVDA` bookmarks via client-side replacement. Query actions run inside Suspense boundaries. With `NEXT_OUTPUT_EXPORT=true`, Next emits `out/index.html` and `out/options/index.html` plus the other module directories. [PAGES](../desktop/exports.py) supplies the desktop navigation allowlist and smoke probes. Query strings need no per-symbol HTML files.
 

@@ -1,10 +1,10 @@
 """
-US Cross-Asset Quant Terminal (美股跨资产量化终端) - Native Desktop Application
+US Cross-Asset Market Monitor (美股跨资产数据看板) - Native Desktop Application
 
 Single-process desktop application that embeds:
   1. FastAPI + Uvicorn analytics backend (in-process thread on localhost)
   2. Statically exported Next.js terminal UI served on the same origin
-     (Options Vol/Skew · 5Y CDS Credit · US Market Liquidity · Quant Research Lab)
+     (Options Vol/Skew · 5Y CDS Credit · US Market Liquidity · Index Valuations · Positioning)
   3. Native Cocoa/WKWebView or Windows Edge WebView2 via pywebview.
 
 Zero console/terminal windows are opened, and closing the panel cleanly shuts down all services.
@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Optional
 
 APP_NAME = "USQuantTerminal"
-APP_TITLE = "美股跨资产量化终端 | US Cross-Asset Quant Terminal"
+APP_TITLE = "美股跨资产数据看板 | US Cross-Asset Market Monitor"
 PREFERRED_PORTS = list(range(18420, 18431))
 
 SPLASH_HTML = """<!DOCTYPE html>
@@ -39,7 +39,7 @@ SPLASH_HTML = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>美股跨资产量化终端 | US Cross-Asset Quant Terminal</title>
+<title>美股跨资产数据看板 | US Cross-Asset Market Monitor</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
@@ -102,9 +102,9 @@ SPLASH_HTML = """<!DOCTYPE html>
 <body>
   <div class="card">
     <div class="spinner"></div>
-    <h1>US Cross-Asset Quant Terminal</h1>
-    <p>美股跨资产量化终端 · 正在启动本地引擎并加载最新数据...<br/>Initializing Options Vol · 5Y CDS · US Liquidity · Quant Lab...</p>
-    <div class="badge">THETADATA FREE EOD · 1-DAY DELAYED · LOCAL MODEL IV · DTCC · FRED</div>
+    <h1>US Cross-Asset Market Monitor</h1>
+    <p>美股跨资产数据看板 · 正在读取本地市场数据…<br/>Loading local market data…</p>
+    <div class="badge">THETADATA FREE EOD · 1-DAY DELAYED · LOCAL BSM IV / Δ ESTIMATES · DTCC · FRED</div>
   </div>
 </body>
 </html>
@@ -469,7 +469,7 @@ def _launch(stack, args, report):
         if not smoke:
             handle = windows.acquire()
             if handle is None:
-                windows._focus_existing_window("US Cross-Asset Quant Terminal")
+                windows._focus_existing_window("US Cross-Asset Market Monitor")
                 return 0
             stack.callback(windows.release, handle)
         from app.config import DATA_DIR, ROOT_DIR

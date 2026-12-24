@@ -1,5 +1,5 @@
 """
-US Cross-Asset Quant Terminal (美股跨资产量化终端) - Windowless Desktop Launcher (.pyw)
+US Cross-Asset Market Monitor (美股跨资产数据看板) - Windowless Desktop Launcher (.pyw)
 
 If the packaged standalone executable (dist/USQuantTerminal/USQuantTerminal.exe)
 exists, launches it directly with zero terminal windows. Otherwise runs desktop_app.py

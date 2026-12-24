@@ -2,9 +2,9 @@ import { Suspense } from 'react';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Quant Research Lab | US Cross-Asset Quant Terminal',
+  title: 'Cross-Asset Analysis & Data Hub | US Cross-Asset Market Monitor',
   description:
-    'Cross-asset Equity Volatility vs 5Y CDS divergence, sector fear breadth, multi-ticker peer comparison, 3x3 regime forward-return backtesting, and data health diagnostics.',
+    'Compare liquidity, options and credit, sector breadth, peer volatility and dispersion. Review the calendar and data health. THETADATA FREE EOD · 1-DAY DELAYED · Local BSM IV and Delta estimates.',
 };
 
 export default function AnalyticsLayout({
@@ -12,5 +12,5 @@ export default function AnalyticsLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <Suspense fallback={<div className="p-6 font-mono">Quant Lab…</div>}>{children}</Suspense>;
+  return <Suspense fallback={<div className="p-6 font-mono">Cross-Asset Analysis &amp; Data Hub…</div>}>{children}</Suspense>;
 }

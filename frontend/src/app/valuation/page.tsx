@@ -36,8 +36,8 @@ export default function IndexValuationPage() {
 
   useEffect(() => {
     document.title = isZh
-      ? '美股三大指数基本面估值走势 (NDX · SPX · DJI) · 美股跨资产量化终端'
-      : 'US Index Valuation Trends (NDX · SPX · DJI) · US Cross-Asset Quant Terminal';
+      ? '美股三大指数基本面估值走势 (NDX · SPX · DJI) · 美股跨资产数据看板'
+      : 'US Index Valuation Trends (NDX · SPX · DJI) · US Cross-Asset Market Monitor';
   }, [isZh]);
 
   const loadDashboard = useCallback(async (yr: number, bs: ValuationBasis, signal: AbortSignal) => {

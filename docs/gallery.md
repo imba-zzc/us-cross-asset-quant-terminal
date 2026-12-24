@@ -1,12 +1,16 @@
-# Terminal gallery · 界面图集
+# US Cross-Asset Market Monitor · 美股跨资产数据看板图集
 
 [English](../README.md) · [简体中文](../README.zh-CN.md) · [v0.2.0](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/tag/v0.2.0) · [Setup / 安装](installation.md)
+
+The dashboard brings five markets together in **Overview**. Check dates, movers, calendar events and coverage before opening a detail view. **Cross-Asset → Extended Tools** contains backtests and portfolio risk. The **Strategy Sandbox** is collapsed in each Options detail drawer.
+
+「数据总览」汇总五大市场数据，可先核对观测日、异动、日历和覆盖情况，再进入明细。回测和组合风控在「跨资产对比 → 扩展工具」中。策略损益沙盒位于期权详情抽屉，默认折叠。
 
 All 12 screenshots use synthetic inputs. Only the options views are populated by **Load Demo Mock Universe**. The other panels were captured in an isolated test session with an empty starting database. Their demo banners replace the navigation bar for this gallery. Feed names identify the intended inputs. No market history, accounts or personal positions were used.
 
 这 12 张截图均使用合成数据。点击「加载演示数据」可以体验期权模块。其他面板在隔离测试环境中从空数据库启动，截图顶部以演示标识代替导航栏。图中的数据源名称指明模块设计用途，数值不代表实际行情或个人持仓。使用自己的数据时，缺失值显示为 **N/A**。
 
-[Options / 期权](#options) · [Credit / 信用](#credit) · [Liquidity / 流动性](#liquidity) · [Valuation / 估值](#valuation) · [Positioning / 仓位](#positioning) · [Quant Lab / 量化实验室](#quant-lab)
+[Options / 期权](#options) · [Credit / 信用](#credit) · [Liquidity / 流动性](#liquidity) · [Valuation / 估值](#valuation) · [Positioning / 仓位](#positioning) · [Cross-Asset / 跨资产对比](#cross-asset)
 
 ## Options
 
@@ -92,9 +96,11 @@ The left dial shows modeled CTA exposure. The second dial shows a leveraged-fund
 
 ![Modeled trend exposure and positioning percentiles from offline tests](assets/positioning.png)
 
-## Quant Lab
+<a id="quant-lab"></a>
 
-### Cross-asset synthesis · 跨资产综合分析
+## Cross-Asset
+
+### Three-pillar overview · 三支柱联动总览
 
 Compare liquidity stress, options fear breadth and credit spreads. The lower charts show correlations at different time offsets.
 
@@ -104,10 +110,10 @@ Compare liquidity stress, options fear breadth and credit spreads. The lower cha
 
 ### Equity and credit · 股票波动率与信用利差
 
-Select **Equity × CDS**, then an issuer. Compare the issuer’s five-year credit spread with its 25Δ put IV using separate axes.
+Select **Equity vs. credit · Options × CDS**, then an issuer. Compare the issuer’s five-year credit spread with its 25Δ put IV using separate axes.
 
-选择发行人，对照同一标的五年期信用利差和 25Δ 看跌期权隐含波动率，两个指标分别使用左右纵轴。
+在「股债数据对比」中选择发行人，对照同一标的五年期信用利差和 25Δ 看跌期权隐含波动率，两个指标分别使用左右纵轴。
 
 ![Equity and credit comparison on a synthetic test history](assets/research.png)
 
-[Quantitative methods / 量化方法](methodology.md) · [Offline tests / 离线测试](../backend/tests) · [Privacy / 隐私说明](../SECURITY.md)
+[Calculation methods / 计算方法](methodology.md) · [Offline tests / 离线测试](../backend/tests) · [Privacy / 隐私说明](../SECURITY.md)

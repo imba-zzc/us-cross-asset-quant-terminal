@@ -1,10 +1,10 @@
-# Local read-only MCP · 本地只读研究工具
+# US Cross-Asset Market Monitor · 本地只读 MCP
 
 [Home](../README.md) · [中文首页](../README.zh-CN.md) · [Research methods](methodology.md) · [Privacy](../SECURITY.md)
 
 ## Quick start · 快速开始
 
-A stdio client launches the installed adapter. The adapter connects to **one already running terminal** at `127.0.0.1`. Use Python 3.13 from a fresh checkout. No frontend, Node, account or key is needed for the options demo. For a self-contained check with no Codex configuration, go straight to [Offline verification](#offline-verification).
+A stdio client launches the installed adapter. The adapter connects to **one running dashboard backend** at `127.0.0.1`. Use Python 3.13 from a fresh checkout. No frontend, Node, account or key is needed for the options demo. For a self-contained check with no Codex configuration, go straight to [Offline verification](#offline-verification).
 
 客户端负责启动 stdio 子进程。使用 Python 3.13，从干净仓库根目录运行。下面分别安装后端和适配器。只用 MCP 时无需启动网页，也无需密钥或模型账号。想先直接复现三条演示，请跳到文末的离线验证。
 
@@ -61,7 +61,7 @@ Use an absolute interpreter path. Replace the example with your own installation
 
 ~~~toml
 [mcp_servers.quant_terminal]
-command = 'C:\Quant Terminal\mcp_server\.venv\Scripts\python.exe'
+command = 'C:\Market Monitor\mcp_server\.venv\Scripts\python.exe'
 args = ["-m", "quant_terminal_mcp"]
 startup_timeout_sec = 20
 tool_timeout_sec = 45
@@ -76,7 +76,7 @@ UQT_MCP_PORT = "8000"
 {
   "mcpServers": {
     "quant_terminal": {
-      "command": "C:\\Quant Terminal\\mcp_server\\.venv\\Scripts\\python.exe",
+      "command": "C:\\Market Monitor\\mcp_server\\.venv\\Scripts\\python.exe",
       "args": ["-m", "quant_terminal_mcp"],
       "env": {"UQT_MCP_PORT": "8000"}
     }
@@ -88,17 +88,17 @@ UQT_MCP_PORT = "8000"
 
 On Apple Silicon use the absolute user path shown in [Mac MCP](macos.md#mac-mcp). The following example is for Windows.
 
-With a Windows build made from **this source**, open the terminal and wait until ready. In the TOML environment block replace the port line with the following single line, adapted to the terminal's actual data directory.
+With a Windows build made from **this source**, open the dashboard and wait until ready. In the TOML environment block replace the port line with the following single line, adapted to the app’s actual data directory.
 
 ~~~toml
-UQT_MCP_DISCOVERY_FILE = 'C:\Quant Terminal\data\quant-terminal-instance.json'
+UQT_MCP_DISCOVERY_FILE = 'C:\Market Monitor\data\quant-terminal-instance.json'
 ~~~
 
 For CLI registration, use the same PowerShell interpreter variable as above. Remove the existing entry if switching configurations.
 
 ~~~powershell
 codex mcp remove quant_terminal
-codex mcp add quant_terminal --env "UQT_MCP_DISCOVERY_FILE=C:\Quant Terminal\data\quant-terminal-instance.json" -- "$PythonMcp" -m quant_terminal_mcp
+codex mcp add quant_terminal --env "UQT_MCP_DISCOVERY_FILE=C:\Market Monitor\data\quant-terminal-instance.json" -- "$PythonMcp" -m quant_terminal_mcp
 ~~~
 
 - Choose one variable. Neither means port 8000. Fixed ports must be decimal 1–65535. Discovery requires an absolute local file with the exact name above, up to 512 bytes. Use the physical path without symlinks, junctions, URLs, network drives or parent traversal.
@@ -110,7 +110,7 @@ codex mcp add quant_terminal --env "UQT_MCP_DISCOVERY_FILE=C:\Quant Terminal\dat
 
 ## Tool contract · 工具契约
 
-All dates use `YYYY-MM-DD`. EOD denotes a closing observation. An Eastern evaluation and an inclusive backtest cutoff have different meanings. The adapter passes dates unchanged. The terminal owns trading calendars, return accounting, pricing and scores. Source interfaces below are relative to `/api`. Every call first checks `GET /health`.
+All dates use `YYYY-MM-DD`. EOD denotes a closing observation. An Eastern evaluation and an inclusive backtest cutoff have different meanings. The adapter passes dates unchanged. The backend owns trading calendars, return accounting, pricing and scores. Source interfaces below are relative to `/api`. Every call first checks `GET /health`.
 
 所有工具输出同一安全对象的 JSON 文本和 `structuredContent`。`request` 展示生效参数。`provenance` 区分查询时间、观察日、方法和来源。`units`、`coverage`、`warnings` 用于解释计算条件。`returned_count`、`total_count` 和 `truncated` 描述排序后限量的结果。`ok` 可表示有效筛选零命中。`partial` 表示数据不齐或陈旧，`no_data` 表示没有适用数据。缺失数值用 `null`，0 和负数原样保留。输入和输出 Schema 可通过 `tools/list` 获取。
 
@@ -200,10 +200,10 @@ Tool failures return `isError=true`, `error.code`, `reason`, `retryable` and `su
 |---|---|
 | `INVALID_INPUT` | Check schema, date, distinct symbols and study branch. 检查分支和类型。 |
 | `INVALID_CONFIG` | Use one port or one physical discovery path. 移除冲突变量。 |
-| `BACKEND_UNAVAILABLE` | Open the local terminal or check the port. 启动后重试。 |
+| `BACKEND_UNAVAILABLE` | Open the local dashboard or check the port. 启动后重试。 |
 | `BACKEND_MISMATCH` | Check application, healthy status and compatible 0.2.x API. 核对服务与版本。 |
 | `INSTANCE_EXPIRED` | Reopen desktop and check the file location. 检查残留、损坏或错误实例。 |
-| `TIMEOUT` | Retry a smaller window. 检查终端是否繁忙。 |
+| `TIMEOUT` | Retry a smaller window. 检查后端是否繁忙。 |
 | `SOURCE_MISMATCH` | Check Mock, source proof, date and symbol. 不会自动切源。 |
 | `INVALID_RESPONSE` | Check API compatibility and local data quality. 不返回原始错误正文。 |
 | `RESPONSE_TOO_LARGE` | Reduce lookback or rows. 看板请求总是读取整个截面，缩小输出行数无法缩小上游截面。 |
@@ -215,7 +215,7 @@ Four in-flight calls, one connection each. The HTTP budget is 30 seconds includi
 
 ## Offline verification
 
-These commands install dependencies first. Tests then use temporary public defaults, isolated in-memory SQLite and temporary loopback services. The script runs the same real SDK subprocess checks as pytest, including recovery, the three paths above and EOF. No active terminal, account or real quote history is required. The first environment verifies independent backend operation.
+These commands install dependencies first. Tests then use temporary public defaults, isolated in-memory SQLite and temporary loopback services. The script runs the same real SDK subprocess checks as pytest, including recovery, the three paths above and EOF. No running dashboard, account or real quote history is required. The first environment verifies independent backend operation.
 
 以下命令从干净仓库根目录运行。测试环境单独装两套依赖，正常使用时 MCP 只需自身依赖。脚本在临时环境里注入合成历史，检查三条路径，绝不注入真实库。
 

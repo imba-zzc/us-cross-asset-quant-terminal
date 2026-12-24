@@ -1,10 +1,10 @@
 <div align="center">
 
-# US Cross-Asset Quant Terminal v0.2.0
+# US Cross-Asset Market Monitor v0.2.0
 
-**Monitor five US market risk pillars and trace individual signals back to their observations.**
+**A local dashboard for US cross-asset market data, with dates, sources and coverage for each market.**
 
-[简体中文](README.zh-CN.md) · [Gallery](docs/gallery.md) · [Release notes](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/tag/v0.2.0) · [Setup](docs/installation.md) · [Quantitative methods](docs/methodology.md) · [Architecture](docs/architecture.md) · [API](docs/api.md)
+[简体中文](README.zh-CN.md) · [Gallery](docs/gallery.md) · [Release notes](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/tag/v0.2.0) · [Setup](docs/installation.md) · [Calculation methods](docs/methodology.md) · [Architecture](docs/architecture.md) · [API](docs/api.md)
 
 [![CI](https://github.com/imba-zzc/us-cross-asset-quant-terminal/actions/workflows/ci.yml/badge.svg)](https://github.com/imba-zzc/us-cross-asset-quant-terminal/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-208778)](LICENSE)
@@ -13,7 +13,7 @@
 
 </div>
 
-Explore option volatility across 60 US stocks and ETFs, then compare it with credit spreads, funding conditions, index valuations and futures positioning. Run the terminal locally in a browser or as a Windows or Apple Silicon macOS desktop app. All interfaces support English and 简体中文.
+Check US dollar liquidity, options volatility, 5Y CDS spreads, index valuations and CTA/CFTC positioning in one place. The dashboard runs locally in a browser or as a Windows or Apple Silicon macOS app. It supports English and 简体中文, with light and dark themes.
 
 **[Apple Silicon macOS desktop](docs/macos.md)** · Build an arm64 DMG locally or through the manual GitHub workflow. The test build uses ad-hoc signing without Apple notarization.
 
@@ -25,7 +25,24 @@ Extract the entire folder, run `USQuantTerminal.exe`, choose **EN** and select *
 
 **[Local read-only MCP for Codex and other stdio clients](docs/mcp.md)** · Ten research tools, including an auditable NVDA demo. Install the adapter separately. The current source supports desktop discovery. The linked v0.2.0 ZIP predates it.
 
-## Inside the terminal
+## Overview and cross-asset comparisons
+
+The **Cross-Asset Data Overview** at `/` reads [local snapshots](docs/api.md#data-overview). Start with the five market summaries, then inspect daily movers and extremes against their reference values. Each of the 14 snapshot readings has its own observation date. The right column shows the next 14 days of macro events and earnings, plus the latest date, coverage and freshness for each market. Check [how data quality affects market status](docs/methodology.md#five-domain-market-status).
+
+**Cross-Asset** at `/analytics` opens the three-pillar overview. Compare options and CDS, sector breadth, peer volatility, correlation and dispersion. **Calendar & Data Ops** provides the calendar and data health report. **Extended Tools** opens historical statistics and backtests (`?tab=backtest`) or positions and portfolio risk (`?tab=portfolio`). The **Strategy Sandbox** stays collapsed in each symbol’s Options detail drawer.
+
+The options workspace lives at `/options`. Try `/options?view=matrix`, `/options?inspect=NVDA` or `/options?demo=1`. Old symbol bookmarks still open the audit drawer. Demo prices stay out of the market overview. Use `/analytics?tab=health` for the sync guide or Ctrl+K / ⌘K to jump to any module. Previously released binaries retain their original home page.
+
+| View | What to check | Inputs |
+|---|---|---|
+| Options `/options` | Which names have expensive put wings relative to calls? | Validated EOD bid/ask pairs and Treasury yields |
+| Credit `/cds` | Do equity volatility and credit spreads move together? | DTCC credit trades, issuer curves and CDX benchmarks |
+| Liquidity `/liquidity` | Where is US funding stress showing up? | 28 indicators from FRED, the Federal Reserve, NY Fed and other sources |
+| Valuation `/valuation` | Which companies contribute to index multiples? | SEC filings, ETF constituent proxies and market prices |
+| Positioning `/positioning` | How does a trend model compare with reported positions? | Futures prices, CFTC reports and fund holdings |
+| Cross-Asset `/analytics` | How do liquidity, options and credit compare across dates? | Dated observations, sector and peer comparisons, calendar and coverage diagnostics |
+
+## Dashboard gallery
 
 The options views use the built-in demo. The other panels show isolated, synthetic test inputs. No market observations, personal accounts or portfolio positions appear in these screenshots. Select an image to enlarge it.
 
@@ -81,21 +98,6 @@ A **baseline rank** uses a configured reference range during cold start. A **rol
 ![Synthetic IV and skew ranks for the Mag 7 filter](docs/assets/matrix.png)
 
 </details>
-
-## Command center and six research views
-
-The current source opens the **Cross-Asset Command Center** at `/`. It reads [`GET /api/overview/command-center`](docs/api.md#command-center) to display the five-pillar regime, ranked dislocations, market risk pulse, strict portfolio estimates, 14-day calendar and data freshness. The clock only reports broad risk-on when all required inputs are fresh, sufficiently covered and normal. A single fresh breach can warn independently. Missing market values display N/A. [Review the criteria and configurable thresholds](docs/methodology.md#five-pillar-command-center).
-
-The full options workspace now lives at `/options`. Try `/options?view=matrix`, `/options?inspect=NVDA` or `/options?demo=1`. Old symbol bookmarks still open the audit drawer. Demo prices never enter the clock. Use `/analytics?tab=health` for the sync guide or Ctrl+K / ⌘K to jump to any module. Previously released binaries retain their original home page.
-
-| View | Research question | Inputs |
-|---|---|---|
-| Options `/options` | Which names have expensive put wings relative to calls? | Validated EOD bid/ask pairs and Treasury yields |
-| Credit `/cds` | Do equity volatility and credit spreads move together? | DTCC credit trades, issuer curves and CDX benchmarks |
-| Liquidity `/liquidity` | Where is US funding stress showing up? | 28 indicators from FRED, the Federal Reserve, NY Fed and other sources |
-| Valuation `/valuation` | Which companies contribute to index multiples? | SEC filings, ETF constituent proxies and market prices |
-| Positioning `/positioning` | How does a trend model compare with reported positions? | Futures prices, CFTC reports and fund holdings |
-| Quant Lab `/analytics` | What happened after comparable signals? | Stored observations, session-aware backtests, portfolio risk and coverage diagnostics |
 
 ## What the numbers mean
 

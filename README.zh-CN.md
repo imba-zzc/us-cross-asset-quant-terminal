@@ -1,14 +1,14 @@
 <div align="center">
 
-# 美股跨资产量化终端 v0.2.0
+# 美股跨资产数据看板 v0.2.0
 
-**从五支柱市场状态出发，追溯每条信号的观测日期、来源和计算依据。**
+**汇总并监控美股跨资产市场数据，逐项核对观测日期、来源与覆盖率。**
 
-[English](README.md) · [界面图集](docs/gallery.md) · [版本说明](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/tag/v0.2.0) · [安装与配置](docs/installation.md) · [量化方法](docs/methodology.md) · [系统架构](docs/architecture.md) · [接口与维护](docs/api.md)
+[English](README.md) · [界面图集](docs/gallery.md) · [版本说明](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/tag/v0.2.0) · [安装与配置](docs/installation.md) · [计算方法](docs/methodology.md) · [系统架构](docs/architecture.md) · [接口与维护](docs/api.md)
 
 </div>
 
-在浏览器、Windows 或 Apple Silicon Mac 桌面端查看 60 只美股及 ETF 的期权偏度，并结合信用利差、美元流动性、指数估值和期货仓位进行研究。支持中英文切换和深浅色主题。
+在一页查看美元流动性、期权波动率、5Y CDS 信用利差、指数估值与 CTA/CFTC 仓位。看板在本地运行，支持浏览器、Windows 和 Apple Silicon Mac 桌面端，可切换中英文与深浅色主题。
 
 **[Apple Silicon macOS 客户端](docs/macos.md)** · 可在本机或 GitHub Actions 手动构建 arm64 安装镜像。测试包仅有本地 ad-hoc 签名，未经 Apple 公证。
 
@@ -19,6 +19,23 @@
 完整解压后运行 `USQuantTerminal.exe`，点击「加载演示数据」即可查看期权雷达，无需密钥。便携版未签名，桌面窗口依赖 Edge WebView2。
 
 **[Codex 等客户端接入本地只读 MCP](docs/mcp.md)** · 独立安装后可用 10 个研究工具，无密钥复核 NVDA 报价。桌面自动发现需要包含此改动的源码构建，上方 v0.2.0 下载包未包含此功能。
+
+## 数据总览与跨资产对比
+
+首页 `/` 的「跨资产数据总览」通过[只读接口](docs/api.md#data-overview)汇总本地快照。先看五大市场摘要，再对照参考基准核查今日异动与极值。左栏的 14 项核心指标分别标注观测日，右栏展示未来 14 天宏观与财报日历，以及五个模块的最新日期、覆盖率和过期状态。[查看数据质量如何影响市场状态](docs/methodology.md#five-domain-market-status)。
+
+「跨资产对比」`/analytics` 默认打开三支柱联动总览，可切换股债对比、板块广度、同业波动率、相关性与离散度。「日历与数据运维」提供日历、数据健康与汇总简报。展开右侧「扩展工具」可进入历史区间统计与回测（`?tab=backtest`）或持仓记录与风控测算（`?tab=portfolio`）。策略损益沙盒仍在期权标的详情抽屉内，默认折叠。
+
+期权工作区位于 `/options`。用 `/options?view=matrix` 打开矩阵，`/options?inspect=NVDA` 查看审计抽屉，`/options?demo=1` 进入内存演示。旧的个股书签仍可用。演示行情不参与首页汇总。首次使用可查看 `/analytics?tab=health` 的同步指南，也可按 Ctrl+K 或 ⌘K 跳转。已发布的旧版安装包仍使用原首页。
+
+| 模块 | 关注内容 | 主要输入 |
+|---|---|---|
+| 期权雷达 `/options` | 哪些标的的看跌端相对看涨端更贵？ | 通过质量检查的收盘买卖报价和国债收益率 |
+| 信用监控 `/cds` | 股票波动率与信用利差是否背离？ | DTCC 信用交易、发行人曲线和 CDX 基准 |
+| 美元流动性 `/liquidity` | 融资压力首先出现在哪里？ | FRED、美联储、纽约联储等来源的 28 个指标 |
+| 指数估值 `/valuation` | 哪些公司影响指数估值？ | SEC 财报、ETF 持仓代理和价格 |
+| 仓位监控 `/positioning` | 趋势模型与公开披露的仓位有什么差异？ | 期货价格、CFTC 报告和基金持仓 |
+| 跨资产对比 `/analytics` | 流动性、期权波动率与信用利差如何变化？ | 历史观测、板块与同业对比、日历和覆盖信息 |
 
 ## 界面一览
 
@@ -56,7 +73,7 @@ npm ci
 npm run dev
 ```
 
-访问 [总览](http://127.0.0.1:3000/)，点击 **体验期权内存 Demo**，或[直接进入演示](http://127.0.0.1:3000/options?demo=1)。演示无需配置 `.env`。默认关闭启动时的自动联网更新，其他模块需要各自的数据源。
+访问 [数据总览](http://127.0.0.1:3000/)，点击 **体验期权内存 Demo**，或[直接进入演示](http://127.0.0.1:3000/options?demo=1)。演示无需配置 `.env`。默认关闭启动时的自动联网更新，其他模块需要各自的数据源。
 
 ## 复核一次偏度计算
 
@@ -80,21 +97,6 @@ IV Rank 按标的使用从 D 往前 365 个自然日至 D 的有效本地 ATM IV
 ![科技七巨头的 IV 与偏度矩阵，使用模拟报价](docs/assets/matrix.png)
 
 </details>
-
-## 五支柱总控台与六个研究模块
-
-当前源码的首页 `/` 通过只读接口 [`GET /api/overview/command-center`](docs/api.md#command-center) 展示五支柱状态、跨资产信号排行、风险脉搏、严格口径的组合风控、未来 14 天催化剂和数据新鲜度。只有所有必要指标均新鲜、覆盖充分且正常，才会显示全面宽松。单个有效压力信号可以独立预警。缺失行情显示 N/A。[查看评估方法与可配置阈值](docs/methodology.md#five-pillar-command-center)。
-
-完整期权工作区迁至 `/options`。用 `/options?view=matrix` 打开矩阵，`/options?inspect=NVDA` 查看审计抽屉，`/options?demo=1` 进入内存演示。旧的个股书签仍可用。演示行情不参与总控台计算。首次使用可查看 `/analytics?tab=health` 的同步指南，也可按 Ctrl+K 或 ⌘K 跳转。已发布的旧版安装包仍使用原首页。
-
-| 模块 | 可以研究的问题 | 主要输入 |
-|---|---|---|
-| 期权雷达 `/options` | 哪些标的的看跌端相对看涨端更贵？ | 通过质量检查的收盘买卖报价和国债收益率 |
-| 信用监控 `/cds` | 股票波动率与信用利差是否背离？ | DTCC 信用交易、发行人曲线和 CDX 基准 |
-| 美元流动性 `/liquidity` | 融资压力首先出现在哪里？ | FRED、美联储、纽约联储等来源的 28 个指标 |
-| 指数估值 `/valuation` | 哪些公司影响指数估值？ | SEC 财报、ETF 持仓代理和价格 |
-| 仓位监控 `/positioning` | 趋势模型与公开披露的仓位有什么差异？ | 期货价格、CFTC 报告和基金持仓 |
-| 量化实验室 `/analytics` | 类似信号出现后，历史表现如何？ | 历史快照、交易日回测、组合风险与数据覆盖率 |
 
 ## 数据覆盖与策略损益
 

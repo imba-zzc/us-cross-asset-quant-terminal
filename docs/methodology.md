@@ -1,4 +1,4 @@
-# Quantitative methods
+# Market data and calculation methods
 
 [Home](../README.md) · [Source map](architecture.md) · [API and operations](api.md)
 
@@ -151,7 +151,9 @@ The options pillar requires both historical high-skew and high-IV breadth. Credi
 
 The macro clock evaluates on the requested date (default Eastern today). Delayed options stop at the preceding equity session. Credit and liquidity use dates no later than the evaluation date. Macro series can contain subsequent revisions and mixed publication lags. A lag correlation is descriptive and cannot establish tradeable prediction.
 
-### Five-pillar command center
+<a id="five-pillar-command-center"></a>
+
+### Five-domain market status
 
 The overview at `/` reads `GET /api/overview/command-center`. The options workspace at `/options` retains its pricing, skew and rank definitions. Liquidity, options and credit reuse the assessment just described. Two additional pillars use calendar-day ages. Defaults can be overridden in the environment using [the settings file](../.env.example).
 
@@ -167,7 +169,7 @@ Pillar states are `normal`, `stressed`, `stale`, `insufficient_data` and `unavai
 
 Rank eligible signals by severity, then descending deviation and stable ID. The equity–credit window applies to same-date observations. Leading stress uses the existing divergence classifier. Absolute divergence Z ≥2 and liquidity stress are critical. Merton residual magnitude ≥25 bp, high option scores, positive 30D minus 90D IV slope, absolute VRP ≥10 vol points, liquidity caution, high valuation and crowded positions generate warnings. Low option and valuation ranks and 5-day pivot proximity within 2.5% are informational. Rank distances use absolute distance from 50 divided by 50. Other distances use the magnitude relative to the relevant threshold, a 5 vol point term scale, the liquidity stress score divided by 100, or one minus relative pivot distance. These sorting values have no probability interpretation.
 
-The pulse uses the latest delayed options session and the same equal-weight SPY basket proxy as the research lab. The 30D label denotes the target tenor under the configured expiry method. Strict portfolio estimates require complete marks per metric. The local macro calendar includes rule-based schedule dates that may move. Verify dates before relying on them.
+The market snapshot uses the latest delayed options session and the same equal-weight SPY basket proxy as the correlation and dispersion view. The 30D label denotes the target tenor under the configured expiry method. Portfolio risk in Extended Tools requires complete marks per metric in strict mode. The local macro calendar includes rule-based schedule dates that may move. Verify dates before relying on them.
 
 ### Daily repo source and replay
 
@@ -182,7 +184,7 @@ For each observation date, choose finite NY Fed SRF usage, including zero, then 
 
 ### Portfolio valuation and missing observations
 
-`GET /api/portfolio/risk?hedge_benchmark=SPY` uses the latest non-demo EOD date, including a day with no valid option chains. Stocks require a positive underlying mark. Options require an unexpired contract, a usable IV, an observed rate and a valid carry estimate. On or after expiry the terminal cannot infer settlement. It reports `expired` and leaves the mark unavailable. Each standard contract uses 100 shares. Quotes and local estimates share the same snapshot, interest rate, parity forward, expiry and carry.
+`GET /api/portfolio/risk?hedge_benchmark=SPY` uses the latest non-demo EOD date, including a day with no valid option chains. Stocks require a positive underlying mark. Options require an unexpired contract, a usable IV, an observed rate and a valid carry estimate. On or after expiry the model cannot infer settlement. It reports `expired` and leaves the mark unavailable. Each standard contract uses 100 shares. Quotes and local estimates share the same snapshot, interest rate, parity forward, expiry and carry.
 
 The primary source is a nonempty matching `chains_v2` slice. A missing, empty, unreadable or other-expiry cache permits fallback for the snapshot's primary expiry only. The fallback retains the original same-side `source_contracts` in the put and call summaries. The known 10, 15, 25, 35 and 45 delta wing buckets store individual contracts at legacy display precision. They qualify only with matching option side, delta sign and usable two-sided prices. An original contract takes precedence over its rounded wing copy at the same strike and side.
 

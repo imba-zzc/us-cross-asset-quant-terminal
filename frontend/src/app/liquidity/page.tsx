@@ -27,8 +27,8 @@ export default function MarketLiquidityPage() {
 
   useEffect(() => {
     document.title = isZh
-      ? '美元市场流动性监控 · 美股跨资产量化终端'
-      : 'US Market Liquidity Monitor · US Cross-Asset Quant Terminal';
+      ? '美元市场流动性监控 · 美股跨资产数据看板'
+      : 'US Market Liquidity Monitor · US Cross-Asset Market Monitor';
   }, [isZh]);
 
   // Filters & controls

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Activity, ArrowUpRight, BriefcaseBusiness, CalendarDays, ChevronRight, Crosshair, Database, Droplets, GitCompare, History, Network, ShieldCheck, TrendingUp } from 'lucide-react';
+import { Activity, ArrowUpRight, CalendarDays, Compass, Crosshair, Database, Droplets, GitCompare, Layers, LayoutGrid, ShieldCheck, TrendingUp } from 'lucide-react';
 import { OVERVIEW_LABELS } from '../lib/i18n';
 import { Overview, PillarId, PillarState, pillarIds } from '../lib/overviewApi';
 import { useLanguage } from './LanguageProvider';
@@ -104,26 +104,30 @@ function Pulse({ data }: { data: Overview }) {
     ['spx_pe', 'SPX P/E TTM', '×'], ['cta_position_pct', t('美股 CTA 仓位', 'US equity CTA'), '%'],
   ];
   const links = [
-    ['backtest', History, t('策略回测', 'Backtest')], ['cross-asset', GitCompare, t('股债背离', 'Merton')],
-    ['dispersion', Network, t('相关性与离散度', 'Dispersion')], ['portfolio', BriefcaseBusiness, t('组合风控', 'Portfolio')],
+    ['tri-pillar', Compass, t('三支柱联动', 'Three pillars')], ['cross-asset', GitCompare, t('股债对比', 'Equity × CDS')],
+    ['breadth', LayoutGrid, t('板块广度', 'Sector breadth')], ['compare', Layers, t('同业对比', 'Peer comparison')],
   ] as const;
   return (
-    <section className={panel}>
+    <section aria-label={copy.pulse} className={`${panel} flex min-w-0 flex-col`}>
       <h2 className={heading}><Activity className={accent} size={18} />{copy.pulse}</h2>
-      <dl className="mt-3 grid grid-cols-1 gap-x-7 sm:grid-cols-2">
+      <dl className="mt-2 grid flex-1 grid-cols-1 gap-x-6 sm:grid-cols-2">
         {metrics.map(([key, label, unit]) => (
           <div key={key} className={`${row} border-b border-terminal-border py-1.5`}>
-            <dt className={muted}>{label}</dt>
-            <dd className="font-mono font-semibold">
-              {data.market_pulse_dates[key] && <time className={`mr-2 text-[11px] font-normal ${muted}`}>{data.market_pulse_dates[key]}</time>}
+            <dt>
+              {label}
+              {data.market_pulse_dates[key] && (
+                <time className={`block font-mono text-[11px] ${muted}`}>{data.market_pulse_dates[key]}</time>
+              )}
+            </dt>
+            <dd className={`whitespace-nowrap font-mono text-sm font-semibold ${data.market_pulse[key] == null ? muted : ''}`}>
               {number(data.market_pulse[key], unit)}
             </dd>
           </div>
         ))}
       </dl>
-      <nav aria-label={copy.research} className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <nav aria-label={copy.research} className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
         {links.map(([tab, Icon, label]) => (
-          <Link key={tab} href={`/analytics?tab=${tab}`} className={`flex items-center justify-center gap-1.5 rounded-md border border-sky-500/25 bg-sky-500/5 py-2 text-xs hover:bg-sky-500/15 ${accent}`}>
+          <Link key={tab} href={`/analytics?tab=${tab}`} className={`flex items-center justify-center gap-1.5 rounded-md border border-sky-500/25 bg-sky-500/5 px-1 py-2 text-center text-xs hover:bg-sky-500/15 ${accent}`}>
             <Icon size={15} />{label}
           </Link>
         ))}
@@ -132,76 +136,83 @@ function Pulse({ data }: { data: Overview }) {
   );
 }
 
-export function Workbench({ data }: { data: Overview }) {
+function UpcomingCalendar({ data }: { data: Overview }) {
   const { locale, isZh, t } = useLanguage();
-  const copy = OVERVIEW_LABELS[locale];
-  const risk = data.portfolio_summary;
-  const totals = [
-    ['market_value_usd', t('市值', 'Market value')], ['net_delta_usd', 'Δ Delta'],
-    ['vega_usd', 'Vega'], ['implied_30d_var95_usd', '30D VaR 95%'],
-  ];
+  const title = OVERVIEW_LABELS[locale].catalysts;
   return (
-    <>
-      <div className="grid gap-3 lg:grid-cols-[1.15fr_1fr]">
-        <Pulse data={data} />
-        <div className="grid min-w-0 gap-3">
-          <section className={panel}>
-            <Link href="/analytics?tab=portfolio" className={row}>
-              <h2 className={heading}><BriefcaseBusiness className={accent} size={17} />{copy.portfolio}</h2>
-              <ArrowUpRight className={accent} size={16} />
-            </Link>
-            {risk.position_count === 0 ? (
-              <Link href="/analytics?tab=portfolio" className={`mt-4 flex flex-wrap items-center gap-2 ${muted}`}>
-                {t('尚未录入持仓', 'No positions yet')}
-                <span className={`inline-flex items-center ${accent}`}>{t('录入持仓并查看风险', 'Add positions to assess risk')}<ChevronRight size={14} /></span>
-              </Link>
-            ) : (
-              <>
-                <div className={`my-2 flex flex-wrap gap-3 text-xs ${muted}`}>
-                  <span>{risk.valuation_date ?? 'N/A'} · USD</span>
-                  <span>{t('已定价', 'Priced')} {risk.priced_count}/{risk.position_count}</span>
-                  <span className={risk.warning_count ? tones.stale : ''}>{t('预警', 'Warnings')} {risk.warning_count}</span>
-                </div>
-                <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {totals.map(([key, label]) => <div key={key}>
-                    <dt className={`text-[11px] ${muted}`}>{label}</dt><dd className="break-all font-mono font-semibold">{number(risk.totals[key])}</dd>
-                  </div>)}
-                </dl>
-              </>
-            )}
-          </section>
-          <section className={panel}>
-            <Link href="/analytics?tab=calendar" className={row}>
-              <h2 className={heading}><CalendarDays className={accent} size={17} />{copy.catalysts}</h2>
-              <ArrowUpRight className={accent} size={16} />
-            </Link>
-            <ul className="mt-3 max-h-36 divide-y divide-terminal-border overflow-auto">
-              {data.upcoming_catalysts.map((event, i) => (
-                <li key={i} className="flex items-center gap-3 py-2" title={event.source}>
-                  <time className={`shrink-0 font-mono text-[12px] ${muted}`}>{event.event_date}</time>
-                  <span className={`font-mono text-[11px] uppercase ${accent}`}>{event.symbol || event.event_type}</span>
-                  <span>{isZh ? event.title_zh : event.title}</span>
-                  {event.scheduled && <span className={`shrink-0 text-[11px] ${muted}`}>{event.event_type === 'fomc' ? t('预定日程', 'Scheduled') : t('估算日期', 'Estimated date')}</span>}
-                </li>
-              ))}
-              {!data.upcoming_catalysts.length && <li className={muted}>{t('此时间窗内暂无已收录事件', 'No recorded events in this window')}</li>}
-            </ul>
-          </section>
-        </div>
+    <Link href="/analytics?tab=calendar" aria-label={title} className={`${panel} group`}>
+      <div className={row}>
+        <h2 className={`${heading} group-hover:underline`}>
+          <CalendarDays className={accent} size={17} />{title}
+        </h2>
+        <ArrowUpRight className={accent} size={16} />
       </div>
-      <section className="terminal-panel flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg px-4 py-3">
-        <Link className={`flex items-center gap-2 font-semibold ${accent}`} href="/analytics?tab=health"><Database size={15} />{copy.freshness}</Link>
+      <ul className="mt-2 max-h-48 divide-y divide-terminal-border overflow-auto">
+        {data.upcoming_catalysts.map((event, i) => (
+          <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5" title={event.source}>
+            <time className={`font-mono text-xs ${muted}`}>{event.event_date}</time>
+            <span className={`font-mono text-xs uppercase ${accent}`}>{event.symbol || event.event_type}</span>
+            <span className="min-w-32 flex-1">{isZh ? event.title_zh : event.title}</span>
+            {event.scheduled && <span className={`text-[11px] ${muted}`}>
+              {event.event_type === 'fomc' ? t('预定日程', 'Scheduled') : t('估算日期', 'Estimated date')}
+            </span>}
+          </li>
+        ))}
+        {!data.upcoming_catalysts.length && (
+          <li className={`py-3 ${muted}`}>{t('此时间窗内暂无已收录事件', 'No recorded events in this window')}</li>
+        )}
+      </ul>
+    </Link>
+  );
+}
+
+function Freshness({ data }: { data: Overview }) {
+  const { locale, t } = useLanguage();
+  const copy = OVERVIEW_LABELS[locale];
+  return (
+    <section className={panel}>
+      <Link href="/analytics?tab=health" className={`${row} group`}>
+        <h2 className={`${heading} group-hover:underline`}><Database className={accent} size={17} />{copy.freshness}</h2>
+        <span className={`flex items-center gap-1 text-xs ${accent}`}>{t('数据健康', 'Data health')}<ArrowUpRight size={15} /></span>
+      </Link>
+      <ul className="mt-2 divide-y divide-terminal-border text-xs">
         {pillarIds.map(id => {
           const info = data.data_freshness[id];
+          const [href, Icon, color] = modules[id];
+          const state = info.is_stale ? 'stale' : info.state;
+          const current = state === 'normal' || state === 'stressed';
+          const status = current ? t('未过期', 'Current') : copy.states[state];
           return (
-            <Link key={id} className={`flex items-center gap-2 text-[12px] hover:underline ${muted}`} href={modules[id][0]}>
-              <span className={tones[info.is_stale ? 'stale' : info.state]}>● {copy.titles[id]}</span>
-              <span className="font-mono">{info.date ?? 'N/A'} · {number(info.coverage * 100, '%', 1)}</span>
-              {info.is_stale && <span className={tones.stale}>{copy.states.stale}</span>}
-            </Link>
+            <li key={id}>
+              <Link href={href} className="grid grid-cols-2 items-center gap-x-3 gap-y-1 rounded py-2 hover:bg-sky-500/5 sm:grid-cols-[1.25fr_5rem_1fr_5.5rem]">
+                <span className="flex items-center gap-1.5 font-medium"><Icon className={color} size={14} />{copy.titles[id]}</span>
+                <span className={`text-right font-mono ${muted}`}>{info.date ?? 'N/A'}</span>
+                <span className="flex items-center gap-2 font-mono">
+                  <progress aria-label={`${copy.titles[id]} ${copy.coverage}`} value={info.coverage} max={1}
+                    className={`h-1.5 w-0 flex-1 appearance-none overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800 ${color}
+                      [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:bg-current [&::-moz-progress-bar]:bg-current`} />
+                  <span className="w-14 text-right">{number(info.coverage * 100, '%', 1)}</span>
+                </span>
+                <span className={`flex items-center justify-end gap-1 ${current ? tones.normal : tones[state]}`}>
+                  {status}<ArrowUpRight size={13} />
+                </span>
+              </Link>
+            </li>
           );
         })}
-      </section>
-    </>
+      </ul>
+    </section>
+  );
+}
+
+export function Workbench({ data }: { data: Overview }) {
+  return (
+    <div className="grid gap-3 lg:grid-cols-[1.15fr_1fr]">
+      <Pulse data={data} />
+      <div className="grid min-w-0 grid-rows-[1fr_auto] gap-3">
+        <UpcomingCalendar data={data} />
+        <Freshness data={data} />
+      </div>
+    </div>
   );
 }

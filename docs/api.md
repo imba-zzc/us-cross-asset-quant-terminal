@@ -22,7 +22,9 @@ Look for `DEMO DATA`, `put_contract_details.source_contracts` and `call_contract
 
 For actual options, the provider metadata identifies **THETADATA FREE EOD · 1-DAY DELAYED**. IV and Delta are estimated locally. Use the valuation date recorded with each observation. A missing value appears as JSON `null`, an empty CSV field or N/A in the UI. A numeric zero remains a measurement.
 
-## Command center
+<a id="command-center"></a>
+
+## Data overview
 
 `GET /api/overview/command-center` is a local, read-only aggregate for `/`. The options UI at `/options` continues to use `GET /api/dashboard` and `GET /api/dashboard/export`. The three-pillar response at `GET /api/analytics/tri-pillar` and the MCP allowlist are unchanged.
 
@@ -37,11 +39,11 @@ curl "http://127.0.0.1:8000/api/overview/command-center?pillar=credit&severity=w
 | `limit` | 1–100, default 18. |
 | `lookback_days` | 1–730 calendar days for equity–credit divergence only, default 180. The UI offers 90, 180 and 365 days. |
 
-The response includes `evaluated_on` (Eastern date), `pillars`, `valid_pillar_count`, `missing_pillars`, `stale_pillars`, `stressed_pillars`, `overall_coverage` (0–1), `confidence` and `regime_clock` with a regime code, bilingual labels and summaries. Each pillar has a state, date, coverage, metrics and dated indicators. Check each indicator's `age_sessions/max_sessions` or `age_days/max_days` when dates differ. `data_freshness` lists each module's latest date, coverage, state and expiry flag. A module may have newer partial observations than the latest assessable composite. For example, an individual CTA contract can update before the US equity composite. The [clock and ranking rules](methodology.md#five-pillar-command-center) describe partial observations.
+The response includes `evaluated_on` (Eastern date), `pillars`, `valid_pillar_count`, `missing_pillars`, `stale_pillars`, `stressed_pillars`, `overall_coverage` (0–1), `confidence` and `regime_clock` with a regime code, bilingual labels and summaries. Each pillar has a state, date, coverage, metrics and dated indicators. Check each indicator's `age_sessions/max_sessions` or `age_days/max_days` when dates differ. `data_freshness` lists each module's latest date, coverage, state and expiry flag. A module may have newer partial observations than the latest assessable composite. For example, an individual CTA contract can update before the US equity composite. The [clock and ranking rules](methodology.md#five-domain-market-status) describe partial observations.
 
 Each `signals[]` row includes `id`, `pillar`, `symbol`, `signal_type`, `severity`, `title_zh`, `title_en`, `metric_label`, `metric_value`, `reference_note`, `as_of_date`, `source_label`, `deviation` and `href`. Links include `/options?inspect=NVDA`, `/analytics?tab=cross-asset&symbol=NVDA`, `/liquidity?indicator=move_index`, `/valuation` and `/positioning`. Options are **THETADATA FREE EOD · 1-DAY DELAYED** with locally estimated BSM IV and Delta.
 
-`market_pulse` and `market_pulse_dates` pair each reading with its observation date. Suffixes indicate percentage points, volatility points, basis points, USD billions or USD trillions. `portfolio_summary` includes priced and total position counts, strict USD totals, warning codes and a warning count including CDS alerts. `upcoming_catalysts` spans today through day 14, including stored earnings for the universe and watchlists. Scheduled local macro dates can appear before any market sync. An empty database returns regime `unavailable`, zero valid pillars, an empty signal list, null market metrics and zero positions.
+`market_pulse` and `market_pulse_dates` pair each reading with its observation date. Suffixes indicate percentage points, volatility points, basis points, USD billions or USD trillions. For compatibility, the API still returns `portfolio_summary`. The dashboard presents portfolio analysis only under **Cross-Asset → Extended Tools**. The field includes priced and total position counts, strict USD totals, warning codes and a warning count including CDS alerts. `upcoming_catalysts` spans today through day 14, including stored earnings for the universe and watchlists. Scheduled local macro dates can appear before any market sync. An empty database returns regime `unavailable`, zero valid pillars, an empty signal list, null market metrics and zero positions.
 
 ## Common requests
 
@@ -110,7 +112,7 @@ A complete set of retained quotes can support contract marks, smile nodes and pa
 
 ## Refresh and maintenance
 
-Manual updates contact the configured providers. Options use `POST /api/refresh` and `GET /api/refresh/status`. Credit, liquidity, valuation and positioning each have their own dashboard, refresh, status and export routes under `/api/{module}`. Check the [on-open settings](installation.md#optional-updates-when-the-terminal-opens) before enabling scheduled work.
+Manual updates contact the configured providers. Options use `POST /api/refresh` and `GET /api/refresh/status`. Credit, liquidity, valuation and positioning each have their own dashboard, refresh, status and export routes under `/api/{module}`. Check the [on-open settings](installation.md#optional-updates-when-the-dashboard-opens) before enabling scheduled work.
 
 Run commands in the activated Python environment from `backend/`. Make a backup before repairs, rescoring or maintenance.
 

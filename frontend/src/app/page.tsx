@@ -67,20 +67,23 @@ function Regime({ data }: { data: Overview }) {
           <Link href="/analytics?tab=health" className={`inline-flex items-center gap-2 px-1 py-1 font-medium hover:underline ${accent}`}>
             <Database size={14} />{copy.health}<ArrowRight size={14} />
           </Link>
-          <span className={`text-xs sm:ml-auto ${muted}`}>{t('Demo 仅在期权页展示，不参与支柱评估。', 'Demo quotes stay in Options and are excluded from the clock.')}</span>
+          <span className={`text-xs sm:ml-auto ${muted}`}>{t('Demo 仅在期权页展示，不参与支柱评估。', 'Demo quotes stay in Options and are excluded from market status.')}</span>
         </div>
       )}
     </section>
   );
 }
 
-function Signals({ data, pillar, severity, setPillar, setSeverity, loading }: {
+function Movers({ data, pillar, severity, setPillar, setSeverity, loading }: {
   data: Overview; pillar: string; severity: string; loading: boolean;
   setPillar: (value: string) => void; setSeverity: (value: string) => void;
 }) {
   const { locale, isZh, t } = useLanguage();
   const copy = OVERVIEW_LABELS[locale];
-  const columns = [t('支柱', 'Pillar'), t('标的 / 指标', 'Symbol'), t('信号', 'Signal'), t('实测值', 'Reading'), t('参考', 'Reference'), t('观测日', 'As of'), t('来源', 'Source'), t('详情', 'Open')];
+  const columns = [
+    t('模块', 'Domain'), t('标的 / 指标', 'Symbol / metric'), t('异动 / 极值说明', 'Move / extreme'), t('观测值', 'Reading'),
+    t('参考基准', 'Reference'), t('观测日', 'As of'), t('数据源', 'Source'), t('查看', 'View'),
+  ];
   return (
     <section className="terminal-panel overflow-hidden rounded-xl">
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -127,15 +130,15 @@ function Signals({ data, pillar, severity, setPillar, setSeverity, loading }: {
       {(loading || !data.signals.length) && (
         <div className={`flex items-center justify-center gap-2 px-4 py-5 ${muted}`} role="status">
           <Radar size={16} />{loading ? t('读取快照中…', 'Reading snapshots…') : !data.valid_pillar_count && !pillar && !severity
-            ? t('暂无可排名的有效观测，等待数据同步。', 'Awaiting eligible observations to rank.')
-            : t('当前筛选下没有符合条件的信号。', 'No signals match these filters.')}
+            ? t('暂无有效观测，等待数据同步。', 'Waiting for valid observations to sync.')
+            : t('当前筛选下没有符合条件的数据异动。', 'No notable readings match these filters.')}
         </div>
       )}
     </section>
   );
 }
 
-export default function CommandCenter() {
+export default function DataOverview() {
   const { locale, t } = useLanguage();
   const copy = OVERVIEW_LABELS[locale];
   const [data, setData] = useState<Overview | null>(null);
@@ -193,7 +196,7 @@ export default function CommandCenter() {
             <span>{t('期权数据', 'OPTIONS')} · {data.option_source.replace('Local BSM IV / Δ', t('本地 BSM 估算 IV / Δ', 'LOCAL BSM IV / Δ ESTIMATES'))}</span>
             <span>{t('各模块独立计时', 'Independent as-of dates')} · T = USD 10¹² · B = USD 10⁹</span>
           </div>
-          <Signals data={data} pillar={pillar} setPillar={setPillar} severity={severity} setSeverity={setSeverity} loading={busy} />
+          <Movers data={data} pillar={pillar} setPillar={setPillar} severity={severity} setSeverity={setSeverity} loading={busy} />
           <Workbench data={data} />
         </>
       ) : <div className={`terminal-panel rounded-lg py-12 text-center ${muted}`} role="status">{t('正在读取本地五支柱观测…', 'Reading local pillar snapshots…')}</div>}

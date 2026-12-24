@@ -1,6 +1,8 @@
-# Running the terminal
+# Running US Cross-Asset Market Monitor
 
 [Home](../README.md) · [API and maintenance](api.md) · [Privacy](../SECURITY.md)
+
+The dashboard aggregates US market data across liquidity, options, credit, valuations and positioning. **Overview** shows dated snapshots, daily movers, the 14-day calendar and data coverage. Choose **Cross-Asset → Calendar & Data Ops → Data health & daily brief** to check missing history. **Extended Tools** on the same page contains backtests and portfolio risk. Open an Options symbol and expand **Strategy Sandbox** to inspect a scenario.
 
 For the [local read-only MCP adapter](mcp.md), run only FastAPI or use a compatible desktop instance. MCP has its own Python environment. The web frontend is optional.
 
@@ -25,14 +27,16 @@ Skip this section for the demo. Copy `.env.example` to `.env` in the root withou
 | Source real option quotes | Select `DATA_PROVIDER=thetadata`. Supply `THETADATA_API_KEY` or the email and password pair locally. Turn off Mock and use **Refresh EOD**. |
 | Explore synthetic option quotes | Select Mock in the options header. Setting `DATA_PROVIDER=mock` makes demo mode persistent and disables on-open synchronization. |
 | Load index constituents and filings | Set `VALUATION_SEC_USER_AGENT` to a valid contact for your own requests before fetching SEC data. Never commit your contact information. |
-| Change scoring | Use Settings, or set `SKEW_SCORE_METHOD` to `52w_rank` or `cross_sectional_percentile`. |
+| Change scoring | Use **Data & settings**, or set `SKEW_SCORE_METHOD` to `52w_rank` or `cross_sectional_percentile`. |
 | Save personal settings | Local overrides live in `config/*.local.json`. Explicit environment and dotenv values take precedence over saved overrides, followed by checked-in defaults. |
 
-**THETADATA FREE EOD · 1-DAY DELAYED** applies to observed option quotes. IV and Delta are local estimates. External feeds have independent coverage. The demo does not populate CDS, liquidity, valuation, positioning or a historical backtest. Leave missing observations as N/A.
+**THETADATA FREE EOD · 1-DAY DELAYED** applies to observed option quotes. IV and Delta are local BSM estimates. External feeds have independent coverage. The demo does not populate CDS, liquidity, valuation, positioning or a historical backtest. Leave missing observations as N/A.
 
-## Optional updates when the terminal opens
+<a id="optional-updates-when-the-terminal-opens"></a>
 
-When enabled, opening the desktop window or loading any web page shows the SQLite cache while the terminal checks for updates. Each data source runs independently in the background. The active dashboard reloads after a job finishes. Historical replay stays on the selected date. Switching between pages reuses the same jobs. Manual refresh buttons remain available for retries.
+## Optional updates when the dashboard opens
+
+When enabled, opening the desktop window or loading any web page shows the SQLite cache while the dashboard checks for updates. Each data source runs independently in the background. The active dashboard reloads after a job finishes. Historical replay stays on the selected date. Switching between pages reuses the same jobs. Manual refresh buttons remain available for retries.
 
 - **Options** use **THETADATA FREE EOD · 1-DAY DELAYED**. The check uses the previous US equity session in Eastern time, then confirms the latest published EOD date with the provider if observations are missing. It only requests missing symbols or retries retrieval failures for that date. Existing valid quotes and quality rejections are preserved. A failed date check keeps the cached snapshot. IV and Delta remain local BSM estimates.
 - **CDS** checks the previous US bond business day. Incremental sync uses `AUTO_SYNC_CDS_LOOKBACK_DAYS` (14 by default), expanding for longer gaps up to the configured default history window. The first sync uses `CDS_DEFAULT_LOOKBACK_DAYS`.
@@ -77,4 +81,4 @@ Launch **dist/USQuantTerminal/USQuantTerminal.exe**. The entire folder is requir
 
 - If the dashboard cannot connect, check [API health](http://127.0.0.1:8000/api/health) and verify ports 3000 and 8000 are free.
 - If an empty screen reports missing credentials, select the demo or configure a provider and refresh.
-- If historical statistics show N/A, check **Quant Lab → Data Health** for missing sessions. See [coverage and repair](methodology.md#eod-coverage-and-recovery) before backfilling.
+- If historical statistics show N/A, check **Cross-Asset → Data health & daily brief** for missing sessions. See [coverage and repair](methodology.md#eod-coverage-and-recovery) before backfilling.

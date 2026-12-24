@@ -19,10 +19,13 @@ from http.client import HTTPException
 
 logger = logging.getLogger(__name__)
 
+BRIEF_TITLE_EN = "US Cross-Asset Market Monitor — Daily Brief"
+BRIEF_TITLE_ZH = "美股跨资产每日数据简报"
+
 
 def build_daily_eod_brief(db: Session, persist_alert_hits: bool = False) -> Dict[str, Any]:
     """
-    Builds an auditable Three-Pillar Daily EOD Quantitative Brief combining:
+    Builds an auditable three-pillar daily data brief combining:
       - Pillar 1 (Options): Extreme Skew / IV / Backwardation alerts, 3x3 Regime Shifts, Watchlist highlights
       - Pillar 2 (Credit): 5Y CDS Widening, Credit Curve Inversion & Equity-Credit Divergence warnings
       - Pillar 3 (Macro Liquidity): Composite Liquidity Stress, SOFR-IORB, SRF Usage, RDE & MOVE alerts
@@ -198,8 +201,8 @@ def build_daily_eod_brief(db: Session, persist_alert_hits: bool = False) -> Dict
 
     # Render concise human-readable markdown/plain brief
     lines: List[str] = [
-        f"US Cross-Asset Quant Terminal — Daily EOD Brief ({dash.valuation_date or 'N/A'})",
-        f"Source: THETADATA FREE EOD (1-DAY DELAYED, Local BSM IV) & DTCC SEC/CFTC Tape",
+        f"{BRIEF_TITLE_EN} ({dash.valuation_date or 'N/A'})",
+        f"Source: THETADATA FREE EOD · 1-DAY DELAYED · Local BSM IV / Δ estimates & DTCC SEC/CFTC Tape",
         f"Options Summary: High Skew {dash.summary.high} | Balanced {dash.summary.balanced} | Low {dash.summary.low} | High IV {dash.summary.iv_high}",
     ]
     if extreme_skew:
@@ -246,8 +249,8 @@ def build_daily_eod_brief(db: Session, persist_alert_hits: bool = False) -> Dict
 
     # Also build Chinese daily brief for bilingual UI display
     lines_zh: List[str] = [
-        f"美股跨资产量化终端 — 每日收盘简报 ({dash.valuation_date or 'N/A'})",
-        "数据来源: THETADATA FREE EOD (1-DAY DELAYED, 本地 BSM 模型 IV) & DTCC SEC/CFTC 成交记录",
+        f"{BRIEF_TITLE_ZH} ({dash.valuation_date or 'N/A'})",
+        "数据来源: THETADATA FREE EOD · 1-DAY DELAYED · 本地 BSM 估算 IV / Δ & DTCC SEC/CFTC 成交记录",
         f"期权概况: 高看跌偏度 {dash.summary.high} | 平衡 {dash.summary.balanced} | 低偏度 {dash.summary.low} | 高波动 IV {dash.summary.iv_high}",
     ]
     if extreme_skew:
@@ -357,7 +360,7 @@ def send_webhook_notification(
         return {"sent": False, "channel": "webhook", "detail": "Invalid webhook URL scheme."}
 
     fmt = _detect_webhook_format(url, webhook_format or settings.NOTIFICATION_WEBHOOK_FORMAT)
-    text = brief.get("summary_text", "US Cross-Asset Quant Terminal — Daily EOD Brief")
+    text = brief.get("summary_text", BRIEF_TITLE_EN)
 
     if fmt == "discord":
         payload: Dict[str, Any] = {"content": text[:1950]}
@@ -368,7 +371,7 @@ def send_webhook_notification(
     elif fmt == "dingtalk":
         payload = {"msgtype": "text", "text": {"content": text}}
     else:
-        payload = {"title": "US Cross-Asset Quant Terminal — Daily EOD Brief", "text": text, "brief": brief}
+        payload = {"title": BRIEF_TITLE_EN, "text": text, "brief": brief}
 
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(
@@ -461,7 +464,7 @@ def dispatch_post_sync_notifications(db: Session, force: bool = False) -> Dict[s
             f"{c['extreme_regimes']} Extreme, {c['regime_shifts']} Shifts, "
             f"{c['cds_alerts']} CDS, {c['liquidity_alerts']} Liq, {c['custom_rule_hits']} Rules"
         )
-        results.append(send_desktop_notification("US Cross-Asset Quant Terminal — EOD Brief", short_msg))
+        results.append(send_desktop_notification(BRIEF_TITLE_EN, short_msg))
 
     return {"brief": brief, "deliveries": results}
 
@@ -475,7 +478,7 @@ def _pillar_line(brief, zh):
 
 
 def build_quant_tearsheet_markdown(db: Session, lang: str = "zh") -> str:
-    """Builds an auditable institutional Daily Cross-Asset Quant Tearsheet in Markdown."""
+    """Builds an auditable daily market brief in Markdown."""
     brief = build_daily_eod_brief(db, persist_alert_hits=False)
     is_zh = lang.lower().startswith("zh")
     liq = brief.get("liquidity_snapshot") or {}
@@ -483,9 +486,9 @@ def build_quant_tearsheet_markdown(db: Session, lang: str = "zh") -> str:
 
     if is_zh:
         md = [
-            f"# 美股跨资产量化每日研报 (Daily Quant Tearsheet)",
+            f"# {BRIEF_TITLE_ZH}",
             f"- **估值日期**：期权 `{brief.get('valuation_date') or 'N/A'}` · CDS `{brief.get('cds_as_of_date') or 'N/A'}` · 宏观流动性 `{brief.get('liquidity_as_of_date') or 'N/A'}`",
-            f"- **数据声明**：THETADATA FREE EOD (1-DAY DELAYED, 本地 BSM 模型推导 IV/Greeks) · DTCC SEC/CFTC 5Y CDS · FRED / NY Fed / OFR 官方公开数据。缺失指标严格标注 `N/A`。",
+            f"- **数据声明**：THETADATA FREE EOD · 1-DAY DELAYED · 本地 BSM 估算 IV / Greeks · DTCC SEC/CFTC 5Y CDS · FRED / NY Fed / OFR 官方公开数据。缺失指标严格标注 `N/A`。",
             "",
             "## 1. 三支柱核心摘要",
             f"- **宏观流动性压力**：`{liq.get('composite_stress_score') if liq.get('composite_stress_score') is not None else 'N/A'}/100`（{liq.get('regime_label_zh') or 'N/A'}）| SOFR-IORB `{liq.get('sofr_iorb', 'N/A')}` | SRF `{liq.get('srf_usage', 'N/A')}` | 净流动性 `{liq.get('fed_net_liquidity', 'N/A')}` | MOVE `{liq.get('move_index', 'N/A')}`",
@@ -495,9 +498,9 @@ def build_quant_tearsheet_markdown(db: Session, lang: str = "zh") -> str:
         ]
     else:
         md = [
-            f"# US Cross-Asset Quant Terminal — Daily EOD Tearsheet",
+            f"# {BRIEF_TITLE_EN}",
             f"- **As-Of Dates**: Options `{brief.get('valuation_date') or 'N/A'}` · CDS `{brief.get('cds_as_of_date') or 'N/A'}` · Liquidity `{brief.get('liquidity_as_of_date') or 'N/A'}`",
-            f"- **Provenance**: THETADATA FREE EOD (1-DAY DELAYED, Locally Model-Derived BSM IV/Greeks) · DTCC SEC/CFTC 5Y CDS · FRED / NY Fed / OFR Official Feeds. Missing data strictly shown as `N/A`.",
+            f"- **Provenance**: THETADATA FREE EOD · 1-DAY DELAYED · Local BSM IV / Greeks estimates · DTCC SEC/CFTC 5Y CDS · FRED / NY Fed / OFR Official Feeds. Missing data strictly shown as `N/A`.",
             "",
             "## 1. Three-Pillar Executive Summary",
             f"- **Macro Liquidity Stress**: `{liq.get('composite_stress_score') if liq.get('composite_stress_score') is not None else 'N/A'}/100` ({liq.get('regime_label_en') or 'N/A'}) | SOFR-IORB `{liq.get('sofr_iorb', 'N/A')}` | SRF `{liq.get('srf_usage', 'N/A')}` | Net Liq `{liq.get('fed_net_liquidity', 'N/A')}` | MOVE `{liq.get('move_index', 'N/A')}`",
@@ -603,7 +606,7 @@ def build_quant_tearsheet_html(db: Session, lang: str = "zh") -> str:
         [("symbol", "Ticker"), ("trans", "Shift"), ("sk", "Skew"), ("iv", "IVR")],
     )
 
-    title = "美股跨资产量化每日研报" if is_zh else "US Cross-Asset Quant Daily Tearsheet"
+    title = BRIEF_TITLE_ZH if is_zh else BRIEF_TITLE_EN
     return f"""<!DOCTYPE html>
 <html lang="{'zh-CN' if is_zh else 'en'}">
 <head>
@@ -639,7 +642,7 @@ def build_quant_tearsheet_html(db: Session, lang: str = "zh") -> str:
       <p>{html_lib.escape(_pillar_line(brief, is_zh))}</p>
       <h1 style="margin:0 0 6px 0;font-size:20px;">{html_lib.escape(title)}</h1>
       <div>
-        <span class="badge">THETADATA FREE EOD · 1-DAY DELAYED · LOCAL BSM</span>
+        <span class="badge">THETADATA FREE EOD · 1-DAY DELAYED · {'本地 BSM 估算 IV / Δ' if is_zh else 'LOCAL BSM IV / Δ ESTIMATES'}</span>
         <span class="badge">DTCC 5Y CDS</span>
         <span class="badge">FRED / NY FED / OFR LIQUIDITY</span>
       </div>
@@ -720,7 +723,7 @@ def generate_grounded_ai_brief(db: Session, lang: str = "zh") -> Dict[str, Any]:
             "llm_configured": False,
             "content": deterministic_text,
             "note": (
-                "未配置 LLM_API_KEY，当前展示基于真实落库指标生成的确定性量化研判。如需启用 AI 深度总结，可在 .env 中配置 LLM_API_KEY / LLM_BASE_URL / LLM_MODEL。"
+                "未配置 LLM_API_KEY，当前展示按规则汇总的本地收盘数据。如需启用 AI 深度总结，可在 .env 中配置 LLM_API_KEY / LLM_BASE_URL / LLM_MODEL。"
                 if is_zh
                 else "LLM_API_KEY not set — showing deterministic rule-based synthesis grounded strictly in persisted EOD observations. Configure LLM_API_KEY / LLM_BASE_URL / LLM_MODEL in .env to enable LLM commentary."
             ),

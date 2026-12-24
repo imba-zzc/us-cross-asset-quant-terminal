@@ -33,8 +33,8 @@ export default function PositioningMonitorPage() {
 
   useEffect(() => {
     document.title = isZh
-      ? 'CTA 实时仓位与 CFTC 杠杆基金监控 · 美股跨资产量化终端'
-      : 'CTA Live & CFTC Leveraged Funds Positioning · US Cross-Asset Quant Terminal';
+      ? 'CTA 模型仓位与 CFTC 杠杆基金监控 · 美股跨资产数据看板'
+      : 'CTA & CFTC Leveraged Funds Positioning · US Cross-Asset Market Monitor';
   }, [isZh]);
 
   const loadDashboard = useCallback(async (days: number, mode: CftcReportMode, signal: AbortSignal) => {
@@ -201,7 +201,7 @@ export default function PositioningMonitorPage() {
         {loading && (
           <div className="py-24 text-center font-mono text-slate-600 dark:text-slate-400">
             <div className="inline-block animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-amber-600 dark:border-amber-400 mb-3" />
-            <p>{t('正在加载 CTA 实时仓位与 CFTC 杠杆基金监控面板...', 'Loading CTA & CFTC Leveraged Funds Positioning Monitor...')}</p>
+            <p>{t('正在加载 CTA 模型仓位与 CFTC 杠杆基金监控面板...', 'Loading CTA & CFTC Leveraged Funds Positioning Monitor...')}</p>
           </div>
         )}
 

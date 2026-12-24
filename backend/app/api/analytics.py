@@ -20,6 +20,7 @@ from ..services.analytics_service import (
     get_tri_pillar_overview,
 )
 from ..services.notification_service import (
+    BRIEF_TITLE_EN,
     build_daily_eod_brief,
     build_quant_tearsheet_html,
     build_quant_tearsheet_markdown,
@@ -306,7 +307,7 @@ def test_notification(req: Optional[TestNotificationRequest] = None, db: Session
         c = brief["counts"]
         deliveries.append(
             send_desktop_notification(
-                "US Cross-Asset Quant Terminal — EOD Brief",
+                BRIEF_TITLE_EN,
                 f"Date {brief['valuation_date'] or 'N/A'}: {c['extreme_regimes']} Extreme, {c['regime_shifts']} Shifts, {c['cds_alerts']} CDS Alerts",
                 interactive=True,
             )

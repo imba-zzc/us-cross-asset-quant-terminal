@@ -1,5 +1,5 @@
 """
-Create Windows shortcuts for the packaged US Cross-Asset Quant Terminal (美股跨资产量化终端).
+Create Windows shortcuts for the packaged US Cross-Asset Market Monitor (美股跨资产数据看板).
 Prefers the standalone packaged executable (dist/USQuantTerminal/USQuantTerminal.exe)
 so clicking launches the native desktop terminal directly with zero terminal windows.
 """
@@ -62,9 +62,9 @@ def create_shortcuts(base_dir: Path | None = None) -> tuple[Path, Path]:
         mode_label = f"Pythonw Launcher: {target}"
 
     desktop_dir = Path.home() / "Desktop"
-    desktop_shortcut = desktop_dir / "美股跨资产量化终端.lnk"
-    local_shortcut = base_dir / "美股跨资产量化终端.lnk"
-    desc = "美股跨资产量化终端 | US Cross-Asset Quant Terminal (Options Vol · 5Y CDS · US Liquidity · Quant Lab)"
+    desktop_shortcut = desktop_dir / "美股跨资产数据看板.lnk"
+    local_shortcut = base_dir / "美股跨资产数据看板.lnk"
+    desc = "美股跨资产数据看板 | US Cross-Asset Market Monitor (Options Vol · 5Y CDS · US Liquidity · Index Valuations · Positioning)"
 
     ok_desktop = _create_lnk(desktop_shortcut, target, arguments, working_dir, icon_file, desc)
     ok_local = _create_lnk(local_shortcut, target, arguments, working_dir, icon_file, desc)

@@ -1,5 +1,5 @@
 """
-Build script to package the US Cross-Asset Quant Terminal (美股跨资产量化终端)
+Build script to package the US Cross-Asset Market Monitor (美股跨资产数据看板)
 into a standalone Windows desktop application (dist/USQuantTerminal/USQuantTerminal.exe).
 
 Steps:
@@ -146,11 +146,11 @@ def write_windows_version(target: Path) -> None:
                     OS=0x40004, fileType=1, subtype=0, date=(0, 0)),
   kids=[
     StringFileInfo([StringTable('040904B0', [
-      StringStruct('FileDescription', 'US Cross-Asset Quant Terminal'),
+      StringStruct('FileDescription', 'US Cross-Asset Market Monitor'),
       StringStruct('FileVersion', '{version}'),
       StringStruct('InternalName', 'USQuantTerminal'),
       StringStruct('OriginalFilename', 'USQuantTerminal.exe'),
-      StringStruct('ProductName', 'US Cross-Asset Quant Terminal'),
+      StringStruct('ProductName', 'US Cross-Asset Market Monitor'),
       StringStruct('ProductVersion', '{version}')
     ])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
@@ -230,12 +230,12 @@ def finalize_dist_folder() -> None:
     readme_txt = DIST_APP_DIR / "README_DESKTOP.txt"
     readme_txt.write_text(
         f"USQuantTerminal v{package_version()} | Windows x64\n"
-        "美股跨资产量化终端 | US Cross-Asset Quant Terminal (Desktop Edition)\n"
+        "美股跨资产数据看板 | US Cross-Asset Market Monitor (Desktop Edition)\n"
         "====================================================================\n\n"
-        "首页为五支柱跨资产总控台，可进入期权雷达、信用、流动性、估值、仓位与量化研究。\n\n"
+        "首页汇总流动性、期权、信用、估值和仓位数据。在「跨资产对比」中查看日历、数据健康和扩展工具。\n\n"
         "默认仅加载本地缓存。在 .env 设置 AUTO_SYNC_ON_OPEN=true 可启用后台更新。\n"
         "期权行情为 THETADATA FREE EOD · 1-DAY DELAYED，IV 与 Delta 由本地 BSM 模型推算。\n\n"
-        "1. 直接双击 USQuantTerminal.exe 即可弹出独立桌面终端（无需终端窗口、无需手动打开浏览器）。\n"
+        "1. 直接双击 USQuantTerminal.exe 即可弹出独立桌面看板（无需终端窗口、无需手动打开浏览器）。\n"
         "2. 在当前项目目录内运行时，程序自动共享项目根目录的 data/options_skew.db、.env 和 config/。\n"
         "3. 如需复制到其他 Windows 电脑独立运行，可将整个 USQuantTerminal 文件夹拷贝过去：\n"
         "   - 将 .env.example 复制为 .env 并填入 ThetaData 凭据（或在面板中开启演示模式浏览示例数据）。\n"
@@ -252,7 +252,7 @@ def create_app_shortcuts() -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Package US Cross-Asset Quant Terminal Desktop App")
+    parser = argparse.ArgumentParser(description="Package US Cross-Asset Market Monitor Desktop App")
     parser.add_argument("--skip-frontend", action="store_true", help="Reuse existing frontend/out static export")
     parser.add_argument("--no-shortcuts", action="store_true", help="Skip creating .lnk shortcuts")
     args = parser.parse_args()

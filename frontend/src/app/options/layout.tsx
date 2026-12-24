@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 
 export const metadata: Metadata = {
-  title: 'Options Volatility & Skew | US Cross-Asset Quant Terminal',
+  title: 'Options Volatility & Skew | US Cross-Asset Market Monitor',
   description: 'THETADATA FREE EOD · 1-DAY DELAYED · Locally estimated BSM IV and Delta, skew, IV Rank and matrix.',
 };
 

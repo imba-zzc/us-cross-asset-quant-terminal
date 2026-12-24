@@ -32,7 +32,7 @@ export const PositioningMethodologyModal: React.FC<PositioningMethodologyModalPr
           <div className="flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-amber-600 dark:text-amber-400" />
             <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-              {t('数据源透明披露与量化建模方法论', 'Data Provenance & Quantitative Methodology')}
+              {t('数据来源与模型说明', 'Data Sources & Model Methods')}
             </h2>
           </div>
           <button
@@ -79,14 +79,14 @@ export const PositioningMethodologyModal: React.FC<PositioningMethodologyModalPr
           {/* Section 2: Systematic CTA Model + Real CTA ETF Cross-Check */}
           <div className="rounded-xl p-4 bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50">
             <h3 className="font-mono font-bold text-amber-800 dark:text-amber-300 mb-2">
-              {t('2. CTA 实时仓位及历史走势：真实期货行情驱动的系统化 CTA 模型 + 实盘 ETF 交叉验证', '2. Systematic CTA Live Positioning: Real Futures Market Model + Live CTA ETF Validation')}
+              {t('2. CTA 仓位模型、历史走势与 ETF 对比', '2. CTA positioning model, history and ETF comparison')}
             </h3>
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
                 <b>{t('透明披露（重要）:', 'Transparent Disclosure:')}</b>{' '}
                 {t(
-                  '全球没有任何交易所或监管机构提供全市场 CTA 实时持仓直连数据；高盛 (GS)、美银 (BofA)、野村 (Nomura) 等华尔街主经纪商的每日 CTA 仓位报告同样基于「多周期趋势信号 + 波动率目标缩放」模型对真实期货行情实时推算。本终端严格遵循该机构标准并明示为「基于真实实时期货行情推算的模型仓位」。',
-                  'No exchange publishes an aggregate live CTA positioning tape; Wall Street prime desks (GS, BofA, Nomura) compute daily CTA positioning using multi-horizon trend-following + volatility-targeting replication models over live futures prices. All outputs are transparently labeled model-derived.'
+                  '看板使用期货价格、多周期趋势信号和波动率目标估算 CTA 仓位。模型结果无法代表全市场 CTA 的实际持仓。',
+                  'The dashboard estimates CTA positions from futures prices, trend signals over several horizons and a volatility target. Actual market-wide CTA holdings may differ.'
                 )}
               </li>
               <li>
@@ -106,7 +106,7 @@ export const PositioningMethodologyModal: React.FC<PositioningMethodologyModalPr
               <li>
                 <b>{t('翻转触发位与 1 周五情景推演:', 'Trigger Pivots & 1-Week Scenario Flows:')}</b>{' '}
                 {t(
-                  '精确求解 5 个交易日内令快慢均线交叉的理论价格触发位 (Pivot Short/Med/Long)，并沿 -2σ / -1σ / 横盘 0% / +1σ / +2σ 五条未来一周价格路径动态步进重算全套均线与波动率，输出量化预期资金流 Δ%。',
+                  '精确求解 5 个交易日内令快慢均线交叉的理论价格触发位 (Pivot Short/Med/Long)，并沿 -2σ / -1σ / 横盘 0% / +1σ / +2σ 五条未来一周价格路径动态步进重算全套均线与波动率，输出模型预期资金流 Δ%。',
                   'Solves exact 5-day convergence flip prices for each horizon and simulates 5 forward trading days along -2σ, -1σ, Flat, +1σ, +2σ paths to project exact Δ% CTA flow.'
                 )}
               </li>

@@ -98,6 +98,18 @@ export const DataHealthPanel: React.FC = () => {
 
   return (
     <div className="space-y-5 font-mono">
+      <section className="terminal-panel rounded-lg p-4 text-xs leading-6">
+        <h2 className="font-bold text-sky-700 dark:text-cyan-300">{t('同步指南', 'Sync guide')}</h2>
+        <p>{t('在下方选择模块，使用页面右上方的刷新或同步按钮。期权需先配置 ThetaData Free，估值需配置 SEC 联系信息。同步后返回总览检查观测日期和覆盖率。',
+          'Open a module below and use its refresh or sync button. Configure ThetaData Free for options and an SEC contact for valuations. Return to Overview to check dates and coverage.')}</p>
+        <div className="mt-1 flex flex-wrap gap-x-5 text-sky-700 dark:text-sky-300">
+          <Link href="/liquidity">{t('美元流动性', 'Liquidity')} ↗</Link>
+          <Link href="/options">{t('期权波动率', 'Options')} ↗</Link>
+          <Link href="/cds">5Y CDS ↗</Link>
+          <Link href="/valuation">{t('指数估值', 'Valuations')} ↗</Link>
+          <Link href="/positioning">CTA / CFTC ↗</Link>
+        </div>
+      </section>
       {/* Top KPI Cards */}
       {health && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
@@ -296,7 +308,7 @@ export const DataHealthPanel: React.FC = () => {
                 <tr key={row.symbol} className="hover:bg-slate-50 dark:hover:bg-[#0f182c]">
                   <td className="py-2 px-4">
                     <Link
-                      href={`/?inspect=${encodeURIComponent(row.symbol)}`}
+                      href={`/options?inspect=${encodeURIComponent(row.symbol)}`}
                       className="font-bold text-sky-700 dark:text-sky-400 hover:underline"
                     >
                       {row.symbol}

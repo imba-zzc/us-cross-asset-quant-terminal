@@ -261,6 +261,22 @@ class Settings(BaseSettings):
     PILLAR_IV_HIGH: float = Field(35, ge=0, le=100)
     PILLAR_CDS_HIGH: float = Field(100, gt=0)
     PILLAR_IG_HIGH: float = Field(70, gt=0)
+
+    # Command center. Percentiles and positions use points, coverage uses fractions.
+    PILLAR_VALUATION_MIN_COVERAGE: float = Field(.70, gt=0, le=1)
+    PILLAR_VALUATION_MIN_WEEKS: int = Field(52, ge=2)
+    PILLAR_PE_HIGH: float = Field(90, gt=50, le=100)
+    PILLAR_PE_LOW: float = Field(10, ge=0, lt=50)
+    PILLAR_CTA_MIN_COVERAGE: float = Field(.75, gt=0, le=1)
+    PILLAR_CTA_ABS_HIGH: float = Field(70, gt=0, le=100)
+    PILLAR_CFTC_HIGH: float = Field(85, gt=50, le=100)
+    PILLAR_CFTC_LOW: float = Field(15, ge=0, lt=50)
+    ALERT_PIVOT_DISTANCE_PCT: float = Field(2.5, gt=0)
+    ALERT_IV_LOW: float = Field(20, ge=0, lt=50)
+    RADAR_TERM_SCALE_VOL: float = Field(5, gt=0)
+    ALERT_VRP_ABS_VOL: float = Field(10, gt=0)
+    ALERT_DIVERGENCE_Z: float = Field(2, gt=0)
+    ALERT_MERTON_ABS_BPS: float = Field(25, gt=0)
     CDS_ANCHOR_MAX_AGE_DAYS: int = Field(default=14, ge=0)
     CDS_STALE_THRESHOLD_DAYS: int = Field(default=7)
 

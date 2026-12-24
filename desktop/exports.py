@@ -6,7 +6,7 @@ import http.client
 import re
 from urllib.parse import parse_qsl, urlsplit
 
-PAGES = ("/", "/cds/", "/liquidity/", "/valuation/", "/positioning/", "/analytics/")
+PAGES = ("/", "/options/", "/cds/", "/liquidity/", "/valuation/", "/positioning/", "/analytics/")
 LIMIT = 32 * 1024 * 1024
 FILTERS = {
     "/api/dashboard/export": {"force_mock": "true|false", "valuation_date": r"\d{4}-\d{2}-\d{2}"},

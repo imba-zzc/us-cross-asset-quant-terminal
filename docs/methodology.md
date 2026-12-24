@@ -151,6 +151,24 @@ The options pillar requires both historical high-skew and high-IV breadth. Credi
 
 The macro clock evaluates on the requested date (default Eastern today). Delayed options stop at the preceding equity session. Credit and liquidity use dates no later than the evaluation date. Macro series can contain subsequent revisions and mixed publication lags. A lag correlation is descriptive and cannot establish tradeable prediction.
 
+### Five-pillar command center
+
+The overview at `/` reads `GET /api/overview/command-center`. The options workspace at `/options` retains its pricing, skew and rank definitions. Liquidity, options and credit reuse the assessment just described. Two additional pillars use calendar-day ages. Defaults can be overridden in the environment using [the settings file](../.env.example).
+
+| Required input | Freshness and coverage defaults | Stress threshold |
+|---|---|---|
+| SPX, NDX and DJI | Latest weekly point per index, five years, point-in-time, excluding financials. At most 10 days old. Require current trailing P/E, its rank, FCF yield, 52 P/E observations and 70% constituent coverage using the lesser of the P/E and FCF counts. | Any P/E percentile ≥90. A low reading ≤10 is informational. |
+| US equity CTA | Latest daily composite, at most 5 days old. Require its model regime and same-date positions for at least 75% of ES, NQ, RTY and YM. | Absolute exposure ≥70%. |
+| CFTC equity leveraged funds | Futures-only dashboard, 730-day display window, at most 12 days old. The 3Y rank uses the underlying 156-week history. Require a complete latest four-contract weekly net USD exposure and a computable rank. | Percentile ≤15 or ≥85. |
+
+Ages use `VALUATION_STALE_DAYS`, `POSITIONING_CTA_STALE_DAYS` and `POSITIONING_CFTC_STALE_DAYS`. The limits above use `PILLAR_VALUATION_MIN_WEEKS`, `PILLAR_VALUATION_MIN_COVERAGE`, `PILLAR_PE_HIGH/LOW`, `PILLAR_CTA_MIN_COVERAGE`, `PILLAR_CTA_ABS_HIGH` and `PILLAR_CFTC_LOW/HIGH`. Incomplete CFTC weeks retain missing symbols and null aggregate exposure and rank. No previous week fills a gap. CTA contract and individual CFTC alerts supplement the radar independently of the composite clock.
+
+Pillar states are `normal`, `stressed`, `stale`, `insufficient_data` and `unavailable`. A fresh breach can warn under thin coverage. Only normal or stressed pillars count as valid. A stressed pillar can also contain an expired input. Within each new pillar take the arithmetic mean of component coverage fractions, then average all five pillars equally. Stale and absent inputs contribute zero coverage. Incomplete inputs force low confidence. Complete assessments reach high confidence at `PILLAR_HIGH_COVERAGE`, otherwise medium. Only five complete normal pillars yield `broad_risk_on`. Breaches produce `partial_stress`, `stress` or `systemic_stress` (all five). Without a breach, incomplete inputs yield `insufficient_data` or `unavailable`.
+
+Rank eligible signals by severity, then descending deviation and stable ID. The equity–credit window applies to same-date observations. Leading stress uses the existing divergence classifier. Absolute divergence Z ≥2 and liquidity stress are critical. Merton residual magnitude ≥25 bp, high option scores, positive 30D minus 90D IV slope, absolute VRP ≥10 vol points, liquidity caution, high valuation and crowded positions generate warnings. Low option and valuation ranks and 5-day pivot proximity within 2.5% are informational. Rank distances use absolute distance from 50 divided by 50. Other distances use the magnitude relative to the relevant threshold, a 5 vol point term scale, the liquidity stress score divided by 100, or one minus relative pivot distance. These sorting values have no probability interpretation.
+
+The pulse uses the latest delayed options session and the same equal-weight SPY basket proxy as the research lab. The 30D label denotes the target tenor under the configured expiry method. Strict portfolio estimates require complete marks per metric. The local macro calendar includes rule-based schedule dates that may move. Verify dates before relying on them.
+
 ### Daily repo source and replay
 
 For each observation date, choose finite NY Fed SRF usage, including zero, then finite FRED RPONTSYD for that date. RRPONTSYD is a separate reverse repo series. Preserve the source date, source ID and fallback flag. Look back from each score date only within the existing frequency-specific stale limits. Both backtests and the three pillars bound macro inputs by the inclusive evaluation date before derivation and retain earlier warm-up rows. A later observation cannot change an earlier score. A correction to the same date can change it because SQLite replaces the observation keyed by series and date. Its `updated_at` records a local write. Historical publication timestamps and previous vintages are unavailable.

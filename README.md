@@ -2,7 +2,7 @@
 
 # US Cross-Asset Quant Terminal v0.2.0
 
-**Trace a 25Δ options skew reading back to the quotes that produced it.**
+**Monitor five US market risk pillars and trace individual signals back to their observations.**
 
 [简体中文](README.zh-CN.md) · [Gallery](docs/gallery.md) · [Release notes](https://github.com/imba-zzc/us-cross-asset-quant-terminal/releases/tag/v0.2.0) · [Setup](docs/installation.md) · [Quantitative methods](docs/methodology.md) · [Architecture](docs/architecture.md) · [API](docs/api.md)
 
@@ -61,7 +61,7 @@ npm ci
 npm run dev
 ```
 
-Open [127.0.0.1:3000](http://127.0.0.1:3000), select **EN** and click **Load Demo Mock Universe**. No `.env` is needed. Automatic refresh is off by default. Other modules stay empty until you supply their data.
+Open [Overview](http://127.0.0.1:3000/), select **EN** and click **Try in-memory options demo**, or open [the demo directly](http://127.0.0.1:3000/options?demo=1). No `.env` is needed. Automatic refresh is off by default. Other modules stay empty until you supply their data.
 
 ## Follow one reading
 
@@ -82,16 +82,20 @@ A **baseline rank** uses a configured reference range during cold start. A **rol
 
 </details>
 
-## Six research views
+## Command center and six research views
+
+The current source opens the **Cross-Asset Command Center** at `/`. It reads [`GET /api/overview/command-center`](docs/api.md#command-center) to display the five-pillar regime, ranked dislocations, market risk pulse, strict portfolio estimates, 14-day calendar and data freshness. The clock only reports broad risk-on when all required inputs are fresh, sufficiently covered and normal. A single fresh breach can warn independently. Missing market values display N/A. [Review the criteria and configurable thresholds](docs/methodology.md#five-pillar-command-center).
+
+The full options workspace now lives at `/options`. Try `/options?view=matrix`, `/options?inspect=NVDA` or `/options?demo=1`. Old symbol bookmarks still open the audit drawer. Demo prices never enter the clock. Use `/analytics?tab=health` for the sync guide or Ctrl+K / ⌘K to jump to any module. Previously released binaries retain their original home page.
 
 | View | Research question | Inputs |
 |---|---|---|
-| Options | Which names have expensive put wings relative to calls? | Validated EOD bid/ask pairs and Treasury yields |
-| Credit | Do equity volatility and credit spreads move together? | DTCC credit trades, issuer curves and CDX benchmarks |
-| Liquidity | Where is US funding stress showing up? | 28 indicators from FRED, the Federal Reserve, NY Fed and other sources |
-| Valuation | Which companies contribute to index multiples? | SEC filings, ETF constituent proxies and market prices |
-| Positioning | How does a trend model compare with reported positions? | Futures prices, CFTC reports and fund holdings |
-| Quant Lab | What happened after comparable signals? | Stored observations, session-aware backtests, portfolio risk and coverage diagnostics |
+| Options `/options` | Which names have expensive put wings relative to calls? | Validated EOD bid/ask pairs and Treasury yields |
+| Credit `/cds` | Do equity volatility and credit spreads move together? | DTCC credit trades, issuer curves and CDX benchmarks |
+| Liquidity `/liquidity` | Where is US funding stress showing up? | 28 indicators from FRED, the Federal Reserve, NY Fed and other sources |
+| Valuation `/valuation` | Which companies contribute to index multiples? | SEC filings, ETF constituent proxies and market prices |
+| Positioning `/positioning` | How does a trend model compare with reported positions? | Futures prices, CFTC reports and fund holdings |
+| Quant Lab `/analytics` | What happened after comparable signals? | Stored observations, session-aware backtests, portfolio risk and coverage diagnostics |
 
 ## What the numbers mean
 

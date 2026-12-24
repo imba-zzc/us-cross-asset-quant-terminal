@@ -46,7 +46,7 @@ const CDS_QUICK_ENTITIES = [
   'ORCL', 'NVDA', 'MSFT', 'GOOGL', 'AMZN', 'META', 'AAPL', 'AVGO', 'AMD', 'INTC', 'DELL', 'IBM', 'CRWV', 'EQIX', 'IRM', 'DLR', 'CDX_IG', 'CDX_HY',
 ];
 
-export const CommandPalette: React.FC = () => {
+export function CommandPalette({ onSettings }: { onSettings: () => void }) {
   const router = useRouter();
   const { isZh, locale, t } = useLanguage();
   const [shortcut, setShortcut] = useState('Ctrl+K');
@@ -77,7 +77,12 @@ export const CommandPalette: React.FC = () => {
     if (!open) return;
     setQuery('');
     setActiveIdx(0);
-    setTimeout(() => inputRef.current?.focus(), 30);
+    const timer = setTimeout(() => inputRef.current?.focus(), 30);
+    return () => clearTimeout(timer);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     if (tickers.length === 0) {
       fetchPublicConfig()
         .then((cfg) => setTickers(cfg.tickers || []))
@@ -88,17 +93,36 @@ export const CommandPalette: React.FC = () => {
   const commands = useMemo<CommandItem[]>(() => {
     const go = (href: string) => {
       setOpen(false);
-      router.push(href);
+      // A symbol search within Options should keep the user's active demo and view.
+      if (href.startsWith('/options?inspect=') && window.location.pathname.replace(/\/$/, '') === '/options') {
+        const current = new URLSearchParams(window.location.search);
+        const target = new URL(href, window.location.origin);
+        for (const key of ['demo', 'view']) {
+          const value = current.get(key);
+          if (value) target.searchParams.set(key, value);
+        }
+        router.push(target.pathname + target.search);
+      } else {
+        router.push(href);
+      }
     };
 
     const items: CommandItem[] = [
       {
+        id: 'nav-overview',
+        title: t('跨资产总控台 (/)', 'Cross-Asset Command Center (/)'),
+        subtitle: t('五支柱状态、信号与组合风控', 'Five pillars, signals and portfolio risk'),
+        category: 'page',
+        keywords: 'overview home cross asset 总览 首页',
+        onSelect: () => go('/'),
+      },
+      {
         id: 'nav-options',
-        title: t('期权偏度与波动率雷达 (/)', 'Options Vol & Skew Radar (/)'),
+        title: t('期权偏度与波动率雷达 (/options)', 'Options Vol & Skew Radar (/options)'),
         subtitle: t('60 标的 30D 25Δ 偏度 / IV Rank / 2D 矩阵', '60-ticker Skew, IV Rank & 2D Matrix'),
         category: 'page',
-        keywords: 'options skew iv radar matrix home',
-        onSelect: () => go('/'),
+        keywords: 'options skew iv radar matrix',
+        onSelect: () => go('/options'),
       },
       {
         id: 'nav-cds',
@@ -126,8 +150,8 @@ export const CommandPalette: React.FC = () => {
       },
       {
         id: 'nav-positioning',
-        title: t('CTA 实时仓位与 CFTC 杠杆基金监控 (/positioning)', 'CTA Live & CFTC Leveraged Funds Positioning (/positioning)'),
-        subtitle: t('18 品种系统化 CTA 实时仓位走势/触发位/情景推演 + 24 品种 CFTC 官方杠杆基金与管理基金净持仓', 'Systematic CTA live positioning, triggers & 1W flows + Official CFTC TFF Leveraged Funds & Managed Money'),
+        title: t('CTA 实时仓位与 CFTC 杠杆基金监控 (/positioning)', 'CTA & CFTC Leveraged Funds Positioning (/positioning)'),
+        subtitle: t('18 品种系统化 CTA 实时仓位走势/触发位/情景推演 + 24 品种 CFTC 官方杠杆基金与管理基金净持仓', 'Systematic CTA positioning, triggers & 1W flows + Official CFTC TFF Leveraged Funds & Managed Money'),
         category: 'page',
         keywords: 'cta positioning leveraged funds cftc cot managed money futures 仓位 杠杆基金 趋势 资金流',
         onSelect: () => go('/positioning'),
@@ -189,7 +213,7 @@ export const CommandPalette: React.FC = () => {
         subtitle: t('配置三支柱告警阈值、SQLite 规则与定向回填', 'Thresholds, Custom SQLite Rules & Symbol Backfill'),
         category: 'action',
         keywords: 'settings rules alerts universe backfill config',
-        onSelect: () => go('/?openSettings=1'),
+        onSelect: () => { setOpen(false); onSettings(); },
       },
     ];
 
@@ -197,10 +221,10 @@ export const CommandPalette: React.FC = () => {
       items.push({
         id: `opt-${sym}`,
         title: `${sym} — ${t('期权偏度详情与策略沙盒', 'Options Audit & Strategy Sandbox')}`,
-        subtitle: t('跳转首页打开个股审计抽屉、二阶希腊字母与损益沙盒', 'Open Options DetailDrawer, Greeks & Payoff Sandbox'),
+        subtitle: t('打开个股审计抽屉、二阶希腊字母与损益沙盒', 'Open Options DetailDrawer, Greeks & Payoff Sandbox'),
         category: 'ticker',
         keywords: `${sym} option skew iv greeks sandbox`,
-        onSelect: () => go(`/?symbol=${encodeURIComponent(sym)}`),
+        onSelect: () => go(`/options?inspect=${encodeURIComponent(sym)}`),
       });
     });
 
@@ -227,7 +251,7 @@ export const CommandPalette: React.FC = () => {
     });
 
     return items;
-  }, [tickers, isZh, locale, router, t]);
+  }, [tickers, isZh, locale, router, t, onSettings]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

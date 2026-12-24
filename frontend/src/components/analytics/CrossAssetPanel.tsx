@@ -20,14 +20,15 @@ import { useLanguage } from '../LanguageProvider';
 
 interface CrossAssetPanelProps {
   initialSymbol?: string;
+  initialLookback?: number;
 }
 
-export const CrossAssetPanel: React.FC<CrossAssetPanelProps> = ({ initialSymbol }) => {
+export const CrossAssetPanel: React.FC<CrossAssetPanelProps> = ({ initialSymbol, initialLookback = 180 }) => {
   const { theme } = useTheme();
   const { isZh, t } = useLanguage();
   const isDark = theme === 'dark';
 
-  const [lookback, setLookback] = useState(180);
+  const [lookback, setLookback] = useState(initialLookback);
   const [symbol, setSymbol] = useState<string>(initialSymbol || '');
   const [rightMetric, setRightMetric] = useState<'put_25d_iv_pct' | 'atm_iv_pct' | 'raw_skew_vol'>('put_25d_iv_pct');
   const [data, setData] = useState<CrossAssetResponse | null>(null);
@@ -437,7 +438,7 @@ export const CrossAssetPanel: React.FC<CrossAssetPanelProps> = ({ initialSymbol 
                   <td className="py-2.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                     <div className="inline-flex items-center gap-1.5">
                       <Link
-                        href={`/?inspect=${encodeURIComponent(p.option_symbol)}`}
+                        href={`/options?inspect=${encodeURIComponent(p.option_symbol)}`}
                         className="px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950/60 border border-sky-300 dark:border-sky-800 text-sky-700 dark:text-sky-300 text-[11px] inline-flex items-center gap-0.5"
                       >
                         {t('期权', 'Opt')} <ExternalLink className="w-2.5 h-2.5" />

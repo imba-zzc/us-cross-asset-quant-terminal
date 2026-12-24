@@ -133,7 +133,7 @@ jobs:
           ## Data and verification
 
           - **THETADATA FREE EOD · 1-DAY DELAYED** applies to observed option quotes. IV and Delta are local BSM estimates. No credentials or market history are bundled.
-          - The clean Windows build runs the backend tests and verifies the extracted app, WebView dependencies, six pages and local API responses before release.
+          - The clean Windows build runs the backend tests and verifies the extracted app, WebView dependencies, seven pages and local API responses before release.
           NOTES
           echo >> notes.md
           echo "[Gallery / 界面图集](https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/gallery.md) · [Setup](https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/installation.md) · [Build log](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID)" >> notes.md

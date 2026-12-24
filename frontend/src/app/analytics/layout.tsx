@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
@@ -11,5 +12,5 @@ export default function AnalyticsLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return children;
+  return <Suspense fallback={<div className="p-6 font-mono">Quant Lab…</div>}>{children}</Suspense>;
 }

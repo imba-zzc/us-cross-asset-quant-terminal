@@ -435,8 +435,11 @@ def list_calendar_events(
     days_back: int = 7,
     event_type: Optional[str] = None,
     symbol: Optional[str] = None,
+    *,
+    read_only: bool = False,
 ) -> Dict[str, Any]:
-    ensure_macro_calendar_seeded(db)
+    if not read_only:
+        ensure_macro_calendar_seeded(db)
     ref_dt = us_eastern_today()
     start_str = (ref_dt - datetime.timedelta(days=max(0, days_back))).isoformat()
     end_str = (ref_dt + datetime.timedelta(days=max(1, days_ahead))).isoformat()
@@ -452,6 +455,19 @@ def list_calendar_events(
 
     rows = q.order_by(CalendarEventDB.event_date.asc(), CalendarEventDB.id.asc()).all()
     items = [_serialize_calendar_event(r, ref_date=ref_dt) for r in rows]
+    if read_only and not symbol:
+        # Include the same local schedule without seeding or committing the caller's session.
+        seen = {(r.event_date, r.event_type, r.title) for r in rows if not r.symbol}
+        for event in STATIC_MACRO_EVENTS + _generate_recurring_liquidity_dates():
+            day, kind = event["event_date"], event["event_type"]
+            if not start_str <= day <= end_str or (day, kind, event["title"]) in seen:
+                continue
+            if event_type and event_type not in ("all", kind):
+                continue
+            items.append(_serialize_calendar_event(
+                CalendarEventDB(**event, timing="intraday", source="local_macro_schedule"), ref_dt
+            ))
+        items.sort(key=lambda item: item["event_date"])
     return {
         "as_of_date": ref_dt.isoformat(),
         "window_start": start_str,

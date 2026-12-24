@@ -1,19 +1,13 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
 import {
   RefreshCw,
   BookOpen,
-  BarChart3,
-  ShieldCheck,
-  FlaskConical,
-  Droplets,
   Download,
   TrendingUp,
   Landmark,
   AlertTriangle,
-  Crosshair,
 } from 'lucide-react';
 import {
   ValuationBasis,
@@ -21,10 +15,8 @@ import {
   ValuationRefreshStatus,
 } from '../../types/valuation';
 import { getValuationExportUrl } from '../../lib/valuationApi';
-import { ThemeToggle } from '../ThemeToggle';
-import { LanguageToggle } from '../LanguageToggle';
 import { useLanguage } from '../LanguageProvider';
-import { APP_BRAND, NAV_LABELS, formatSyncTimestamp } from '../../lib/i18n';
+import { formatSyncTimestamp } from '../../lib/i18n';
 
 interface ValuationHeaderProps {
   metadata?: ValuationMetadata;
@@ -54,27 +46,14 @@ export const ValuationHeader: React.FC<ValuationHeaderProps> = ({
   refreshStatus,
 }) => {
   const { locale, t } = useLanguage();
-  const nav = NAV_LABELS[locale];
-  const brand = APP_BRAND[locale];
   const isSyncing = refreshStatus.status === 'running';
   const exportUrl = getValuationExportUrl(years, basis, 'ALL', metadata?.mode);
 
   return (
-    <header className="border-b border-terminal-border bg-terminal-bg/90 backdrop-blur sticky top-0 z-30 px-6 py-4 transition-colors duration-200">
+    <header className="border-b border-terminal-border bg-terminal-bg/90 backdrop-blur px-6 py-4 transition-colors duration-200">
       <div className="max-w-[1600px] mx-auto flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-        {/* Title & Navigation */}
+        {/* Title & controls */}
         <div>
-          <div className="flex flex-wrap items-center gap-2 mb-1">
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-400">
-              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400" />
-              {brand.name}
-            </span>
-            <span className="text-[10px] font-mono text-slate-400 dark:text-slate-600 hidden sm:inline">/</span>
-            <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400 hidden sm:inline">
-              {brand.tagline}
-            </span>
-          </div>
-
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-xl md:text-2xl font-bold tracking-wider uppercase text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <TrendingUp className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
@@ -86,48 +65,6 @@ export const ValuationHeader: React.FC<ValuationHeaderProps> = ({
               {t('SEC EDGAR 官方 XBRL 财报聚合', 'SEC EDGAR OFFICIAL XBRL')}
             </span>
 
-            {/* Navigation Switcher */}
-            <div className="flex flex-wrap items-center p-0.5 rounded-lg bg-slate-200/80 dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 ml-0 sm:ml-2">
-              <Link
-                href="/"
-                className="px-3 py-1 rounded text-xs font-mono font-bold tracking-wider transition-all text-slate-600 dark:text-slate-400 hover:text-sky-700 dark:hover:text-sky-300 hover:bg-sky-100/80 dark:hover:bg-sky-950/40 flex items-center gap-1.5"
-              >
-                <BarChart3 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                {nav.optionsSkew}
-              </Link>
-              <Link
-                href="/cds"
-                className="px-3 py-1 rounded text-xs font-mono font-bold tracking-wider transition-all text-slate-600 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-100/80 dark:hover:bg-rose-950/40 flex items-center gap-1.5"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                {nav.cdsMonitor}
-              </Link>
-              <Link
-                href="/liquidity"
-                className="px-3 py-1 rounded text-xs font-mono font-bold tracking-wider transition-all text-slate-600 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/40 flex items-center gap-1.5"
-              >
-                <Droplets className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                {nav.liquidity}
-              </Link>
-              <span className="px-3 py-1 rounded text-xs font-mono font-bold tracking-wider bg-indigo-600 text-white shadow-md shadow-indigo-600/30 dark:shadow-indigo-600/40 flex items-center gap-1.5">
-                <TrendingUp className="w-3.5 h-3.5" />
-                {nav.valuation}
-              </span>
-              <Link
-                href="/positioning"
-                className="px-3 py-1 rounded text-xs font-mono font-bold tracking-wider transition-all text-slate-600 dark:text-slate-400 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-amber-100/80 dark:hover:bg-amber-950/40 flex items-center gap-1.5"
-              >
-                <Crosshair className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                {nav.positioning}
-              </Link>
-              <Link
-                href="/analytics"
-                className="px-3 py-1 rounded text-xs font-mono font-bold tracking-wider transition-all text-slate-600 dark:text-slate-400 hover:text-purple-700 dark:hover:text-purple-300 hover:bg-purple-100/80 dark:hover:bg-purple-950/40 flex items-center gap-1.5"
-              >
-                <FlaskConical className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                {nav.quantLab}
-              </Link>
-            </div>
           </div>
 
           {/* Provenance Sub-Bar */}
@@ -168,8 +105,6 @@ export const ValuationHeader: React.FC<ValuationHeaderProps> = ({
 
         {/* Action Controls */}
         <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end">
-          <LanguageToggle />
-          <ThemeToggle />
 
           {/* Cash-flow basis toggle (Ex-Financials vs All) */}
           <div

@@ -38,13 +38,13 @@ logger = logging.getLogger(__name__)
 # ==============================================================================
 # 1. SQLite Persisted Multi-Group Watchlists
 # ==============================================================================
-def list_watchlist_groups(db: Session) -> List[Dict[str, Any]]:
+def list_watchlist_groups(db: Session, *, read_only: bool = False) -> List[Dict[str, Any]]:
     rows = (
         db.query(WatchlistGroupDB)
         .order_by(WatchlistGroupDB.sort_order.asc(), WatchlistGroupDB.id.asc())
         .all()
     )
-    if not rows:
+    if not rows and not read_only:
         default_row = WatchlistGroupDB(
             group_id="default",
             name="Default",

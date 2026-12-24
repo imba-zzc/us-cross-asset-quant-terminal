@@ -348,7 +348,7 @@ export const CdsAuditDrawer: React.FC<CdsAuditDrawerProps> = ({
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <Link
-                  href={`/?inspect=${encodeURIComponent(entity.options_symbol)}`}
+                  href={`/options?inspect=${encodeURIComponent(entity.options_symbol)}`}
                   className="px-2.5 py-1 rounded bg-white dark:bg-[#090e1a] border border-sky-300 dark:border-sky-700 text-sky-700 dark:text-sky-300 text-[11px] font-semibold flex items-center gap-1"
                 >
                   {t('期权审计抽屉', 'Options Drawer')}

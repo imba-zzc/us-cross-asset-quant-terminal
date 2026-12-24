@@ -19,6 +19,14 @@ flowchart LR
 
 The demo runs the option analytics on synthetic inputs. Production refreshes preserve quote inputs and rejection reasons. The read path can recompute historical rankings without retrieving a new chain.
 
+## Overview and navigation
+
+The root layout mounts [TerminalNav](../frontend/src/components/TerminalNav.tsx) once. It shares the command palette, language and theme controls, daily brief and terminal settings across all seven paths. The [command center](../frontend/src/app/page.tsx) lives at `/`. [Options](../frontend/src/app/options/page.tsx) owns skew, IV Rank and matrix controls. The other market paths are `/cds`, `/liquidity`, `/valuation` and `/positioning`. Research and data operations share `/analytics` and the `tab` query.
+
+[GET /api/overview/command-center](api.md#command-center) calls the [overview service](../backend/app/services/overview_service.py). It reuses the three-pillar assessment, reads point-in-time valuations and futures-only positioning, and passes normalized inputs to the [five-pillar clock](../backend/app/analytics/command_center.py) and [signal ranking](../backend/app/analytics/overview_signals.py). Portfolio marks use strict mode. Calendar and watchlist reads suppress writes. The aggregate performs no refresh, provider calls or demo generation. The existing open-sync policy runs separately at application startup.
+
+The browser consumes old `/?inspect=NVDA` and `/?symbol=NVDA` bookmarks via client-side replacement. Query actions run inside Suspense boundaries. With `NEXT_OUTPUT_EXPORT=true`, Next emits `out/index.html` and `out/options/index.html` plus the other module directories. [PAGES](../desktop/exports.py) supplies the desktop navigation allowlist and smoke probes. Query strings need no per-symbol HTML files.
+
 ## Local research clients
 
 A [separately installed MCP process](mcp.md) speaks stdio to one client. It validates inputs and reads only a fixed set of routes from an existing loopback FastAPI instance. Only the strict template calculator uses POST. The adapter does not import the application, open SQLite, call providers or start jobs. The desktop advertises its loopback port through a private, short-lived instance record after readiness.

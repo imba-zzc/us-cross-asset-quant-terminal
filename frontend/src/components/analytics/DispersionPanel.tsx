@@ -254,7 +254,7 @@ export const DispersionPanel: React.FC = () => {
               {data.relative_rankings.slice(0, 40).map((row) => (
                 <tr key={row.symbol} className="hover:bg-slate-50 dark:hover:bg-slate-900/40">
                   <td className="p-2 font-bold">
-                    <Link href={`/?symbol=${encodeURIComponent(row.symbol)}`} className="text-sky-600 dark:text-sky-400 hover:underline inline-flex items-center gap-0.5">
+                    <Link href={`/options?inspect=${encodeURIComponent(row.symbol)}`} className="text-sky-600 dark:text-sky-400 hover:underline inline-flex items-center gap-0.5">
                       {row.symbol}
                       <ArrowUpRight className="w-3 h-3 opacity-60" />
                     </Link>

@@ -10,7 +10,7 @@
 
 1. 从可信构建取得同一批次的 DMG、`SHA256-macos-arm64.txt` 和 `verification-macos-arm64.json`，放在同一文件夹。在该目录执行 `shasum -a 256 -c SHA256-macos-arm64.txt`，确认显示 `OK`。摘要只能核对文件内容，仍需核实来源。
 2. 双击 DMG，将 `USQuantTerminal.app` 拖至 `Applications`，推出磁盘映像。打开「应用程序」中的客户端。正常使用无需安装 Python、Node、Homebrew、浏览器或额外运行库。
-3. 不填凭据即可点击「加载演示数据」或切换「演示」开关。确认出现 **DEMO DATA**，打开 NVDA，在 25 Delta 两翼明细中分别展开来源报价。Demo 在内存中计算，不写入历史行情。其他五页首次无数据时显示空状态或 N/A，真实的零值会保留。
+3. 在总览点击「体验期权内存 Demo」，或进入「期权波动率」切换「演示」开关，无需凭据。确认出现 **DEMO DATA**，打开 NVDA，在 25 Delta 两翼明细中分别展开来源报价。Demo 在内存中计算，不写入历史行情。总览及其他模块首次无数据时显示空状态或 N/A，真实的零值会保留。
 4. 使用 ⌘K 搜索、Esc 收起、⌘R 刷新。应用菜单可打开数据或日志文件夹。「编辑」提供剪切、复制、粘贴与全选。「显示」菜单或绿色按钮控制全屏。红色按钮、⌘W 和 ⌘Q 都会关闭单窗口和本机引擎。连续打开同一用户根仅激活已有实例。
 5. 点击各页 CSV 或研究简报的 Markdown、HTML 链接，选择保存位置。取消不会写入文件，重名时按系统提示确认。HTML 报告保存后可用浏览器打开并打印为 PDF。外部资料链接交给默认浏览器。
 6. 在设置中点击「测试桌面通知」时才申请系统授权。拒绝后请到「系统设置 → 通知」管理权限。系统接受请求后，专注模式仍可能隐藏横幅。Webhook 单独配置和测试。
@@ -37,7 +37,7 @@
 This build targets native arm64 on Apple Silicon. The declared minimum is macOS 15.0. Local validation used macOS 15.7.5. Intel, universal2 and other OS versions remain unverified. Developer builds use an ad-hoc signature without Developer ID or notarization. A downloaded copy can be blocked by Gatekeeper. If blocked, request a trusted notarized build and leave the system protections in place.
 
 1. Verify the build source. In the extracted artifact folder run `shasum -a 256 -c SHA256-macos-arm64.txt`. Open the verified DMG, drag the app to Applications, eject the image and launch from Applications. The app contains its own Python runtime and static frontend.
-2. Select **EN → Load Demo Mock Universe**. Check **DEMO DATA**, open **NVDA** and expand **View Bracketing Quotes** on both wings. Other modules require their own data. **THETADATA FREE EOD · 1-DAY DELAYED** applies to observed option quotes. IV and Delta are estimated locally. Keep automatic updates disabled for offline use.
+2. Select **EN → Overview → Try in-memory options demo**. Check **DEMO DATA**, open **NVDA** and expand **View Bracketing Quotes** on both wings. Other modules require their own data. **THETADATA FREE EOD · 1-DAY DELAYED** applies to observed option quotes. IV and Delta are estimated locally. Keep automatic updates disabled for offline use.
 3. ⌘K searches, Esc dismisses, ⌘R refreshes. Use the native Edit and View menus. Closing the window, ⌘W and ⌘Q exit the engine. Save CSV, Markdown and HTML through the system panel. Open saved HTML in a browser to print. Use **Test desktop notification** to request access. Manage denials in System Settings → Notifications. Webhooks are independent.
 4. Use the application menu to open Data or Logs. Use Finder → Go to Folder to open `~/Library/Application Support/USQuantTerminal/`. Place a private `.env` here. Process variables override dotenv values, then saved overrides, then bundled defaults. Settings and sectors live in `config/`. The desktop saves theme and language there across port changes. SQLite in `data/` stores watchlists and research history. WebKit storage is ephemeral.
 5. Stop all writers and back up the entire user root and any custom database before upgrading. Include SQLite sidecars and archives. Replace only the app. Restore a coherent backup while the app is closed. Check [legacy upgrades](api.md#upgrading-a-local-database) on a copy first. Removing the app leaves history intact. Remove the user root separately only after backing it up. Logs and rebuildable caches are under `~/Library/Logs/USQuantTerminal/` and `~/Library/Caches/USQuantTerminal/`.

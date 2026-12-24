@@ -186,7 +186,7 @@ export const CalendarPanel: React.FC = () => {
                     {ev.event_type}
                   </span>
                   {ev.symbol && (
-                    <Link href={`/?symbol=${encodeURIComponent(ev.symbol)}`} className="font-bold text-sky-600 dark:text-sky-400 hover:underline">
+                    <Link href={`/options?inspect=${encodeURIComponent(ev.symbol)}`} className="font-bold text-sky-600 dark:text-sky-400 hover:underline">
                       {ev.symbol}
                     </Link>
                   )}

@@ -28,6 +28,7 @@ def exercise(window, runtime, report, exports, prefs):
         )
 
     page("/")
+    wait("command center", "document.querySelectorAll('[data-uqt-pillar]').length === 5")
     click('[title="Switch to English"]')
     wait("language", "document.documentElement.lang === 'en'")
     click('[title="Light Mode"]')
@@ -41,6 +42,9 @@ def exercise(window, runtime, report, exports, prefs):
     wait("composing", "document.activeElement.tagName === 'INPUT'")
     window.evaluate_js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))")
     wait("escape", "document.body.innerText.includes('⌘K')")
+    click('nav a[href="/options/"]')
+    page("/options/")
+    wait("options", "document.querySelector('[data-uqt-demo]')")
     click("[data-uqt-demo]")
     wait(
         "gauge",
@@ -105,7 +109,7 @@ def exercise(window, runtime, report, exports, prefs):
             "preferences",
             "document.documentElement.lang === 'en' && document.documentElement.classList.contains('light')",
         )
-    wait("command menu", "document.querySelector('a[href*=cds]')")
+    wait("command menu", "document.querySelector('nav a[href*=cds]')")
     click("a[href*=cds]")
     page("/cds/")
     window.evaluate_js("history.back()")

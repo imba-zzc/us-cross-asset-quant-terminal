@@ -1,27 +1,18 @@
 import React from 'react';
-import Link from 'next/link';
 import {
   RefreshCw,
   BookOpen,
   AlertTriangle,
-  ShieldCheck,
   Database,
   Download,
   Calendar,
   Compass,
-  FlaskConical,
   PlusCircle,
-  Sliders,
-  Droplets,
-  TrendingUp,
-  Crosshair,
 } from 'lucide-react';
 import { ProviderMetadata, PublicConfig, RefreshStatus } from '../types/dashboard';
 import { getDashboardExportUrl } from '../lib/api';
-import { ThemeToggle } from './ThemeToggle';
-import { LanguageToggle } from './LanguageToggle';
 import { useLanguage } from './LanguageProvider';
-import { APP_BRAND, formatDelayBadge, NAV_LABELS } from '../lib/i18n';
+import { formatDelayBadge, NAV_LABELS } from '../lib/i18n';
 
 export type DashboardViewMode = 'skew' | 'iv_rank' | 'matrix';
 
@@ -36,7 +27,6 @@ interface HeaderProps {
   onRefresh: () => void;
   onOpenMethodology: () => void;
   onOpenAdHoc?: () => void;
-  onOpenSettings?: () => void;
   refreshStatus?: RefreshStatus;
   forceMock: boolean;
   onToggleMock: () => void;
@@ -56,7 +46,6 @@ export const Header: React.FC<HeaderProps> = ({
   onRefresh,
   onOpenMethodology,
   onOpenAdHoc,
-  onOpenSettings,
   refreshStatus,
   forceMock,
   onToggleMock,
@@ -66,7 +55,6 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const { locale, t } = useLanguage();
   const nav = NAV_LABELS[locale];
-  const brand = APP_BRAND[locale];
   const isRefreshing = refreshStatus?.status === 'running';
   const targetDte = config?.target_dte ?? 30;
   const targetDelta = Math.round(Math.abs(config?.target_put_delta ?? -0.25) * 100);
@@ -85,20 +73,10 @@ export const Header: React.FC<HeaderProps> = ({
   );
 
   return (
-    <header className="border-b border-terminal-border bg-terminal-bg/90 backdrop-blur sticky top-0 z-30 px-6 py-4 transition-colors duration-200">
+    <header className="border-b border-terminal-border bg-terminal-bg/90 backdrop-blur px-6 py-4 transition-colors duration-200">
       <div className="max-w-[1600px] mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         {/* Title and Badges */}
         <div>
-          <div className="flex flex-wrap items-center gap-2 mb-1">
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-400">
-              <span className="w-1.5 h-1.5 rounded-full bg-sky-500 dark:bg-cyan-400" />
-              {brand.name}
-            </span>
-            <span className="text-[10px] font-mono text-slate-400 dark:text-slate-600 hidden sm:inline">/</span>
-            <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400 hidden sm:inline">
-              {brand.tagline}
-            </span>
-          </div>
           <div className="flex flex-wrap items-center gap-3">
             <h1
               className={`text-xl md:text-2xl font-bold tracking-wider uppercase ${
@@ -116,10 +94,12 @@ export const Header: React.FC<HeaderProps> = ({
               {forceMock ? t('演示数据 · DEMO DATA', 'DEMO DATA') : 'THETADATA FREE EOD · 1-DAY DELAYED'}
             </span>
 
-            {/* Mode Switcher Buttons */}
-            <div className="flex flex-wrap items-center p-0.5 rounded-lg bg-slate-200/80 dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 ml-0 sm:ml-2">
+          </div>
+          <div role="group" aria-label={t('期权视图', 'Options view')} className="mt-2 flex">
+            <div className="flex flex-wrap items-center p-0.5 rounded-lg bg-slate-200/80 dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80">
               <button
                 type="button"
+                aria-pressed={viewMode === 'skew'}
                 onClick={() => onViewModeChange('skew')}
                 className={`px-3 py-1 rounded text-xs font-mono font-bold tracking-wider transition-all ${
                   viewMode === 'skew'
@@ -131,6 +111,7 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
               <button
                 type="button"
+                aria-pressed={viewMode === 'iv_rank'}
                 onClick={() => onViewModeChange('iv_rank')}
                 className={`px-3 py-1 rounded text-xs font-mono font-bold tracking-wider transition-all ${
                   viewMode === 'iv_rank'
@@ -142,6 +123,7 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
               <button
                 type="button"
+                aria-pressed={viewMode === 'matrix'}
                 onClick={() => onViewModeChange('matrix')}
                 className={`px-3 py-1 rounded text-xs font-mono font-bold tracking-wider transition-all flex items-center gap-1 ${
                   viewMode === 'matrix'
@@ -152,41 +134,6 @@ export const Header: React.FC<HeaderProps> = ({
                 <Compass className="w-3.5 h-3.5" />
                 {nav.matrix2d}
               </button>
-              <Link
-                href="/cds"
-                className="px-3 py-1 rounded text-xs font-mono font-bold tracking-wider transition-all text-slate-600 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-100/80 dark:hover:bg-rose-950/40 flex items-center gap-1"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                {nav.cdsMonitor}
-              </Link>
-              <Link
-                href="/liquidity"
-                className="px-3 py-1 rounded text-xs font-mono font-bold tracking-wider transition-all text-slate-600 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/40 flex items-center gap-1"
-              >
-                <Droplets className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                {nav.liquidity}
-              </Link>
-              <Link
-                href="/valuation"
-                className="px-3 py-1 rounded text-xs font-mono font-bold tracking-wider transition-all text-slate-600 dark:text-slate-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:bg-indigo-100/80 dark:hover:bg-indigo-950/40 flex items-center gap-1"
-              >
-                <TrendingUp className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                {nav.valuation}
-              </Link>
-              <Link
-                href="/positioning"
-                className="px-3 py-1 rounded text-xs font-mono font-bold tracking-wider transition-all text-slate-600 dark:text-slate-400 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-amber-100/80 dark:hover:bg-amber-950/40 flex items-center gap-1"
-              >
-                <Crosshair className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                {nav.positioning}
-              </Link>
-              <Link
-                href="/analytics"
-                className="px-3 py-1 rounded text-xs font-mono font-bold tracking-wider transition-all text-slate-600 dark:text-slate-400 hover:text-purple-700 dark:hover:text-purple-300 hover:bg-purple-100/80 dark:hover:bg-purple-950/40 flex items-center gap-1"
-              >
-                <FlaskConical className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                {nav.quantLab}
-              </Link>
             </div>
           </div>
 
@@ -265,8 +212,6 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Action Controls */}
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto md:max-w-[520px] justify-end">
-          <LanguageToggle />
-          <ThemeToggle />
 
           {onOpenAdHoc && (
             <button
@@ -280,17 +225,6 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {onOpenSettings && (
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="p-1.5 text-xs font-mono rounded bg-terminal-surface border border-terminal-border hover:border-amber-500/60 text-slate-700 dark:text-slate-300 hover:text-amber-700 dark:hover:text-amber-300 transition-colors flex items-center shadow-sm dark:shadow-none"
-              title={t('终端阈值、推送通知与每日简报设置', 'Terminal Thresholds, Notifications & Daily Brief')}
-              aria-label={t('打开设置', 'Open Settings')}
-            >
-              <Sliders className="w-3.5 h-3.5" />
-            </button>
-          )}
 
           <a
             href={exportUrl}

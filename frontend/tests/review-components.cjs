@@ -258,3 +258,58 @@ test('drawer renders complete bilingual audit and missing-value snapshots', asyn
     theme = 'dark';
   }
 });
+
+test('overview keeps an empty database separate from a failed read and retains measured zero', async () => {
+  replaceModule('../src/components/TerminalNav', { useConfigRevision: () => 0 });
+  const { default: CommandCenter } = require('../src/app/page');
+  const { pillarIds } = require('../src/lib/overviewApi');
+  const previousFetch = global.fetch;
+  const previousSelf = global.self;
+  global.self = global; // Next Link schedules a visibility callback on the browser global.
+  const pillars = Object.fromEntries(pillarIds.map(id => [id, {
+    date: null, coverage: 0, indicators: [], state: 'unavailable', metrics: {},
+  }]));
+  const empty = {
+    evaluated_on: '2025-05-06', valid_pillar_count: 0, overall_coverage: 0, confidence: 'low',
+    regime_clock: {regime:'unavailable', label_zh:'等待数据同步', label_en:'Awaiting data'},
+    pillars, stressed_pillars: [], missing_pillars: pillarIds, stale_pillars: [], data_freshness: pillars,
+    market_pulse: {}, market_pulse_dates: {}, portfolio_summary: {position_count:0},
+    option_source: 'THETADATA FREE EOD · 1-DAY DELAYED · Local BSM IV / Δ',
+    signals: [], upcoming_catalysts: [],
+  };
+  try {
+    for (const cn of [true, false]) {
+      zh = cn;
+      let url;
+      global.fetch = async path => { url = path; return reply(empty); };
+      const view = await render(CommandCenter);
+      const content = text(view);
+      assert.match(content, cn ? /本地数据库尚未同步/ : /No market observations/);
+      assert.match(content, /THETADATA FREE EOD · 1-DAY DELAYED/);
+      assert.match(content, /\/options\?demo=1/);
+      assert.match(content, /\/analytics\?tab=health/);
+      assert.equal(view.root.findAll(n => n.type === 'a' && n.props['data-uqt-pillar']).length, 5);
+      await click(view, '3M');
+      assert.match(url, /lookback_days=90/);
+      global.fetch = async path => {
+        url = path;
+        return reply({...empty, signals:[{id:'s', pillar:'options', symbol:'NVDA', metric_value:0,
+          metric_label:'Skew Score', severity:'info', title_en:'Low skew', title_zh:'低偏度',
+          href:'/options?inspect=NVDA'}]});
+      };
+      await click(view, cn ? '期权波动率' : 'Options volatility');
+      assert.match(url, /pillar=options/);
+      assert.match(text(view), /\/options\?inspect=NVDA/);
+      assert.equal(view.root.findByType('tbody').findByType('b').children[0], '0');
+      global.fetch = async () => reply({}, 503);
+      await click(view, '6M');
+      assert.match(text(view), cn ? /无法读取本地总控台/ : /Command center unavailable/);
+      assert.doesNotMatch(text(view), /\/options\?demo=1/);
+      await act(async () => view.unmount());
+    }
+  } finally {
+    global.fetch = previousFetch;
+    global.self = previousSelf;
+    zh = false;
+  }
+});

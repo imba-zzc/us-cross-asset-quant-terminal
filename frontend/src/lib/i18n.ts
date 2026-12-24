@@ -27,7 +27,8 @@ export const APP_BRAND: Record<
 export const NAV_LABELS: Record<
   Locale,
   {
-    optionsSkew: string;
+    overview: string;
+    options: string;
     cdsMonitor: string;
     liquidity: string;
     valuation: string;
@@ -39,22 +40,24 @@ export const NAV_LABELS: Record<
   }
 > = {
   zh: {
-    optionsSkew: '期权偏度',
-    cdsMonitor: 'CDS 监控',
-    liquidity: '市场流动性',
+    overview: '总览',
+    options: '期权波动率',
+    cdsMonitor: 'CDS 信用',
+    liquidity: '美元流动性',
     valuation: '指数估值',
-    positioning: 'CTA/仓位',
+    positioning: 'CTA / 仓位',
     quantLab: '量化实验室',
     skewRadar: '偏度雷达',
     ivRankRadar: 'IV 分位雷达',
     matrix2d: '二维矩阵',
   },
   en: {
-    optionsSkew: 'OPTIONS SKEW',
-    cdsMonitor: 'CDS MONITOR',
+    overview: 'OVERVIEW',
+    options: 'OPTIONS VOL',
+    cdsMonitor: 'CDS CREDIT',
     liquidity: 'LIQUIDITY',
     valuation: 'VALUATIONS',
-    positioning: 'POSITIONING',
+    positioning: 'CTA / CFTC',
     quantLab: 'QUANT LAB',
     skewRadar: 'SKEW RADAR',
     ivRankRadar: 'IV RANK RADAR',
@@ -158,3 +161,32 @@ export function formatSyncTimestamp(iso: string | null | undefined, locale: Loca
     return iso;
   }
 }
+
+export const OVERVIEW_LABELS = {
+  zh: {
+    title: '跨资产总控台', clock: '五支柱市场状态', valid: '有效支柱', coverage: '覆盖率', confidence: '置信度',
+    confidenceLevel: { high: '高', medium: '中', low: '低' },
+    cold: '本地数据库尚未同步市场观测数据',
+    partial: '尚无支柱通过有效性检查，请检查观测日期和数据覆盖。',
+    demo: '体验期权内存 Demo', health: '查看数据健康与同步指南',
+    titles: { liquidity: '美元流动性', options: '期权波动率', credit: '5Y CDS 信用', valuation: '指数估值', positioning: 'CTA / CFTC 仓位' },
+    states: { normal: '正常', stressed: '承压', stale: '已过期', insufficient_data: '数据不足', unavailable: '待同步' },
+    severity: { critical: '紧急', warning: '预警', info: '提示' },
+    radar: '今日跨资产信号与背离', pulse: '跨资产市场风险脉搏', portfolio: '个人组合风控',
+    catalysts: '未来 14 天催化剂', freshness: '数据新鲜度', research: '研究快捷入口',
+    window: '股债回看', refresh: '刷新', error: '无法读取本地总控台，请检查后端服务后重试。',
+  },
+  en: {
+    title: 'Cross-Asset Command Center', clock: 'Five-pillar regime', valid: 'Valid pillars', coverage: 'Coverage', confidence: 'Confidence',
+    confidenceLevel: { high: 'High', medium: 'Medium', low: 'Low' },
+    cold: 'No market observations have been synced to the local database.',
+    partial: 'No pillar passed validation. Check observation dates and coverage.',
+    demo: 'Try in-memory options demo', health: 'Data health & sync guide',
+    titles: { liquidity: 'US liquidity', options: 'Options volatility', credit: '5Y CDS credit', valuation: 'Index valuations', positioning: 'CTA / CFTC' },
+    states: { normal: 'Normal', stressed: 'Stressed', stale: 'Stale', insufficient_data: 'Insufficient', unavailable: 'Pending' },
+    severity: { critical: 'Critical', warning: 'Warning', info: 'Info' },
+    radar: 'Top signals & dislocations', pulse: 'Market risk pulse', portfolio: 'Portfolio risk',
+    catalysts: 'Catalysts · next 14 days', freshness: 'Data freshness', research: 'Research shortcuts',
+    window: 'Equity × CDS', refresh: 'Refresh', error: 'Command center unavailable. Check the local API and retry.',
+  },
+};

@@ -13,6 +13,7 @@ from .config import settings, FRONTEND_DIST_DIR
 from .db.database import engine, init_db
 from .services.scheduler_service import scheduler_service
 from .api import (
+    overview_router,
     health_router,
     config_router,
     dashboard_router,
@@ -76,6 +77,7 @@ app.add_middleware(
 )
 
 # Register routers under /api
+app.include_router(overview_router, prefix="/api")
 app.include_router(health_router, prefix="/api")
 app.include_router(config_router, prefix="/api")
 app.include_router(dashboard_router, prefix="/api")

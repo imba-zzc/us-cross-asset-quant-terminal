@@ -165,6 +165,9 @@ def test_close_during_startup(tmp_path, monkeypatch):
     "path,expected",
     [
         ("/", "page"),
+        ("/options/?demo=1", "page"),
+        ("/options?inspect=NVDA", "page"),
+        ("/options/NVDA", "deny"),
         ("/cds/?inspect=NVDA", "page"),
         ("/analytics", "page"),
         ("/docs", "deny"),
@@ -437,7 +440,8 @@ def test_windows_probe_contract_without_gui(monkeypatch):
     monkeypatch.setattr(smoke, "request", response)
     report = {"checks": {}}
     smoke.probe(18420, report)
-    assert report["pywebview_ready"] and len(report["checks"]) == 25
+    assert report["pywebview_ready"] and len(report["checks"]) == 27
+    assert "/options/" in smoke.PAGES and "/api/overview/command-center" in report["checks"]
     assert set(smoke.PAGES) <= report["checks"].keys()
     assert {"/api/health", "/api/dashboard?force_mock=true", "/api/analytics/tri-pillar"} <= report[
         "checks"

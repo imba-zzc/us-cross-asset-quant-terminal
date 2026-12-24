@@ -3,13 +3,13 @@ import './globals.css';
 import { ThemeProvider } from '../components/ThemeProvider';
 import { LanguageProvider } from '../components/LanguageProvider';
 import { MarketRefreshProvider } from '../components/MarketRefreshProvider';
-import { CommandPalette } from '../components/CommandPalette';
+import { TerminalNav } from '../components/TerminalNav';
 import { THEME_STORAGE_KEY } from '../lib/theme';
 
 export const metadata: Metadata = {
   title: 'US Cross-Asset Quant Terminal | 美股跨资产量化终端',
   description:
-    'Cross-asset quantitative terminal covering US Equity Options IV/Skew (ThetaData Free EOD, local BSM), Big Tech & Neocloud 5Y CDS (DTCC SEC/CFTC), US Macro Market Liquidity (FRED/NY Fed/OFR), and Quantitative Research Lab.',
+    'Five-pillar command center for liquidity, options, credit, valuation and positioning. THETADATA FREE EOD · 1-DAY DELAYED · Local BSM IV and Delta.',
 };
 
 const themeInitScript = `
@@ -44,8 +44,7 @@ export default function RootLayout({
         <ThemeProvider>
           <LanguageProvider>
             <MarketRefreshProvider>
-              {children}
-              <CommandPalette />
+              <TerminalNav>{children}</TerminalNav>
             </MarketRefreshProvider>
           </LanguageProvider>
         </ThemeProvider>

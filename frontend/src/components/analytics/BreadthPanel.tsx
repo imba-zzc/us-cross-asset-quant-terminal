@@ -147,7 +147,7 @@ export const BreadthPanel: React.FC = () => {
                 {sec.tickers.slice(0, 8).map((sym) => (
                   <Link
                     key={sym}
-                    href={`/?inspect=${encodeURIComponent(sym)}`}
+                    href={`/options?inspect=${encodeURIComponent(sym)}`}
                     className="px-1.5 py-0.5 rounded bg-white/90 dark:bg-[#091122] border border-terminal-border text-[10px] font-semibold text-slate-800 dark:text-slate-200 hover:border-sky-500 hover:text-sky-600 dark:hover:text-sky-300"
                   >
                     {sym}

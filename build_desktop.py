@@ -232,7 +232,7 @@ def finalize_dist_folder() -> None:
         f"USQuantTerminal v{package_version()} | Windows x64\n"
         "美股跨资产量化终端 | US Cross-Asset Quant Terminal (Desktop Edition)\n"
         "====================================================================\n\n"
-        "包含期权雷达、信用、流动性、估值、仓位与量化研究六个模块。\n\n"
+        "首页为五支柱跨资产总控台，可进入期权雷达、信用、流动性、估值、仓位与量化研究。\n\n"
         "默认仅加载本地缓存。在 .env 设置 AUTO_SYNC_ON_OPEN=true 可启用后台更新。\n"
         "期权行情为 THETADATA FREE EOD · 1-DAY DELAYED，IV 与 Delta 由本地 BSM 模型推算。\n\n"
         "1. 直接双击 USQuantTerminal.exe 即可弹出独立桌面终端（无需终端窗口、无需手动打开浏览器）。\n"

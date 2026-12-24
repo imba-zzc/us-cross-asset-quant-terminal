@@ -178,12 +178,8 @@ def probe(port, report):
         ("/api/portfolio/risk?hedge_benchmark=SPY", "application/json"),
         ("/api/analytics/backtest?horizons=5,10,20", "application/json"),
         ("/api/analytics/backtest/custom?horizon=5", "application/json"),
-        ("/", "text/html"),
-        ("/cds/", "text/html"),
-        ("/liquidity/", "text/html"),
-        ("/positioning/", "text/html"),
-        ("/valuation/", "text/html"),
-        ("/analytics/", "text/html"),
+        ("/api/overview/command-center", "application/json"),
+        *((page, "text/html") for page in PAGES),
         ("/favicon.ico", ""),
     ]
 
